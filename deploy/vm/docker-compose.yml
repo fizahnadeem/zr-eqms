@@ -1,0 +1,183 @@
+# zircomium EQMS on one VM (architecture 2.3). Only Caddy publishes ports (rule 3.2.5, 2.8).
+# Memory limits are the design estimates from 2.3; measured values are recorded in deploy/vm/README.md.
+name: eqms
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+x-restart: &restart
+  restart: unless-stopped
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    <<: *restart
+    logging: *logging
+    mem_limit: 128m
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    environment:
+      EQMS_HOST: ${EQMS_HOST:?set EQMS_HOST in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [edge]
+    depends_on:
+      web: { condition: service_healthy }
+
+  web:
+    build: { context: ../../frontend }
+    image: eqms-web:${EQMS_VERSION:-local}
+    <<: *restart
+    logging: *logging
+    mem_limit: 384m
+    environment:
+      API_URL: http://api:8000
+      PROXY_SECRET: ${PROXY_SECRET:?set PROXY_SECRET in .env}
+      # true: every app page needs a signed-in user. false: the sample workspace opens without sign-in.
+      AUTH_REQUIRED: ${AUTH_REQUIRED:-true}
+      NODE_OPTIONS: --max-old-space-size=256
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/sign-in').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks: [edge, app]
+    depends_on:
+      api: { condition: service_healthy }
+
+  api:
+    build: { context: ../../api, target: runtime }
+    image: eqms-api:${EQMS_VERSION:-local}
+    <<: *restart
+    logging: *logging
+    mem_limit: 512m
+    environment:
+      ENVIRONMENT: production
+      DATABASE_URL: postgresql+psycopg://eqms_app:${EQMS_APP_PASSWORD:?}@db:5432/eqms
+      AUTH_DATABASE_URL: postgresql+psycopg://eqms_auth:${EQMS_AUTH_PASSWORD:?}@db:5432/eqms
+      PROXY_SECRET: ${PROXY_SECRET:?}
+      PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL in .env}
+      SESSION_COOKIE_SECURE: "true"
+      NOTIFIER: ${NOTIFIER:-outbox}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAX_UPLOAD_MB: "20"
+    volumes:
+      # Development outbox for sign-in emails when NOTIFIER=outbox. Not used on the VM.
+      - api-outbox:/data/outbox
+      # Uploaded evidence (architecture 2.7: VM disk, outside the web root). The API writes, the worker reads.
+      - evidence-files:/data/files
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(urllib.request.urlopen('http://127.0.0.1:8000/health').status != 200)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    # egress: outbound SMTP on port 587 for sign-in emails. Nothing is published.
+    networks: [app, data, egress]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  worker:
+    build: { context: ../../worker, target: runtime }
+    image: eqms-worker:${EQMS_VERSION:-local}
+    <<: *restart
+    logging: *logging
+    mem_limit: 1g
+    environment:
+      DATABASE_URL: postgresql://eqms_worker:${EQMS_WORKER_PASSWORD:?}@db:5432/eqms
+      LLM_PROVIDER: ${LLM_PROVIDER:-demo}
+      GCP_PROJECT_ID: ${GCP_PROJECT_ID:-}
+      GCP_LOCATION: ${GCP_LOCATION:-}
+      VERTEX_MODEL_EXTRACT: ${VERTEX_MODEL_EXTRACT:-}
+      VERTEX_MODEL_EVALUATE: ${VERTEX_MODEL_EVALUATE:-}
+      VERTEX_MODEL_EMBED: ${VERTEX_MODEL_EMBED:-}
+      EMBED_BATCH_SIZE: ${EMBED_BATCH_SIZE:-16}
+      VERTEX_THINKING_BUDGET: ${VERTEX_THINKING_BUDGET:-}
+      CONCURRENCY: ${WORKER_CONCURRENCY:-10}
+      # Tesseract processes at once. Each takes one core: 2 on the 2 vCPU VM leaves room for the rest.
+      OCR_CONCURRENCY: ${OCR_CONCURRENCY:-2}
+    volumes:
+      - evidence-files:/data/files:ro
+    # egress: outbound only, for Vertex AI. Nothing is published.
+    networks: [data, egress]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # One-shot: applies migrations as the schema owner, then seeds the synthetic demo university.
+  migrate:
+    build: { context: ../../api, target: runtime }
+    image: eqms-api:${EQMS_VERSION:-local}
+    logging: *logging
+    restart: "no"
+    environment:
+      DATABASE_URL: postgresql+psycopg://eqms_owner:${EQMS_OWNER_PASSWORD:?}@db:5432/eqms
+      PROXY_SECRET: ${PROXY_SECRET:?}
+    command: ["sh", "-c", "alembic upgrade head && python -m app.cli seed-demo"]
+    networks: [data]
+    depends_on:
+      db: { condition: service_healthy }
+
+  db:
+    image: pgvector/pgvector:pg17
+    <<: *restart
+    logging: *logging
+    mem_limit: 768m
+    shm_size: 128m
+    environment:
+      POSTGRES_DB: eqms
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      EQMS_OWNER_PASSWORD: ${EQMS_OWNER_PASSWORD:?}
+      EQMS_APP_PASSWORD: ${EQMS_APP_PASSWORD:?}
+      EQMS_WORKER_PASSWORD: ${EQMS_WORKER_PASSWORD:?}
+      EQMS_AUTH_PASSWORD: ${EQMS_AUTH_PASSWORD:?}
+    # Sized for the 768 MB limit.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=192MB
+      - -c
+      - effective_cache_size=512MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - max_connections=40
+      # Statement text can contain document content; never log it (rule 3.2.4).
+      - -c
+      - log_min_error_statement=panic
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-init-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d eqms"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [data]
+
+networks:
+  edge: {}
+  # internal: no route to the internet and none from it.
+  app: { internal: true }
+  data: { internal: true }
+  egress: {}
+
+volumes:
+  caddy-data: {}
+  caddy-config: {}
+  db-data: {}
+  api-outbox: {}
+  evidence-files: {}

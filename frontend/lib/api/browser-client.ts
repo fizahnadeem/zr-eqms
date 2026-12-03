@@ -1,0 +1,69 @@
+// Browser calls to the API through the same-origin proxy (/api/v1). The session cookie is httpOnly; the CSRF
+// token lives only in memory and is sent on every state-changing request (rule 3.4).
+
+let csrfToken: string | null = null
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    readonly fields: string[] = [],
+  ) {
+    super(code)
+    this.name = 'ApiError'
+  }
+}
+
+export function rememberCsrf(token: string | null | undefined) {
+  if (token) csrfToken = token
+}
+
+async function refreshCsrf(): Promise<string> {
+  const body = await send<{ csrfToken: string }>('/auth/csrf', { method: 'POST' })
+  csrfToken = body.csrfToken
+  return body.csrfToken
+}
+
+async function send<T>(path: string, init: RequestInit): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(`/api/v1${path}`, { ...init, credentials: 'same-origin', cache: 'no-store' })
+  } catch {
+    throw new ApiError(0, 'network_error')
+  }
+  if (response.status === 204) return undefined as T
+  const body = (await response.json().catch(() => ({}))) as { error?: string; fields?: string[] }
+  if (!response.ok) throw new ApiError(response.status, body.error ?? 'unexpected_error', body.fields)
+  return body as T
+}
+
+/**
+ * JSON request. Writes carry X-CSRF-Token; a stale token is refreshed once and the request retried.
+ * `form` sends multipart data (file uploads). `anonymous` is for the two sign-in calls made before a session
+ * exists (request a link, redeem it).
+ */
+export async function apiRequest<T>(
+  path: string,
+  options: { method?: string; body?: unknown; form?: FormData; anonymous?: boolean } = {},
+): Promise<T> {
+  const method = options.method ?? 'GET'
+  const write = method !== 'GET' && !options.anonymous
+  const json = options.body !== undefined
+  const attempt = async (token: string | null) =>
+    send<T>(path, {
+      method,
+      // FormData sets its own multipart content type, boundary included.
+      headers: {
+        ...(json ? { 'content-type': 'application/json' } : {}),
+        ...(write && token ? { 'x-csrf-token': token } : {}),
+      },
+      body: options.form ?? (json ? JSON.stringify(options.body) : undefined),
+    })
+  if (!write) return attempt(null)
+  try {
+    return await attempt(csrfToken ?? (await refreshCsrf()))
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'csrf_invalid') return attempt(await refreshCsrf())
+    throw error
+  }
+}

@@ -1,0 +1,27 @@
+# 4. Phases
+
+| # | Phase | Tasks | Exit test |
+|---|---|---|---|
+| 0 | Frontend core | v0 Prompt 1: design, shell, dashboard, accreditation, evidence, outcomes | Screens work on mock data |
+| 1 | Frontend complete | v0 Prompt 2; fix dead buttons, RTL, mobile | All routes reviewed |
+| 2 | Backend foundation | FastAPI, PostgreSQL, migrations, Docker Compose, Caddy, demo AI provider | Stack runs; memory measured |
+| 3 | Sign-in and tenancy | Email links, roles, isolation, audit log | Isolation tests pass |
+| 4 | Evidence and standards | Upload, parsing, OCR, queue, framework import | Arabic and English files processed |
+| 5 | AI evaluation | GeminiProvider, extract, evaluate, quote check, review screen | Accuracy, speed and cost reported |
+| 6 | Demo release | Email, deletion, backups, monitoring | Invite-only demo passes acceptance |
+| 7 | Outcomes and course files | Mapping, marks, attainment, reports | QA expert confirms calculations |
+| 8 | Quality operations | Self-study, surveys, KPIs, audits, actions | Closing-the-loop works end to end |
+| 9 | Pilot readiness | Access expiry, security review, legal gate | Written approval for real data |
+| 10 | Full product | Academics, governance, SSO, subscriptions | Ready for paying customers |
+
+## Demo scope
+Phases 0 to 6. Everything else can show as clearly labeled sample screens.
+
+## Demo acceptance
+- HTTPS works and unknown hosts are refused
+- Synthetic documents are evaluated with verified quotes
+- 10 parallel AI requests handled
+- No out-of-memory stops
+- Sign-in email arrives
+- Restore and full deletion proven
+- No document text in logs

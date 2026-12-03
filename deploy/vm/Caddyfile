@@ -1,0 +1,30 @@
+# The one public entry point (architecture 2.3, 2.4). HTTPS for EQMS_HOST; every other host is refused.
+{
+	admin off
+	servers {
+		# The Host header must match the TLS server name, so a valid certificate cannot be reused for another host.
+		strict_sni_host on
+	}
+}
+
+{$EQMS_HOST} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+	# 20 MB uploads (NFR) plus form overhead.
+	request_body {
+		max_size 25MB
+	}
+	reverse_proxy web:3000
+}
+
+# Unknown hosts over plain HTTP: close the connection. Over HTTPS they fail the TLS handshake (no certificate).
+http:// {
+	abort
+}

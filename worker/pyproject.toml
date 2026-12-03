@@ -1,0 +1,65 @@
+[project]
+name = "eqms-worker"
+version = "0.1.0"
+description = "zircomium EQMS worker: job queue, parsing, OCR and model calls"
+requires-python = ">=3.11"
+dependencies = [
+  "pydantic>=2.9",
+  "pydantic-settings>=2.6",
+  "psycopg[binary,pool]>=3.2",
+  # Phase 4 parsing (EVD-1). Permissive licences only: pdfium (BSD/Apache), Pillow (MIT-CMU),
+  # python-docx and openpyxl (MIT). OCR is the tesseract binary, installed in the image.
+  "pypdfium2>=4.30",
+  "pillow>=11.0",
+  "python-docx>=1.1",
+  "openpyxl>=3.1",
+  # Phase 5: Gemini on Vertex AI (architecture 2.5). Apache-2.0. Uses Application Default Credentials.
+  "google-genai>=1.30",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3",
+  "pytest-asyncio>=0.24",
+  "ruff>=0.8",
+  "mypy>=1.13",
+  # Synthetic sample files for tests and the demo: text PDFs with shaped Arabic.
+  "fpdf2>=2.8",
+  "uharfbuzz>=0.41",
+  "types-openpyxl",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "ASYNC", "RUF"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+# Arabic text and Arabic-Indic digits in synthetic samples are intended, not confusables.
+"tests/**" = ["S105", "S106", "S311", "RUF001"]
+# Arabic letters, Arabic punctuation and dashes in synthetic evaluation text and Arabic word lists are intended.
+"worker/evalset/**" = ["RUF001"]
+"worker/llm/demo.py" = ["RUF001"]
+"worker/parsing/text.py" = ["RUF001"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+# pdfium bindings ship without type information.
+module = ["pypdfium2", "pypdfium2.*", "google.auth", "google.auth.*"]
+ignore_missing_imports = true

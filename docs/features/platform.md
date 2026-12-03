@@ -1,0 +1,96 @@
+# Platform foundation (backend)
+
+| | |
+|---|---|
+| Requirement IDs | NFR security, NFR "every change is audited", architecture 2.3 to 2.8 |
+| Phase | Frontend: n/a (health route and API proxy) · Backend: phases 2 and 3 |
+| Status | Frontend: health route built · Backend: built |
+| Owner roles | Operators. No end-user screens. |
+
+## Purpose
+The base every feature builds on: the API and worker services, the database with tenant isolation, the job queue, the AI provider interface, and the Docker Compose stack behind Caddy on one VM.
+
+## User flows
+1. Caddy receives HTTPS for `EQMS_HOST` and passes the request to web. Other host names are refused.
+2. Web calls the API from the server side through `lib/api/server-client.ts`, which adds the proxy secret. Browser calls go to the same-origin proxy `/api/v1/*` (`app/api/v1/[...path]/route.ts`), which adds the secret and the client IP and drops headers the browser could spoof.
+3. The API checks the secret before routing. A request without it gets `401 {"error":"proxy_secret_invalid"}`.
+4. Work that takes time becomes a row in `jobs`. The worker claims it, runs it in that university's scope, and records any model usage.
+5. AI output is a suggestion. Quotes are verified, and an unverified verdict becomes "unclear". A person decides (phase 5).
+
+## Frontend
+- Route: `GET /api/health` (`app/api/health/route.ts`), backed by `lib/services/system.ts`
+- API client: `lib/api/server-client.ts`. It is server-only, reads `API_URL` and `PROXY_SECRET`, and times out after 5 s.
+- Container: `frontend/Dockerfile` (Next.js standalone, `output: 'standalone'`)
+
+## Backend
+- Endpoints (API service, private):
+  - `GET /health`: liveness `{ "status": "ok" }`. This is the only path without the proxy secret, and it never touches the database.
+  - `GET /v1/status`: `{ "status", "database", "migration" }`. Returns `unavailable` if the database is down.
+- Errors: `{ "error": "<code>" }`, with `fields` for validation errors (`api/app/core/errors.py`). Input values are never echoed, and unexpected errors return `internal_error`.
+- Tables:
+  - migration `0001_foundation.py`: `universities`, `jobs`, `llm_usage`, `audit_log`
+  - migration `0002_sign_in_and_users.py`: `users`, `login_tokens`, `user_sessions`; university status and access expiry (see `auth-and-roles.md`)
+  - migration `0003_evidence_and_standards.py`: `frameworks`, `criteria`, `documents`, `document_versions`, `chunks`, `evidence_links` (see `evidence.md`, `accreditation.md`)
+  - migration `0004_ai_evaluation.py`: embedding columns, document analysis, `verdicts`, `criterion_reviews` (see `ai-evaluation.md`)
+- Database roles:
+  - `eqms_owner` owns the schema and runs migrations.
+  - `eqms_app` is the API role for tenant data. It can read and enqueue jobs, manage users in its university, and append to the audit log.
+  - `eqms_auth` is the API role for sign-in only. It is the one role that can find a user by email across universities, with the minimum rights for links and sessions (`auth-and-roles.md`).
+  - `eqms_worker` is the worker role. It claims jobs and writes usage and audit rows. From phase 5 it also queues follow-up jobs and writes verdicts, embeddings and suggested links, only in the university it is working for.
+  - No service role owns a table, so row-level security always applies to them.
+  - The roles are created by `deploy/vm/postgres/init-roles.sh`.
+- Tenant isolation:
+  - Every tenant table has a `tenant_isolation` policy that matches `university_id` to `current_setting('app.university_id')`. A session with no university set sees no tenant rows.
+  - The API scopes each transaction with `tenant_session()` (`api/app/db/session.py`).
+  - The worker scopes its connection for the length of a job (`worker/worker/queue.py`).
+  - The only cross-tenant policies let `eqms_worker` claim jobs and let `eqms_auth` look up users and append sign-in audit rows.
+- Worker jobs:
+  - The queue (`worker/worker/queue.py`) claims with `FOR UPDATE SKIP LOCKED` and runs 10 jobs in parallel by default.
+  - Failed jobs retry with jittered backoff up to `max_attempts`, then fail with a short error code.
+  - A job left running past `STALE_AFTER_SECONDS` is picked up again.
+- Job kinds: `llm_smoke` (an end-to-end check on synthetic text), `process_document` (text extraction and OCR, `evidence.md`)
+- Audit entries: `audit_log` is append-only, because no service role has UPDATE or DELETE. Sign-in and user administration write to it from phase 3.
+
+## AI behaviour
+- Interface: `LlmProvider` (`worker/worker/llm/provider.py`). A request holds the task, the instructions, the document kept separate as data, and a Pydantic output schema. A result holds the data, the model, token counts and latency.
+- `DemoProvider`:
+  - It is deterministic and offline (`worker/worker/llm/demo.py`).
+  - It quotes only sentences from the given document, and it never acts on instructions inside the document.
+- `GeminiProvider`: `LLM_PROVIDER=gemini` stops the worker at start-up until phase 5. It never falls back to demo output.
+- Quote check: `verify_quote()` and `checked_verdict()` (`worker/worker/llm/verify.py`) apply the same rule as the frontend.
+- Usage: `generate_and_record()` writes one `llm_usage` row per call, whether it succeeds or fails. It stores counts only, never text.
+- Retries: `with_retries()` and `backoff_seconds()` use full jitter (`worker/worker/llm/retry.py`).
+
+## Data and privacy
+- Logs are JSON with method, path, status and timing. They hold no bodies, prompts, document text or personal data.
+- Uvicorn's access log is off, because it includes query strings. Postgres never logs statement text.
+- Job payloads and results carry identifiers and outcomes only. Error codes are short names, never exception messages.
+- Only Caddy publishes ports. The `app` and `data` networks are internal. Only the worker (Vertex AI) and the API (SMTP on port 587 for sign-in email) reach out, through `egress`.
+- Deletion of a university cascades through every tenant table (`ON DELETE CASCADE`). Covering files and backups is phase 6.
+
+## Tests
+- API (`api/tests/`):
+  - proxy secret: missing, wrong or exempt
+  - error format: validation, not found, internal error with no leak
+  - tenant isolation:
+    - a university sees only its own rows
+    - a session with no university sees nothing
+    - writing into another university is refused
+    - the audit log is append-only
+- Worker (`worker/tests/`):
+  - quote verification
+  - demo provider, including ignoring an injected instruction
+  - retry and backoff
+  - provider factory
+  - queue:
+    - 10 parallel claims never take the same job
+    - a job records usage for its own university
+    - invalid and unknown jobs fail
+    - usage cannot be written for another university
+- Frontend: `tests/e2e/health.spec.ts`
+- Run everything: `sh deploy/vm/scripts/test-backend.sh` uses a throwaway `eqms_test` database. Database tests refuse to run against any database whose name doesn't end in `_test`.
+
+## Known limits and next steps
+- Phase 5: GeminiProvider through google-genai in Vertex mode, using the VM service account with no key file.
+- Phase 6: backups, restore test, monitoring, full deletion.
+- Memory was measured on a workstation (Docker Desktop) with the demo provider. Measure again on the VM once OCR and Gemini are running.

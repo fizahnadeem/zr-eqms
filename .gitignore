@@ -1,0 +1,19 @@
+# Secrets (rule 3.2.2)
+.env
+*.env
+!.env.example
+
+# Python
+__pycache__/
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node and test output
+node_modules/
+.next/
+test-results/
+playwright-report/
+blob-report/
+*.tsbuildinfo

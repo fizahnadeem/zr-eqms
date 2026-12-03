@@ -1,0 +1,99 @@
+'use client'
+
+import { NativeSelect } from '@/components/shared/native-select'
+import { StatusBadge } from '@/components/shared/status-badge'
+import { Button } from '@/components/ui/button'
+import type { AdminUser } from '@/features/admin/types'
+import { formatAdminDateTime, userStatusTone } from '@/features/admin/utils'
+import { useI18n } from '@/lib/i18n/i18n-context'
+import { ROLE_IDS, type RoleId } from '@/lib/permissions'
+
+interface UsersPanelProps {
+  users: AdminUser[]
+  /** The signed-in administrator, who cannot change their own role or suspend themselves. */
+  currentUserId: string | null
+  busy?: boolean
+  onRoleChange: (user: AdminUser, role: RoleId) => void
+  onStatusChange: (user: AdminUser, status: 'active' | 'suspended') => void
+}
+
+export function UsersPanel({ users, currentUserId, busy = false, onRoleChange, onStatusChange }: UsersPanelProps) {
+  const { dict, locale, format } = useI18n()
+  const copy = dict.admin.users
+  const columns = copy.columns
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">{copy.description}</p>
+      <div className="overflow-x-auto rounded-lg border border-border bg-card" aria-busy={busy || undefined}>
+        <table className="w-full min-w-[960px] text-sm">
+          <caption className="sr-only">{dict.admin.tabs.users}</caption>
+          <thead className="bg-muted/50 text-muted-foreground">
+            <tr>
+              <th scope="col" className="p-3 text-start font-medium">{columns.name}</th>
+              <th scope="col" className="p-3 text-start font-medium">{columns.email}</th>
+              <th scope="col" className="p-3 text-start font-medium">{columns.role}</th>
+              <th scope="col" className="p-3 text-start font-medium">{columns.program}</th>
+              <th scope="col" className="p-3 text-start font-medium">{columns.status}</th>
+              <th scope="col" className="p-3 text-start font-medium">{columns.lastActive}</th>
+              <th scope="col" className="p-3 text-end font-medium">{copy.access}</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {users.map((user) => {
+              const self = user.id === currentUserId
+              const suspended = user.status === 'suspended'
+              return (
+                <tr key={user.id}>
+                  <th scope="row" className="p-3 text-start font-medium">
+                    {user.name}
+                    {self && <span className="ms-2 text-xs font-normal text-muted-foreground">({copy.you})</span>}
+                  </th>
+                  <td className="p-3 text-muted-foreground">{user.email}</td>
+                  <td className="p-3">
+                    <NativeSelect
+                      aria-label={`${columns.role}: ${user.name}`}
+                      className="h-8 w-auto"
+                      value={user.role}
+                      disabled={self || busy}
+                      onChange={(event) => onRoleChange(user, event.target.value as RoleId)}
+                    >
+                      {ROLE_IDS.map((id) => (
+                        <option key={id} value={id}>
+                          {dict.shell.roles[id]}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </td>
+                  <td className="p-3">{user.program}</td>
+                  <td className="p-3">
+                    <StatusBadge tone={userStatusTone(user.status)}>{copy.status[user.status]}</StatusBadge>
+                  </td>
+                  <td className="p-3">
+                    <time dateTime={user.lastActive} className="tabular-nums">
+                      {formatAdminDateTime(user.lastActive, locale)}
+                    </time>
+                  </td>
+                  <td className="p-3 text-end">
+                    {!self && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={busy}
+                        aria-label={format(suspended ? copy.reactivateLabel : copy.suspendLabel, { name: user.name })}
+                        onClick={() => onStatusChange(user, suspended ? 'active' : 'suspended')}
+                      >
+                        {suspended ? copy.reactivate : copy.suspend}
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}

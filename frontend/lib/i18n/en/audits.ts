@@ -1,0 +1,63 @@
+export const enAudits = {
+  title: 'Audits and actions',
+  description: 'Plan audits, run checklists, close findings with a clear trail, and keep the risk register current.',
+  sampleNotice:
+    'Audit dates, findings and risk scores are sample data. Edits stay in this session until the backend is connected.',
+  tabs: {
+    calendar: 'Calendar',
+    checklists: 'Checklists',
+    findings: 'Findings',
+    kanban: 'Action board',
+    risks: 'Risk register',
+  },
+  auditStatus: {
+    scheduled: 'Scheduled',
+    'in-progress': 'In progress',
+    closed: 'Closed',
+  },
+  auditor: 'Auditor',
+  scope: 'Scope',
+  noAudits: 'No audits scheduled.',
+  checklistsDescription: 'Tick items as they are verified. Progress updates as you go.',
+  checklistProgress: 'Completed',
+  owner: 'Owner',
+  findings: {
+    selectFinding: 'Select a finding',
+    noFindings: 'No findings recorded.',
+    severity: {
+      minor: 'Minor',
+      major: 'Major',
+      critical: 'Critical',
+    },
+    status: {
+      open: 'Open',
+      'in-progress': 'In progress',
+      verified: 'Verified',
+      closed: 'Closed',
+    },
+    dueDate: 'Due date',
+    aiRootCause: 'AI suggested root cause',
+    aiRootCauseNote: 'Generated from linked evidence (sample). Confirm with the owner before closing the finding.',
+    timeline: 'Closing the loop',
+  },
+  board: {
+    description: 'Track each finding from open to closed. Use the menu on a card to move it.',
+    empty: 'No findings in this column.',
+    moveLabel: 'Move finding to status',
+    move: 'Move to',
+  },
+  risks: {
+    caption: 'Risk register scored as likelihood times impact, from 1 to 25',
+    risk: 'Risk',
+    likelihood: 'Likelihood',
+    impact: 'Impact',
+    score: 'Score',
+    level: 'Level',
+    mitigation: 'Mitigation',
+    levels: {
+      low: 'Low',
+      medium: 'Medium',
+      high: 'High',
+    },
+  },
+}

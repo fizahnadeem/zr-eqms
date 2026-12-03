@@ -1,0 +1,109 @@
+# deploy/vm
+
+The whole EQMS stack on one VM (architecture 2.3): Caddy, web, api, worker, PostgreSQL with pgvector, and a one-shot migrate service.
+
+## Run
+
+```sh
+cd deploy/vm
+cp .env.example .env        # then fill every secret: openssl rand -base64 36
+chmod 600 .env              # on the VM: root-owned, mode 600 (2.8)
+docker build --target runtime -t eqms-api:local ../../api
+docker build --target runtime -t eqms-worker:local ../../worker
+docker build -t eqms-web:local ../../frontend
+docker compose up -d --no-build
+```
+
+`docker compose build` also works where Buildx bake can read the Dockerfiles. On this Windows workstation, bake asked for an extra filesystem permission, so the images are built with `docker build` instead.
+
+On a workstation, keep `EQMS_HOST=eqms.localhost`. If 80 and 443 are taken, set `HTTP_PORT`/`HTTPS_PORT`, then open `https://eqms.localhost:<HTTPS_PORT>`. Caddy uses its internal certificate for `.localhost` names.
+
+## Check
+
+| Check | Command | Expected |
+|---|---|---|
+| Stack health | `curl -k https://eqms.localhost:8443/api/health` | `200 {"status":"ok","web":"ok","api":"ok","database":"ok"}` |
+| Unknown host, HTTP | `curl -H "Host: other.example" http://127.0.0.1:8080/` | connection closed |
+| Unknown host, HTTPS | `curl -k --resolve other.example:8443:127.0.0.1 https://other.example:8443/` | TLS handshake fails |
+| Host and SNI differ | `curl -k --resolve eqms.localhost:8443:127.0.0.1 -H "Host: other" https://eqms.localhost:8443/` | 421 |
+| API refuses calls without the secret | `docker compose exec web node -e "fetch('http://api:8000/v1/status').then(r=>console.log(r.status))"` | 401 |
+| Queue, provider, usage | `docker compose run --rm --no-deps migrate python -m app.cli enqueue-smoke 10` | 10 jobs `done`, 10 `llm_usage` rows |
+| Backend tests | `sh scripts/test-backend.sh` | lint, types and all tests pass, using a throwaway `eqms_test` database |
+| Signed-out visit | `curl -k -o /dev/null -w '%{http_code} %{redirect_url}' https://eqms.localhost:8443/dashboard` | redirect to `/sign-in` (with `AUTH_REQUIRED=true`) |
+| Real sign-in end to end | `cd ../../frontend && node scripts/stack-auth-check.mjs` | `stack check passed` (needs the users below) |
+| Evidence processing (phase 4 exit test) | `cd ../../frontend && node scripts/stack-evidence-check.mjs` | a table of the six `samples/evidence` files, all `ready` with the right language and OCR flag, then `stack evidence check passed` |
+| AI evaluation (phase 5 exit test) | `cd ../../frontend && node scripts/stack-ai-check.mjs` | AI suggestions and summaries for two uploads, every HEC criterion evaluated, every quote re-checked, a review saved and audited, usage table, then `stack AI check passed` |
+| Evaluation set: accuracy, speed, cost | `docker compose exec worker python -m worker.evalset.run --provider demo --parallel 10` | markdown report (use `--provider gemini` once Vertex AI is set up, below) |
+
+## Users and sign-in (phase 3)
+
+Nobody can sign in until someone has been invited. Create the first administrator from the command line. Later users are invited from Administration in the app.
+
+```sh
+docker compose run --rm --no-deps migrate python -m app.cli add-user admin@example.edu "First Admin" universityAdmin
+```
+
+Roles: `qaDirector`, `dean`, `programCoordinator`, `faculty`, `externalReviewer`, `universityAdmin`. `--university <slug>` picks the university (default `demo`). The command is audited as `userInvited` by `operator`.
+
+Email delivery is set by `NOTIFIER`:
+- `outbox` (default, for local use and the synthetic demo): nothing leaves the machine. Messages are appended to `/data/outbox/outbox.jsonl` in the `api-outbox` volume. To read the latest sign-in link: `docker compose exec api tail -1 /data/outbox/outbox.jsonl`. Treat the link like a password: it signs that person in.
+- `smtp`: set `SMTP_HOST`, `SMTP_PORT` (587, STARTTLS; port 25 is refused), `SMTP_USERNAME`, `SMTP_PASSWORD` and `MAIL_FROM`.
+
+`PUBLIC_URL` must be the address users open (for example `https://eqms.localhost:8443` locally), because the emailed link is built from it. `AUTH_REQUIRED=true` makes every app page need a session. Without it the sample workspace opens without signing in.
+
+For the stack checks, add `stack.admin@example.edu` (`universityAdmin`), `stack.faculty@example.edu` (`faculty`) and, for evidence, `stack.qa@example.edu` (`qaDirector`) the same way.
+
+Existing database volumes created before phase 3 lack the `eqms_auth` role, because `init-roles.sh` runs only on first start. Create it once as the `postgres` superuser with the password from `EQMS_AUTH_PASSWORD` (`CREATE ROLE eqms_auth LOGIN PASSWORD '…' NOBYPASSRLS; GRANT CONNECT ON DATABASE eqms TO eqms_auth;`), then run migrations.
+
+## Evidence files and frameworks (phase 4)
+
+- Uploads are stored in the `evidence-files` volume at `/data/files`. The API writes it; the worker mounts it read-only. Nothing serves it over HTTP. Back it up with the database (phase 6).
+- The worker image includes Tesseract with Arabic and English models. `OCR_CONCURRENCY` (default 2) caps parallel OCR processes, each using one core.
+- `seed-demo` (run by `migrate`) imports the five sample frameworks into the demo university. To import another framework version: `docker compose run --rm --no-deps -v "$PWD/fw.json:/tmp/fw.json:ro" migrate python -m app.cli import-framework /tmp/fw.json`. The format is in `docs/features/accreditation.md`. Administrators can also import from Accreditation in the app.
+- Synthetic test documents are in `samples/evidence/` (`samples/README.md`).
+
+## AI evaluation (phase 5)
+
+`LLM_PROVIDER=demo` (default) runs offline with a deterministic provider. `LLM_PROVIDER=gemini` calls Vertex AI. Pipeline and safety rules: `docs/features/ai-evaluation.md`.
+
+Owner steps before `gemini` (rule 3.2.7: these create paid resources, so the owner does them):
+1. Create the project (planned name `zircomium-demo`) and link the trial billing account.
+2. Enable the Vertex AI API (`aiplatform.googleapis.com`).
+3. Give the VM's service account `roles/aiplatform.user`. No key file and no AI Studio key (rule 3.2.3). On a developer machine, `gcloud auth application-default login` works the same way.
+4. In Vertex AI, keep request-response logging off and turn data caching off for the project.
+5. Set in `.env`: `LLM_PROVIDER=gemini`, `GCP_PROJECT_ID`, `GCP_LOCATION` (for example `me-central1`), `VERTEX_MODEL_EXTRACT`, `VERTEX_MODEL_EVALUATE`, `VERTEX_MODEL_EMBED` (768-dimension output), and optionally `LLM_PRICE_INPUT_PER_MTOK` / `LLM_PRICE_OUTPUT_PER_MTOK` for cost in the report. Then `docker compose up -d --no-build worker`.
+6. Run the evaluation set with `--provider gemini --parallel 10 --out /tmp/report.md`, and check the Arabic rows separately (rule 3.5). Do this again on every model change.
+
+Switching embedding models makes vectors again on demand. Old vectors are never compared with new ones.
+
+## Memory (phase 2 exit test)
+
+Measured on 2026-12-03 on a Windows workstation with Docker Desktop:
+- the demo AI provider
+- the web app warmed up with every route loaded three times
+- 100 `llm_smoke` jobs at concurrency 10
+
+Peak values come from each container's cgroup `memory.peak`.
+
+| Container | Design limit | Steady | Peak |
+|---|---|---|---|
+| caddy | 128 MB | 18 MiB | 28 MiB |
+| web | 384 MB | 62 MiB | 95 MiB |
+| api | 512 MB | 62 MiB | 77 MiB |
+| worker | 1 GB | 34 MiB | 40 MiB |
+| db | 768 MB | 78 MiB | 178 MiB |
+| Total | 2.8 GB | 254 MiB | 418 MiB |
+
+Phase 4: with OCR running, the worker peaked at 196 MiB while processing 20 scans across 10 threads at `OCR_CONCURRENCY=2` (2026-12-03, workstation). Measure again on the e2-medium VM after phase 5, when real model calls are in.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `docker-compose.yml` | Services, memory limits, networks: `edge` (caddy, web), `app` (internal: web and api), `data` (internal: api, worker, db) and `egress` (outbound only: worker to Vertex AI, api to SMTP 587) |
+| `Caddyfile` | HTTPS for `EQMS_HOST`, security headers, 25 MB body limit, refuses other hosts |
+| `postgres/init-roles.sh` | Creates `eqms_owner`, `eqms_app`, `eqms_auth` and `eqms_worker`, plus the pgvector extension, on first start |
+| `.env.example` | Every setting. The real `.env` is never committed. |
+| `scripts/test-backend.sh` | Runs api and worker checks, including database tests, against `eqms_test` |
+
+Phase 5, demo provider: after the AI stack check (analysis, embeddings, 6 parallel evaluations), steady memory was caddy 21, web 62, api 73, worker 72, db 81 MiB (2026-12-03, workstation). Gemini calls are network-bound, so the worker should stay well under its 1 GiB limit. Confirm on the VM once Vertex AI is set up.

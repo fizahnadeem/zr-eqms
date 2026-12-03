@@ -1,0 +1,36 @@
+from datetime import datetime
+from enum import StrEnum
+
+from sqlalchemy import CheckConstraint, DateTime, String
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db.base import Base, CreatedAtMixin, IdMixin, TenantMixin
+
+
+class UserStatus(StrEnum):
+    INVITED = "invited"  # may sign in; becomes active at first sign-in
+    ACTIVE = "active"
+    SUSPENDED = "suspended"  # cannot sign in; open sessions stop working at the next request
+
+
+class User(IdMixin, TenantMixin, CreatedAtMixin, Base):
+    """A person who signs in. Belongs to exactly one university (AUTH-2)."""
+
+    __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint(
+            "role IN ('qaDirector', 'dean', 'programCoordinator', 'faculty', 'externalReviewer', 'universityAdmin')",
+            name="role",
+        ),
+        CheckConstraint("status IN ('invited', 'active', 'suspended')", name="status"),
+    )
+
+    # Stored normalised (lower case). Unique across universities: one address, one account.
+    email: Mapped[str] = mapped_column(String(320), unique=True)
+    name: Mapped[str] = mapped_column(String(200))
+    role: Mapped[str] = mapped_column(String(40))
+    program: Mapped[str | None] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(20), server_default=UserStatus.INVITED.value)
+    # Time-limited access, for example external reviewers (phase 9 adds the UI).
+    access_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

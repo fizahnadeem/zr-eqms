@@ -1,0 +1,196 @@
+# EQMS API Contract
+
+This document lists the HTTP endpoints that exist today and the server-side data functions the pages call. It separates implemented behaviour from planned endpoints.
+
+## API service (FastAPI, private)
+
+Built in phase 2 (`api/`). The API is never public: Caddy routes to web, and web calls the API from the server side through `frontend/lib/api/server-client.ts`. Every request needs the `x-proxy-secret` header. Only `GET /health` is exempt. A request without the secret gets `401 {"error":"proxy_secret_invalid"}` before routing, so unknown paths cannot be discovered. Errors use the same `{ "error": "<code>", "fields"?: [...] }` shape as the web routes. Details of the platform are in `docs/features/platform.md`.
+
+| Method | Path | Response | Notes |
+| --- | --- | --- | --- |
+| `GET` | `/health` | `200 {"status":"ok"}` | Docker liveness. No secret needed and no database call. |
+| `GET` | `/v1/status` | `200 {"status":"ok"\|"unavailable","database":"ok"\|"unavailable","migration":"0003"\|null}` | Readiness. |
+
+### Sign-in (`/v1/auth`, phase 3)
+
+JSON bodies use camelCase. The session is an HttpOnly cookie (`__Host-eqms_session` in production). Every state-changing request after sign-in must send `X-CSRF-Token`. A missing or stale token gets `403 {"error":"csrf_invalid"}`. Details: `docs/features/auth-and-roles.md`.
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `POST` | `/v1/auth/link` | `{"email"}` | `202 {"linkMinutes":15}`, always, whether or not the address is invited. An invited, eligible user receives an email with `${PUBLIC_URL}/sign-in/verify#token=…`. | `429 rate_limited` (20 per IP, 5 per address, per 15 minutes) |
+| `POST` | `/v1/auth/verify` | `{"token"}` | `200 Me` plus `csrfToken`, and `Set-Cookie`. The link is used up. | `400 link_invalid` (unknown, expired, used, or the user is not eligible) |
+| `GET` | `/v1/auth/me` | none | `200 Me` | `401 unauthenticated` |
+| `POST` | `/v1/auth/csrf` | none | `200 Me` with a new `csrfToken`. The old token stops working. | `401 unauthenticated` |
+| `POST` | `/v1/auth/logout` | none (CSRF header) | `204`. The session ends and the cookie is deleted. | `401`, `403 csrf_invalid` |
+
+`Me` is `{"userId","email","name","role","universityId","universityName","accessExpiresAt"}`. It matches `frontend/features/auth/types.ts` `SessionUser`.
+
+### Users and audit log (`/v1`, phase 3)
+
+All of these need a session with the Administer right (`qaDirector` or `universityAdmin`) and the CSRF header. Otherwise they return `401 unauthenticated`, `403 forbidden` or `403 csrf_invalid`. Everything is limited to the caller's university by row-level security. Another university's user is `404 not_found`.
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/users` | none | `200 UserOut[]`, sorted by name | |
+| `POST` | `/v1/users` | `{"email","name","role","program"?}` | `201 UserOut` (`status: "invited"`). An invitation email is sent and `userInvited` is audited. | `409 email_unavailable` (any university), `422 invalid_request` |
+| `PATCH` | `/v1/users/{id}` | `{"role"?, "status"?: "active"\|"suspended"}` | `200 UserOut`. Audited as `roleChanged`, `accountSuspended` or `accountReactivated`. Suspension ends open sessions. | `404 not_found`, `409 cannot_change_self`, `422 invalid_request` |
+| `GET` | `/v1/audit-log` | none | `200 AuditEntryOut[]`, the latest 200, newest first | |
+
+`UserOut` is `{"id","name","email","role","program","status","lastActive"}`. `AuditEntryOut` is `{"id","at","actor","action","target"}`. Both match `frontend/features/admin/types.ts`.
+
+### Evidence (`/v1/evidence`, phase 4)
+
+Any signed-in user reads their own university's evidence. Changes need the Edit right (QA Director, Dean, Program Coordinator, Faculty) and the CSRF header. `{code}` is the document code (`EV-001`), unique per university. Another university's document returns `404 evidence_not_found`. Details: `docs/features/evidence.md`.
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/evidence` | none | `200 EvidenceOut[]`, sorted by code | |
+| `GET` | `/v1/evidence/{code}` | none | `200 EvidenceOut` | `404 evidence_not_found` |
+| `GET` | `/v1/evidence/{code}/text` | none | `200 {"version","processing","pages":[{"page","text"}]}`: the latest version's extracted text, identifiers already removed | `404` |
+| `POST` | `/v1/evidence` | multipart: `file`, `title`, `type`, `program`, `owner`, `expiresOn`?, `note`? | `201 EvidenceOut` (`processing: "queued"`). Queues `process_document` and audits `evidenceUploaded`. | `413 file_too_large`; `422 file_type_not_allowed`, `file_content_mismatch`, `file_empty` or `invalid_request` (with `fields`) |
+| `POST` | `/v1/evidence/{code}/versions` | multipart: `file`, `owner`, `expiresOn`?, `note`? | `201 EvidenceOut` with the new version queued. Audits `evidenceVersioned`. | as above, plus `404` |
+| `DELETE` | `/v1/evidence/{code}` | none | `204`. The file, versions, text, vectors, AI summary, links and the verdicts quoting it are deleted. Audits `evidenceDeleted`. | `404` |
+| `POST` | `/v1/evidence/{code}/tags` | `{"criterionId"}` (criterion uuid from `/v1/frameworks`) | `201 EvidenceOut` with an accepted manual link. Audits `evidenceLinked`. | `404 evidence_not_found` or `criterion_not_found` (also for another university's criterion) |
+| `PATCH` | `/v1/evidence/{code}/tags/{tagId}` | `{"status":"accepted"\|"rejected"}` | `200 EvidenceOut`. Audits `tagAccepted` or `tagRejected`. | `404 tag_not_found` |
+
+`EvidenceOut` matches `frontend/features/evidence/types.ts` `EvidenceItem`:
+- `id`, `title`, `type`, `program`, `fileName`, `sizeKb`, `owner`, `expiresOn`, `uploadedAt`
+- `processing` (`queued`, `processing`, `ready`, `failed`)
+- `processingError`: a code such as `file_unreadable`, `too_many_pages` or `no_text_found`
+- `language`: `en`, `ar`, `mixed` or null
+- `scanned`, `pageCount`
+- `analysis` (phase 5): null before text extraction, then `{"status":"queued"|"running"|"done"|"failed","errorCode","title","documentType","academicYear","summary","topics"}`
+- `tags`: `[{"id","criterionId","criterionTitle","framework","status","confidence","source"}]`
+- `versions`: `[{"version","uploadedAt","uploadedBy","note","fileName"}]`
+
+Allowed files are PDF, DOCX, XLSX, JPG/JPEG, PNG and TIF/TIFF, up to `MAX_UPLOAD_MB` (20). The kind is read from the bytes and must match the extension.
+
+### Frameworks (`/v1/frameworks`, phases 4 and 5)
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/frameworks` | none | `200 FrameworkOut[]`: `{"id","code","name","body","version","importedOn","criteriaCount","criteria":[CriterionOut]}` | |
+| `GET` | `/v1/frameworks/{id}` | none | `200 FrameworkOut` | `404 framework_not_found` |
+| `POST` | `/v1/frameworks` | `{"code","name","body","version","criteria":[{"code","standard","title","weight"?}]}` | `201 FrameworkOut`. Audits `frameworkImported`. Needs the Administer right. | `409 framework_version_exists`, `422 invalid_request`, `403 forbidden` |
+| `POST` | `/v1/frameworks/{id}/evaluate` | none | `202 {"queued","alreadyRunning"}`: one `evaluate_criterion` job per criterion not already queued or running. Audits `evaluationRequested`. Needs the Review right. | `404`, `403 forbidden` |
+
+`CriterionOut`: `{"id","code","standard","title","weight","status","evidenceIds","awaitingReview","evaluating"}`. `status` is the final status of the latest human review, `unclear` until there is one. `evidenceIds` are the codes of accepted evidence links. `awaitingReview` is true when an AI verdict is newer than the latest review.
+
+The import format is described in `docs/features/accreditation.md`.
+
+### Criteria and AI verdicts (`/v1/criteria`, phase 5)
+
+Any signed-in user reads; evaluations and reviews need the Review right (QA Director, Dean, Program Coordinator) and the CSRF header. Another university's criterion returns `404 criterion_not_found`. Details: `docs/features/accreditation.md`, `docs/features/ai-evaluation.md`.
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/criteria/{id}` | none | `200 {"criterion":CriterionOut,"framework":{"id","name","body","version"},"verdict":VerdictOut\|null,"reviews":[ReviewOut],"evaluation":{"status":"idle"\|"queued"\|"running"\|"failed","errorCode"}}` | `404` |
+| `POST` | `/v1/criteria/{id}/evaluate` | none | `202 {"queued","alreadyRunning"}`. Audits `evaluationRequested`. | `404`, `403` |
+| `POST` | `/v1/criteria/{id}/reviews` | `{"decision":"accepted"\|"changed"\|"rejected","finalStatus"?,"note","verdictId"?}` | `201` with the criterion detail. Accepted takes the verdict's status, changed takes `finalStatus`, rejected keeps the current status. Audits `verdictReviewed`. | `422 invalid_request` (note missing for change or reject; no `finalStatus` for change), `409 no_verdict`, `409 verdict_outdated`, `404`, `403` |
+
+- `VerdictOut`: `{"id","status","suggestedStatus","verified","quote","rationale","confidence","evidenceId","evidenceTitle","page","sourceText","passages","provider","model","createdAt"}`. `status` is after the quote check; `suggestedStatus` is what the model said. `sourceText` is the stored chunk the quote was checked against.
+- `ReviewOut`: `{"id","decision","finalStatus","aiStatus","note","reviewer","reviewerRole","verdictId","at"}`, newest first.
+
+### AI usage (`/v1/ai`, phase 5)
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/ai/usage` | none | `200 {"since","rows":[{"task","provider","model","calls","failures","inputTokens","outputTokens","averageLatencyMs"}]}` for the last 30 days. Needs the Administer right. | `403` |
+
+## Implemented endpoints (web)
+
+### `/api/v1/*` (same-origin API proxy)
+
+`app/api/v1/[...path]/route.ts` forwards browser calls to the API's `/v1/*`. It drops hop-by-hop headers, every `x-forwarded-*`, `forwarded` and `x-real-ip` header, and any caller-sent `x-proxy-secret` or `x-proxy-client-ip`. It then adds `x-proxy-secret`, and sets `x-proxy-client-ip` from the last `X-Forwarded-For` entry, which Caddy appended. Responses keep their status, body and every `Set-Cookie`. When `API_URL` or `PROXY_SECRET` is not configured (demo mode) it returns `503 {"error":"api_unavailable"}`. When the API cannot be reached or takes longer than 15 s it returns `502` with the same body.
+
+### `GET /api/health`
+
+Public health probe (architecture 2.9), served by web from `app/api/health/route.ts`. It returns `200 {"status":"ok","web":"ok","api":"ok","database":"ok"}`, or `503` with `"status":"degraded"` and `"unavailable"` for whichever part is down. It never reveals versions, hosts or error details. Responses are `Cache-Control: no-store`.
+
+
+### `POST /api/surveys/{token}/responses`
+
+Submits answers to an open survey. Implemented in `app/api/surveys/[token]/responses/route.ts`.
+
+Path parameters:
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `token` | string | The survey's public token (`Survey.token`). |
+
+Request body (`application/json`):
+
+```json
+{
+  "answers": {
+    "<questionId>": 4,
+    "<questionId>": "Free-text answer"
+  }
+}
+```
+
+`answers` is validated by `buildAnswersSchema(survey)` in `features/surveys/schema.ts`. Each answer must match its question type (`rating`, `single` or `text`). Required questions must be present.
+
+Responses:
+
+| Status | Body | When |
+| --- | --- | --- |
+| `201 Created` | `{ "received": true }` | The survey is open and the answers are valid. Answers are not persisted yet. |
+| `404 Not Found` | `{ "error": "survey_unavailable" }` | No survey matches the token, or the survey is not `open`. |
+| `422 Unprocessable Entity` | `{ "error": "invalid_answers", "fields": ["<questionId>"] }` | The body is missing or an answer fails validation. `fields` lists the failing paths. |
+
+Security notes:
+- The token is the only credential. Treat tokens as public identifiers for anonymous surveys, and do not reuse them for internal data.
+- The route does not accept or return respondent identity. Keep it that way when storage is added.
+
+## Public pages
+
+| Route | Access | Data source |
+| --- | --- | --- |
+| `/sign-in` | Public. Invite-only sign-in by emailed link (AUTH-1). | `POST /api/v1/auth/link` |
+| `/sign-in/verify` | Public. Redeems the link token from the URL fragment. | `POST /api/v1/auth/verify` |
+| `/respond/[token]` | Public. Survey respondents. | `getSurveyByToken` |
+| `/transparency` | Public. No login. Shows only accreditation status, approved policies, committees and the vendor contact. | `FRAMEWORKS`, `getPolicies`, `getCommittees` |
+
+## Internal pages and their data functions
+
+All internal pages sit under the `(app)` route group and read data through `lib/services/*`. Each service is an async function so that a database client can replace the sample data without changing the pages.
+
+| Route | Module | Service functions |
+| --- | --- | --- |
+| `/dashboard` | Dashboard | `getDashboardData()` |
+| `/accreditation` | Accreditation | `getFrameworks()` (sample readiness); signed in, also `/api/v1/frameworks` (imported versions) |
+| `/accreditation/[frameworkId]` | Accreditation | `getFramework(id)`; self-study sections from the client store |
+| `/accreditation/[frameworkId]/[criterionId]` | Criterion review | `getFramework(id)`; AI suggestions from `features/accreditation/verdicts.ts`; reviews in the client store |
+| `/evidence` (`?id=EV-001` opens a record) | Evidence library | Signed in: `/api/v1/evidence`, `/api/v1/frameworks`. Demo: client store, seeded from `features/evidence/data.ts` |
+| `/outcomes` | Outcomes OBE | Sample data in `features/outcomes/data.ts` |
+| `/academics` | Academics | `getCurriculumVersions()`, `getBankQuestions()`, `getRubrics()`, `getFacultyProfiles()`, `getEarlyWarnings()` |
+| `/course-files` | Course files | Sample data in `features/course-files/data.ts` |
+| `/audits` | Audits and actions | `getAudits()`, `getChecklists()`, `getFindings()`, `getRisks()` |
+| `/surveys` | Surveys | `getSurveys()`, `getSurveyResponses(id)`, `getThemeInsights(id)`, `getDistributionStats(id)` |
+| `/kpis` | KPIs | `getKpis()`, `getKpiQuestions()` |
+| `/governance` | Governance | `getCommittees()`, `getMeetings()`, `getPolicies(referenceDate?)`, `getDecisions()` |
+| `/vendors` | Vendors | `getVendors()` |
+| `/admin` | Administration (QA Director, University Admin) | Signed in: `/api/v1/users`, `/api/v1/audit-log`. Demo: client store (`users`, `auditLog`) |
+| `/settings` | Settings | Sample data in the settings feature |
+
+`getPolicies` accepts an optional reference date (ISO string) and defaults to today. It returns each policy with its computed `reviewState`.
+
+## Planned endpoints
+
+These are not implemented. They describe the shape a backend should expose once a database is connected. Each resource is scoped to the caller's role.
+
+| Method | Path | Purpose | Role |
+| --- | --- | --- | --- |
+| `GET` | `/api/governance/committees` | List committees | Governance readers |
+| `GET` | `/api/governance/meetings?committeeId=` | List meetings and action items | Governance readers |
+| `PATCH` | `/api/governance/meetings/{id}/actions/{actionId}` | Mark an action done | Committee secretary |
+| `GET` | `/api/governance/policies` | List policies with review state | Governance readers |
+| `GET` | `/api/vendors` | List vendors | QA Director, Quality Officer |
+| `POST` | `/api/me/deletion` | Request deletion of my data within 7 days (EVD-3) | Any signed-in user |
+| `GET` | `/api/admin/exports/{dataset}.csv` | Export `users` or `audit-log` as CSV | QA Director |
+
+Conventions for these endpoints:
+- Errors use the same shape as the implemented route: `{ "error": "<code>" }`, with `fields` for validation errors.
+- Lists are unpaginated for now. Add cursor pagination before any dataset grows beyond a few hundred rows.
+- Every write that changes access or governance records must also create an `AuditEntry`.

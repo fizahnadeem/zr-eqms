@@ -1,0 +1,62 @@
+"""Audit-log writer (rule 3.4, NFR "every change and approval is audited").
+
+Entries carry identifiers and changed field names, never document text. Inserts use no RETURNING, so roles
+that may only append (eqms_auth) can write without being able to read the log.
+"""
+
+import uuid
+from typing import Any, Literal
+
+from sqlalchemy import Table, insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models import AuditLog
+
+AUDIT_TABLE: Table = AuditLog.__table__  # type: ignore[assignment]
+
+# Same names as frontend/features/admin/types.ts AUDIT_ACTIONS.
+AuditAction = Literal[
+    "signedIn",
+    "signedOut",
+    "userInvited",
+    "roleChanged",
+    "accountSuspended",
+    "accountReactivated",
+    "evidenceUploaded",
+    "evidenceVersioned",
+    "evidenceDeleted",
+    "evidenceLinked",
+    "tagAccepted",
+    "tagRejected",
+    "frameworkImported",
+    "evaluationRequested",
+    "verdictReviewed",
+]
+
+
+async def record(
+    session: AsyncSession,
+    action: AuditAction,
+    *,
+    university_id: uuid.UUID | None,
+    actor_id: uuid.UUID | None,
+    actor_label: str,
+    target_type: str,
+    target_id: str,
+    details: dict[str, Any] | None = None,
+) -> None:
+    # Id generated here and inline() set: no RETURNING clause, so append-only roles need no SELECT right.
+    await session.execute(
+        insert(AUDIT_TABLE)
+        .values(
+            id=uuid.uuid4(),
+            university_id=university_id,
+            actor_id=actor_id,
+            actor_label=actor_label[:120],
+            action=action,
+            target_type=target_type,
+            target_id=target_id[:120],
+            details=details,
+        )
+        .inline()
+    )

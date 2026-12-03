@@ -1,0 +1,114 @@
+# Sign-in and roles
+
+| | |
+|---|---|
+| Requirement IDs | AUTH-1, AUTH-2, NFR security |
+| Phase | Frontend: 1 and 3 · Backend: 3 |
+| Status | Frontend: built · Backend: built |
+| Owner roles | Everyone; roles are assigned by University Admin or QA Director |
+
+## Purpose
+Invite-only sign-in by emailed link, with role-based permissions inside one university. Nobody can see or change another university's data.
+
+## User flows
+1. **Request a link** (`/sign-in`):
+   1. The user enters a work email. The address is validated in the browser.
+   2. The page posts it to `POST /api/v1/auth/link`. The answer is always the same, whether or not the address has an invitation, so the form never reveals who has an account.
+   3. A confirmation says the link works once and gives its lifetime (15 minutes, from the API).
+   4. Too many attempts give "Too many attempts". If the API is down and sign-in is required, the page says sign-in is unavailable.
+2. **Open the link** (`/sign-in/verify#token=…`):
+   1. The token is in the URL fragment. Browsers never send a fragment to a server or in a Referer header, so the token stays out of every access log.
+   2. The page removes the fragment from the address bar, then posts the token to `POST /api/v1/auth/verify`.
+   3. On success the API sets the session cookie and the browser does a full page load of `/dashboard`.
+   4. An invalid, expired or used link shows "This link cannot be used" with a link to request a new one.
+3. **Signed in**: the top bar shows an account menu (name, email, role, university) with **Sign out**. It replaces the demo role switcher. Every screen uses the real role.
+4. **Sign out** ends the session on the server, deletes the cookie, and returns to `/sign-in`.
+5. **Demo mode** (no API, `AUTH_REQUIRED` not `true`, as in Playwright): app pages open without a session. The demo role switcher decides the role, and the sign-in page offers "Open the demo workspace".
+
+## Roles and rights (`frontend/lib/permissions.ts`, mirrored in `api/app/core/permissions.py`)
+| Role | Edit records | Approve | Review AI verdicts | Administer |
+|---|---|---|---|---|
+| QA Director | yes | yes | yes | yes |
+| Dean | yes | yes | yes | no |
+| Program Coordinator | yes | no | yes | no |
+| Faculty | yes | no | no | no |
+| External Reviewer | no | no | no | no |
+| University Admin | no | no | no | yes |
+
+The API enforces these rights itself. The frontend checks only decide what to show.
+
+## Frontend
+- Routes: `app/sign-in/page.tsx`, `app/sign-in/verify/page.tsx`
+- Components: `features/auth/components/sign-in-form.tsx`, `features/auth/components/verify-link.tsx`, `components/layout/user-menu.tsx`, `components/layout/role-select.tsx` (demo only)
+- Session: `lib/services/session.ts`:
+  - `getSession()` forwards the cookie to `GET /v1/auth/me` from the server.
+  - `isAuthRequired()` reads `AUTH_REQUIRED`.
+- `app/(app)/layout.tsx`:
+  - redirects to `/sign-in` when there is no session and sign-in is required
+  - passes the session to `features/auth/session-context.tsx`
+- Permissions: `lib/hooks/use-permissions.ts`. The session role wins; the demo role applies only without a session.
+- Browser calls: `lib/api/browser-client.ts` goes through the same-origin proxy `app/api/v1/[...path]/route.ts`.
+  - The proxy adds the proxy secret and the client IP, and drops headers a browser could spoof.
+  - The CSRF token is kept in memory only, sent as `X-CSRF-Token` on writes, and refreshed once on `csrf_invalid`.
+- i18n: `lib/i18n/{en,ar}/auth.ts`, `shell.ts` (account menu)
+
+## Backend
+- **Endpoints** (`api/app/routers/auth.py`): see `docs/API_CONTRACT.md`.
+  - `POST /v1/auth/link`
+  - `POST /v1/auth/verify`
+  - `GET /v1/auth/me`
+  - `POST /v1/auth/csrf`
+  - `POST /v1/auth/logout`
+- **Links** (`services/auth.py`):
+  - 32 random bytes, stored only as a SHA-256 hash.
+  - Expire after `LOGIN_LINK_MINUTES` (15).
+  - Redeemed by one atomic `UPDATE … WHERE used_at IS NULL AND expires_at > now RETURNING`, so a link works exactly once even under concurrent clicks.
+  - The first sign-in turns an `invited` user `active`.
+- **Sessions**:
+  - Server-side rows in `user_sessions`, holding only hashes.
+  - Cookie: `__Host-eqms_session`, or `eqms_session` when `SESSION_COOKIE_SECURE=false`. It is HttpOnly, SameSite=Lax and Secure.
+  - Idle timeout 60 minutes, absolute 12 hours.
+  - Every request re-checks eligibility: the user is not suspended, the user's and the university's access has not expired, and the university is active. Suspending a user ends their access on their next request.
+- **CSRF**: a per-session token, stored as a hash. Every state-changing request must send it in `X-CSRF-Token`.
+- **Rate limits** (`core/ratelimit.py`):
+  - 20 link requests per IP and 5 per address per 15 minutes.
+  - The client IP comes from the proxy header `x-proxy-client-ip`, which only web can set.
+- **Email** (`adapters/notifier.py`, `adapters/smtp.py`, `services/emails.py`):
+  - Messages are bilingual (English and Arabic) and HTML-escaped.
+  - `NOTIFIER=outbox` writes to `/data/outbox/outbox.jsonl` (dev and demo). `NOTIFIER=smtp` sends over port 587 with STARTTLS; port 25 is refused.
+- **Database roles**: sign-in runs as `eqms_auth`, which is the only role that can look up a user by email across universities. Its rights are the minimum:
+  - read `universities`
+  - read and update `users`
+  - write `login_tokens` and `user_sessions`
+  - insert-only on `audit_log`
+
+  All other API work runs as `eqms_app` under row-level security.
+- **Audit**: `signedIn` and `signedOut` (`services/audit.py`).
+- **Operator CLI**: `python -m app.cli add-user EMAIL NAME ROLE [--university demo]` creates the first administrator. It is audited as `userInvited` by `operator`.
+
+## Data and privacy
+- Held per user: email, name, role, program, status, access expiry, last sign-in.
+- Logs contain a short hash of the email (`email_ref`), never the address, a token or a cookie.
+- Link and session tokens are stored only as hashes.
+- Deleting a user cascades to their links and sessions.
+
+## Tests
+- Backend (`api/tests/`):
+  - `test_auth_flow.py` (9 tests): the same answer for unknown and known addresses, single use and activation, expiry, suspended users, idle and absolute timeouts, logout needs CSRF, CSRF refresh, per-address rate limit, expired university access.
+  - `test_auth_units.py` (7 tests): email normalising, hashed tokens, sliding rate limiter, rights match the frontend matrix, `__Host-` cookie, SMTP refuses port 25, escaped bilingual email.
+  - `test_users_isolation.py` (7 tests): another university's users and audit entries are invisible and cannot be changed; non-admins get 403; suspension ends open sessions at once.
+  - `test_tenant_isolation.py`
+  - Run with `deploy/vm/scripts/test-backend.sh` against a throwaway `eqms_test` database.
+- End to end (`frontend/tests/e2e/auth-settings-admin.spec.ts`):
+  - link request and expiry, rate limit
+  - verify success (fragment cleared), invalid link, missing token
+  - demo fallback
+- Stack check: `frontend/scripts/stack-auth-check.mjs` runs against the running stack:
+  - signed-out redirect, real emailed link (read from the outbox), single use
+  - live admin writes, audit, sign out
+  - faculty gets 403
+
+## Known limits and next steps
+- The rate limiter is in memory, so it resets when the API restarts. That is fine for one API process. Move it to Postgres or Redis before running several.
+- External Reviewer time-limited access (`access_expires_at`) is enforced, but there is no screen to set it yet (phase 9).
+- Expired `login_tokens` and `user_sessions` rows are not yet purged. Add a worker job with the data-retention work (phase 6).

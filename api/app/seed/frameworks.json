@@ -1,0 +1,177 @@
+{
+  "_note": "Sample framework and standard titles for the synthetic demo only (rule 3.2.1). Same as frontend/features/accreditation/data.ts.",
+  "frameworks": [
+    {
+      "code": "hec-psg-2023",
+      "name": "HEC PSG-2023",
+      "body": "Higher Education Commission, Pakistan",
+      "version": "2023.1",
+      "criteria": [
+        {
+          "code": "HEC-1.1",
+          "standard": "Governance",
+          "title": "Vision, mission and strategic plan approved and communicated",
+          "weight": 2
+        },
+        {
+          "code": "HEC-1.2",
+          "standard": "Governance",
+          "title": "Quality committee meets and records decisions",
+          "weight": 2
+        },
+        {
+          "code": "HEC-2.1",
+          "standard": "Curriculum",
+          "title": "Program learning outcomes mapped to the curriculum",
+          "weight": 3
+        },
+        {
+          "code": "HEC-2.2",
+          "standard": "Assessment",
+          "title": "Outcome attainment measured per CLO each term",
+          "weight": 3
+        },
+        {
+          "code": "HEC-3.1",
+          "standard": "Faculty",
+          "title": "Faculty qualifications and workload documented",
+          "weight": 2
+        },
+        {
+          "code": "HEC-4.1",
+          "standard": "Quality",
+          "title": "Annual program review with tracked action follow-up",
+          "weight": 3
+        }
+      ]
+    },
+    {
+      "code": "ncaaa",
+      "name": "NCAAA",
+      "body": "National Center for Academic Accreditation and Evaluation, KSA",
+      "version": "2022.2",
+      "criteria": [
+        {
+          "code": "NCAAA-1.1",
+          "standard": "Mission",
+          "title": "Program mission aligned with institutional mission",
+          "weight": 2
+        },
+        {
+          "code": "NCAAA-2.1",
+          "standard": "Management",
+          "title": "Council decisions recorded and implemented",
+          "weight": 2
+        },
+        {
+          "code": "NCAAA-3.1",
+          "standard": "Learning outcomes",
+          "title": "Learning outcomes are measurable and published",
+          "weight": 3
+        },
+        {
+          "code": "NCAAA-4.1",
+          "standard": "Students",
+          "title": "Admission and progression policies applied consistently",
+          "weight": 2
+        },
+        {
+          "code": "NCAAA-5.1",
+          "standard": "Assessment",
+          "title": "Rubrics are linked to course learning outcomes",
+          "weight": 3
+        }
+      ]
+    },
+    {
+      "code": "uae-caa",
+      "name": "UAE CAA",
+      "body": "Commission for Academic Accreditation, UAE",
+      "version": "2019.1",
+      "criteria": [
+        {
+          "code": "CAA-1.1",
+          "standard": "Strategy",
+          "title": "Strategic planning with measurable targets",
+          "weight": 2
+        },
+        {
+          "code": "CAA-2.1",
+          "standard": "Outcomes",
+          "title": "Graduate outcomes evaluated against targets",
+          "weight": 3
+        },
+        {
+          "code": "CAA-3.1",
+          "standard": "Staff",
+          "title": "Faculty development plans in place",
+          "weight": 2
+        },
+        {
+          "code": "CAA-4.1",
+          "standard": "Resources",
+          "title": "Laboratory safety certification current",
+          "weight": 2
+        }
+      ]
+    },
+    {
+      "code": "abet",
+      "name": "ABET",
+      "body": "Accreditation Board for Engineering and Technology, USA",
+      "version": "2025-26",
+      "criteria": [
+        {
+          "code": "ABET-1",
+          "standard": "Students",
+          "title": "Student admission and advising records",
+          "weight": 2
+        },
+        {
+          "code": "ABET-2",
+          "standard": "Objectives",
+          "title": "Program educational objectives reviewed every cycle",
+          "weight": 2
+        },
+        {
+          "code": "ABET-3",
+          "standard": "Outcomes",
+          "title": "Student outcomes assessed with direct measures",
+          "weight": 3
+        },
+        {
+          "code": "ABET-4",
+          "standard": "Improvement",
+          "title": "Continuous improvement cycle documented",
+          "weight": 3
+        }
+      ]
+    },
+    {
+      "code": "aacsb",
+      "name": "AACSB",
+      "body": "Association to Advance Collegiate Schools of Business, USA",
+      "version": "2020.3",
+      "criteria": [
+        {
+          "code": "AACSB-1",
+          "standard": "Strategy",
+          "title": "Strategic management process aligned with mission",
+          "weight": 2
+        },
+        {
+          "code": "AACSB-2",
+          "standard": "Assurance of learning",
+          "title": "Direct and indirect measures of learning",
+          "weight": 3
+        },
+        {
+          "code": "AACSB-3",
+          "standard": "Faculty",
+          "title": "Intellectual contributions by faculty documented",
+          "weight": 2
+        }
+      ]
+    }
+  ]
+}

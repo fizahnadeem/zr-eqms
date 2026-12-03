@@ -1,0 +1,69 @@
+# Administration and audit log
+
+| | |
+|---|---|
+| Requirement IDs | AUTH-2, NFR "every change and approval is audited" |
+| Phase | Frontend: 1 and 3 · Backend: 3 |
+| Status | Frontend: built · Backend: built (users and audit log); exports are client-side |
+| Owner roles | QA Director, University Admin |
+
+## User flows
+1. **Users**:
+   1. **Invite user** opens a dialog. Name, work email and role are required; program is optional. The person receives a bilingual email and signs in with a single-use link. An address that already has an account gives "This address already has an account". The answer is the same for every university, so it reveals nothing about others.
+   2. Change a user's role from the row's role menu.
+   3. **Suspend** a user, which ends their access on their next request, or **Reactivate** them. A reactivated user who never signed in goes back to `invited`.
+   4. Your own row is marked "You". You cannot change your own role or suspend yourself.
+   5. Every change is audited and confirmed with a toast.
+2. **Audit log**: an append-only list of audited actions, newest first (the API returns the latest 200).
+3. **Exports**: users or audit log as CSV (UTF-8 with BOM). Each export is itself audited.
+
+When signed in, a notice says the data is live. Users and the audit log come from the API, which writes the audit entries in the same transaction as the change. In demo mode the same screen reads and writes the client store (`updateAudited` in `lib/store/eqms-store.ts`).
+
+## Frontend
+- Route: `app/(app)/admin/page.tsx`
+- Components (`features/admin/components/`):
+  - `admin-view.tsx`
+  - `users-panel.tsx`
+  - `invite-user-dialog.tsx`
+  - `audit-log-panel.tsx`
+  - `data-exports-panel.tsx`
+- Data: `features/admin/use-admin-data.ts` chooses between the API (signed in) and the store (demo). It covers loading and error states, with a retry.
+- Demo writes: `lib/store/actions/admin.ts` (`changeUserRole`, `inviteUser`, `setUserStatus`)
+- Permissions: `canAdminister`. Other roles see "Administration is limited to QA Directors and University Admins".
+- Audit action names: `features/admin/types.ts` (`AUDIT_ACTIONS`). Unknown names from the API are shown as they are.
+
+## Backend
+- **Endpoints** (`api/app/routers/users.py`; all need `qaDirector` or `universityAdmin` and the CSRF header):
+  - `GET /v1/users`
+  - `POST /v1/users`
+  - `PATCH /v1/users/{id}`
+  - `GET /v1/audit-log`
+
+  See `docs/API_CONTRACT.md`.
+- **Tenant isolation**: every query runs in `tenant_session(university_id)` as `eqms_app` under row-level security. Another university's user is not found (404), never "forbidden".
+- **Audit entries** (`services/audit.py`):
+  - written: `userInvited`, `roleChanged`, `accountSuspended`, `accountReactivated`
+  - `signedIn` and `signedOut` come from sign-in
+  - each entry records actor id and name, action, target and time, and never document text
+- **Table**: `audit_log` (append-only; no role has UPDATE or DELETE). `university_id` is nullable only for operator actions without a tenant.
+
+## Tests
+- Backend: `api/tests/test_users_isolation.py`:
+  - admins see only their own university's users and audit log
+  - changing another university's user gives 404
+  - only administrators manage users (403 otherwise)
+  - invitations need CSRF, send an email and are audited
+  - role changes are audited; changing yourself gives 409
+  - suspension ends open sessions at once
+- End to end (`frontend/tests/e2e/auth-settings-admin.spec.ts`):
+  - access restricted by role
+  - role change audited
+  - exports logged
+  - invite with validation, audited
+  - suspend and reactivate, audited
+- Stack: `frontend/scripts/stack-auth-check.mjs` (live invite, suspend, reactivate and audit rows)
+
+## Known limits and next steps
+- Exports are built in the browser from the loaded rows. A server export endpoint comes with data retention (phase 6).
+- The audit log has no paging or filters yet. It shows the latest 200 entries.
+- Other modules still audit into the client store until their backends are built (phases 4 onward).

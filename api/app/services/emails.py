@@ -1,0 +1,58 @@
+"""Sign-in and invitation emails, in English and Arabic. Plain text first; the HTML adds a button.
+
+Every value placed in HTML is escaped. Adapted from the recruitment-screening agent.
+"""
+
+from html import escape
+
+from app.adapters.notifier import Message
+
+BRAND = "zircomium EQMS"
+DEMO_NOTE = "Demo environment with synthetic data only. · بيئة تجريبية ببيانات اصطناعية فقط."
+
+
+def _html(title: str, intro: str, intro_ar: str, button: str, url: str, after: str) -> str:
+    link = escape(url, quote=True)
+    return f"""<!doctype html>
+<html><body style="margin:0;background:#fafaf9;font-family:Arial,sans-serif;color:#1c1c1c">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:32px 12px">
+<tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+ style="max-width:520px;background:#ffffff;border:1px solid #e4e4e2;border-radius:8px">
+<tr><td style="padding:28px">
+<p style="font:600 16px Arial,sans-serif;margin:0 0 16px">{escape(BRAND)}</p>
+<h1 style="font:600 22px Arial,sans-serif;margin:0 0 12px">{escape(title)}</h1>
+<p style="font-size:15px;line-height:1.55;margin:0 0 8px">{escape(intro)}</p>
+<p dir="rtl" lang="ar" style="font-size:15px;line-height:1.7;margin:0 0 20px">{escape(intro_ar)}</p>
+<a href="{link}" style="display:inline-block;background:#0f766e;color:#ffffff;text-decoration:none;
+ font-weight:bold;font-size:15px;padding:12px 20px;border-radius:6px">{escape(button)}</a>
+<p style="font-size:13px;line-height:1.55;color:#5f6368;margin:20px 0 0">{escape(after)}</p>
+<p style="font-size:12px;color:#5f6368;margin:12px 0 0;word-break:break-all">{link}</p>
+<p style="font-size:12px;color:#b45309;margin:16px 0 0">{escape(DEMO_NOTE)}</p>
+</td></tr></table></td></tr></table></body></html>"""
+
+
+def login_link(to: str, link: str, minutes: int) -> Message:
+    intro = f"Use this link within {minutes} minutes to sign in. It works once."
+    intro_ar = f"استخدم هذا الرابط خلال {minutes} دقيقة لتسجيل الدخول. يعمل مرة واحدة فقط."
+    after = "If you did not ask for this link, ignore this email."
+    return Message(
+        to=to,
+        subject=f"Your sign-in link · {BRAND}",
+        body=f"{intro}\n{intro_ar}\n\n{link}\n\n{after}\n\n{DEMO_NOTE}",
+        kind="login_link",
+        html=_html("Sign in", intro, intro_ar, "Sign in · تسجيل الدخول", link, after),
+    )
+
+
+def invitation(to: str, university: str, sign_in_url: str) -> Message:
+    intro = f"You have been invited to {university} on {BRAND}. Sign in with this email address; no password needed."
+    intro_ar = f"تمت دعوتك إلى {university} على {BRAND}. سجّل الدخول بعنوان البريد هذا دون كلمة مرور."
+    after = "On the sign-in page we email you a link that works once."
+    return Message(
+        to=to,
+        subject=f"You're invited to {BRAND}",
+        body=f"{intro}\n{intro_ar}\n\n{sign_in_url}\n\n{after}\n\n{DEMO_NOTE}",
+        kind="invitation",
+        html=_html("You're invited", intro, intro_ar, "Open EQMS · افتح النظام", sign_in_url, after),
+    )

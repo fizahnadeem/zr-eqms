@@ -1,0 +1,59 @@
+"""Database-free checks of the sign-in building blocks."""
+
+import pytest
+
+from app.adapters.notifier import Message
+from app.adapters.smtp import SmtpConfigError, SmtpNotifier
+from app.core.config import Settings
+from app.core.permissions import Right, Role, has_right
+from app.core.ratelimit import RateLimiter
+from app.core.security import email_ref, normalize_email, token_hash
+from app.routers.deps import session_cookie_name
+from app.services import emails
+
+
+def test_emails_are_normalised_or_refused() -> None:
+    assert normalize_email("  Dean@Uni.Example ") == "dean@uni.example"
+    assert normalize_email("not-an-email") is None
+    assert normalize_email("a@b") is None
+
+
+def test_tokens_are_stored_as_hashes_and_email_refs_hide_addresses() -> None:
+    assert len(token_hash("abc")) == 64 and token_hash("abc") != "abc"
+    assert email_ref("Dean@Uni.Example") == email_ref("dean@uni.example")
+    assert "@" not in email_ref("dean@uni.example")
+
+
+def test_rate_limiter_slides() -> None:
+    now = [0.0]
+    limiter = RateLimiter(clock=lambda: now[0])
+    assert [limiter.allow("k", 2, 10) for _ in range(3)] == [True, True, False]
+    now[0] = 10.0
+    assert limiter.allow("k", 2, 10)
+
+
+def test_rights_match_the_frontend_matrix() -> None:
+    assert has_right(Role.UNIVERSITY_ADMIN, Right.ADMINISTER) and not has_right(Role.UNIVERSITY_ADMIN, Right.EDIT)
+    assert has_right(Role.PROGRAM_COORDINATOR, Right.REVIEW) and not has_right(Role.PROGRAM_COORDINATOR, Right.APPROVE)
+    assert not any(has_right(Role.EXTERNAL_REVIEWER, right) for right in Right)
+
+
+def test_secure_sessions_use_the_host_prefix() -> None:
+    base = {"database_url": "postgresql+psycopg://x/y", "proxy_secret": "s" * 40}
+    assert session_cookie_name(Settings(**base, session_cookie_secure=True)) == "__Host-eqms_session"  # type: ignore[arg-type]
+    assert session_cookie_name(Settings(**base, session_cookie_secure=False)) == "eqms_session"  # type: ignore[arg-type]
+
+
+def test_smtp_refuses_port_25_and_missing_settings() -> None:
+    with pytest.raises(SmtpConfigError, match="port 25"):
+        SmtpNotifier("smtp.example", 25, "u", "p", "EQMS <a@example.test>")
+    with pytest.raises(SmtpConfigError, match="SMTP_PASSWORD"):
+        SmtpNotifier("smtp.example", 587, "u", "", "EQMS <a@example.test>")
+
+
+def test_email_html_escapes_values_and_is_bilingual() -> None:
+    message: Message = emails.invitation("x@example.test", "<script>alert(1)</script>", "https://eqms.example/sign-in")
+    assert message.html and "<script>" not in message.html and "&lt;script&gt;" in message.html
+    assert 'dir="rtl"' in message.html and "تمت دعوتك" in message.body
+    link = emails.login_link("x@example.test", "https://eqms.example/sign-in/verify#token=abc", 15)
+    assert "15" in link.body and "#token=abc" in link.body

@@ -1,0 +1,92 @@
+'use client'
+
+import { useState } from 'react'
+import { toast } from 'sonner'
+import { ReadOnlyNotice } from '@/components/shared/read-only-notice'
+import { Button } from '@/components/ui/button'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { AuditLogPanel } from '@/features/admin/components/audit-log-panel'
+import { DataExportsPanel } from '@/features/admin/components/data-exports-panel'
+import { InviteUserDialog } from '@/features/admin/components/invite-user-dialog'
+import { UsersPanel } from '@/features/admin/components/users-panel'
+import type { AdminUser } from '@/features/admin/types'
+import { useAdminData } from '@/features/admin/use-admin-data'
+import { usePermissions } from '@/lib/hooks/use-permissions'
+import { useI18n } from '@/lib/i18n/i18n-context'
+import type { RoleId } from '@/lib/permissions'
+
+export function AdminView() {
+  const { dict, format } = useI18n()
+  const copy = dict.admin
+  const { canAdminister, signedIn } = usePermissions()
+  const data = useAdminData()
+  const [inviting, setInviting] = useState(false)
+
+  if (!canAdminister) {
+    return (
+      <p role="status" className="rounded-lg border border-border bg-card p-5 text-sm text-muted-foreground">
+        {signedIn ? copy.restrictedSignedIn : copy.restricted}
+      </p>
+    )
+  }
+
+  if (data.state === 'error') {
+    return (
+      <div role="alert" className="space-y-3 rounded-lg border border-border bg-card p-5 text-sm">
+        <p>{copy.loadFailed}</p>
+        <Button variant="outline" size="sm" onClick={() => void data.reload()}>
+          {copy.retry}
+        </Button>
+      </div>
+    )
+  }
+
+  async function run(action: () => Promise<void> | void, success: string) {
+    try {
+      await action()
+      toast.success(success)
+    } catch {
+      toast.error(copy.users.changeFailed)
+    }
+  }
+
+  const changeRole = (user: AdminUser, role: RoleId) =>
+    run(() => data.changeRole(user, role), format(copy.users.roleChanged, { name: user.name, role: dict.shell.roles[role] }))
+  const changeStatus = (user: AdminUser, status: 'active' | 'suspended') =>
+    run(
+      () => data.changeStatus(user, status),
+      format(status === 'suspended' ? copy.users.suspended : copy.users.reactivated, { name: user.name }),
+    )
+
+  return (
+    <div className="space-y-4">
+      {data.live && <ReadOnlyNotice message={copy.liveNotice} />}
+      <Tabs defaultValue="users">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <TabsList variant="line" className="flex-wrap">
+            <TabsTrigger value="users">{copy.tabs.users}</TabsTrigger>
+            <TabsTrigger value="auditLog">{copy.tabs.auditLog}</TabsTrigger>
+            <TabsTrigger value="exports">{copy.tabs.exports}</TabsTrigger>
+          </TabsList>
+          <Button onClick={() => setInviting(true)}>{copy.invite.button}</Button>
+        </div>
+        <TabsContent value="users" className="pt-4">
+          <UsersPanel
+            users={data.users}
+            currentUserId={data.currentUserId}
+            busy={data.state === 'loading'}
+            onRoleChange={changeRole}
+            onStatusChange={changeStatus}
+          />
+        </TabsContent>
+        <TabsContent value="auditLog" className="pt-4">
+          <AuditLogPanel entries={data.entries} />
+        </TabsContent>
+        <TabsContent value="exports" className="pt-4">
+          <DataExportsPanel users={data.users} entries={data.entries} />
+        </TabsContent>
+      </Tabs>
+      {inviting && <InviteUserDialog onInvite={data.invite} onOpenChange={setInviting} />}
+    </div>
+  )
+}

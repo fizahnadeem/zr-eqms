@@ -1,0 +1,77 @@
+'use client'
+
+import { useCallback, useEffect, useState } from 'react'
+import type { AdminUser, AuditEntry } from '@/features/admin/types'
+import { useSession } from '@/features/auth/session-context'
+import { apiRequest } from '@/lib/api/browser-client'
+import type { RoleId } from '@/lib/permissions'
+import { changeUserRole, inviteUser, setUserStatus, type InviteInput } from '@/lib/store/actions'
+import { useEqmsStore } from '@/lib/store/eqms-store'
+
+type LoadState = 'idle' | 'loading' | 'ready' | 'error'
+
+/**
+ * Users and audit log for the admin screen. Signed in: the API (GET/POST/PATCH /v1/users, GET /v1/audit-log),
+ * which audits every change. Demo mode: the client store, which audits locally.
+ */
+export function useAdminData() {
+  const session = useSession()
+  const live = session !== null
+  const storeUsers = useEqmsStore((state) => state.users)
+  const storeEntries = useEqmsStore((state) => state.auditLog)
+  const [users, setUsers] = useState<AdminUser[]>([])
+  const [entries, setEntries] = useState<AuditEntry[]>([])
+  const [state, setState] = useState<LoadState>(live ? 'loading' : 'ready')
+
+  const reload = useCallback(async () => {
+    if (!live) return
+    setState('loading')
+    try {
+      const [nextUsers, nextEntries] = await Promise.all([
+        apiRequest<AdminUser[]>('/users'),
+        apiRequest<AuditEntry[]>('/audit-log'),
+      ])
+      setUsers(nextUsers)
+      setEntries(nextEntries)
+      setState('ready')
+    } catch {
+      setState('error')
+    }
+  }, [live])
+
+  useEffect(() => {
+    // Loading from the API is the effect's purpose; state updates happen after the awaited response.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void reload()
+  }, [reload])
+
+  async function changeRole(user: AdminUser, role: RoleId) {
+    if (!live) return changeUserRole(user.id, user.name, role)
+    await apiRequest(`/users/${user.id}`, { method: 'PATCH', body: { role } })
+    await reload()
+  }
+
+  async function changeStatus(user: AdminUser, status: 'active' | 'suspended') {
+    if (!live) return setUserStatus(user.id, user.name, status)
+    await apiRequest(`/users/${user.id}`, { method: 'PATCH', body: { status } })
+    await reload()
+  }
+
+  async function invite(input: InviteInput) {
+    if (!live) return inviteUser(input)
+    await apiRequest('/users', { method: 'POST', body: { ...input, program: input.program || null } })
+    await reload()
+  }
+
+  return {
+    live,
+    currentUserId: session?.userId ?? null,
+    users: live ? users : storeUsers,
+    entries: live ? entries : storeEntries,
+    state,
+    reload,
+    changeRole,
+    changeStatus,
+    invite,
+  }
+}

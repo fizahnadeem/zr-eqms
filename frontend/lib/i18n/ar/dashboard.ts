@@ -1,0 +1,58 @@
+import type { enDashboard } from '../en/dashboard'
+
+export const arDashboard: typeof enDashboard = {
+  title: 'لوحة المعلومات',
+  description: 'الجاهزية والمخاطر المفتوحة والمواعيد النهائية لدورة الاعتماد الحالية.',
+  context: '{university} · {campus} · {cycle}',
+  sampleNotice: 'الدرجات والرؤى والاتجاهات والمواعيد بيانات تجريبية للعرض.',
+  readiness: {
+    title: 'جاهزية الاعتماد',
+    description: 'درجة مرجحة عبر جميع معايير الإطار المختار.',
+    framework: 'الإطار',
+    score: 'درجة الجاهزية',
+    criteriaMet: '{met} من {total} معايير مستوفاة',
+    breakdown: 'التفصيل حسب المعيار',
+  },
+  attention: {
+    title: 'يتطلب انتباهك',
+    description: 'فجوات الأدلة والإجراءات المتأخرة والوثائق التي ستنتهي قريباً.',
+    evidenceGaps: 'فجوات الأدلة',
+    overdueActions: 'إجراءات متأخرة',
+    expiringDocs: 'وثائق على وشك الانتهاء',
+    noItems: 'لا يوجد ما يتطلب انتباهك الآن.',
+    gapItem: '{criterion} حالته {status}. {gap}',
+    expiresOn: 'ينتهي في {date}',
+    openEvidence: 'فتح الدليل',
+    openAction: 'فتح الإجراء',
+  },
+  trend: {
+    title: 'اتجاه تحقق مخرجات البرنامج',
+    description: 'متوسط التحقق عبر مخرجات تعلم البرنامج حسب الفصل.',
+    target: 'الهدف',
+    average: 'متوسط التحقق',
+    targetLine: 'الهدف {value}%',
+  },
+  comparison: {
+    title: 'مقارنة البرامج',
+    description: 'متوسط تحقق مخرجات البرنامج للفصل الحالي.',
+    attainment: 'التحقق',
+  },
+  deadlines: {
+    title: 'المواعيد والزيارات القادمة',
+    description: 'مواعيد التقديم والزيارات الخارجية في الأشهر القادمة.',
+    deadline: 'موعد نهائي',
+    visit: 'زيارة',
+    empty: 'لا توجد أحداث قادمة.',
+  },
+  insights: {
+    title: 'رؤى الذكاء الاصطناعي',
+    description: 'كل رؤية تستشهد بالسجل الذي استُمدت منه. اقبل كل رؤية أو تجاهلها.',
+    source: 'المصدر',
+    accepted: 'تم قبول الرؤية',
+    dismissed: 'تم تجاهل الرؤية',
+    resolved: 'تمت المراجعة',
+    none: 'لا توجد رؤى مفتوحة. ستظهر رؤى جديدة بعد المزامنة القادمة.',
+  },
+  accepted: 'مقبول',
+  dismissed: 'متجاهل',
+}

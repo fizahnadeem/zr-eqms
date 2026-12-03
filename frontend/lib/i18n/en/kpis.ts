@@ -1,0 +1,50 @@
+export const enKpis = {
+  title: 'KPIs',
+  description: 'Track indicators against targets and benchmarks, review trends, and ask questions of your data.',
+  sampleNotice:
+    'Indicator values, trends and answers are sample data. Edits stay in this session until the backend is connected.',
+  tabs: {
+    library: 'Library',
+    trends: 'Targets and trends',
+    benchmarks: 'Benchmarks',
+    ask: 'Ask your data',
+  },
+  categoryLabel: 'Filter by category',
+  categories: {
+    all: 'All',
+    teaching: 'Teaching',
+    research: 'Research',
+    students: 'Students',
+    governance: 'Governance',
+  },
+  noKpis: 'No indicators in this category.',
+  frequencyLabel: 'Frequency',
+  frequency: {
+    monthly: 'Monthly',
+    termly: 'Termly',
+    annual: 'Annual',
+  },
+  status: {
+    onTarget: 'On target',
+    belowTarget: 'Below target',
+  },
+  owner: 'Owner',
+  columns: {
+    name: 'Indicator',
+    latest: 'Latest',
+    target: 'Target',
+    benchmark: 'Benchmark',
+    gap: 'Gap to target',
+    status: 'Status',
+  },
+  previous: 'Previous',
+  selectKpi: 'Select an indicator',
+  trendTitle: 'Trend by period',
+  trendDescription: 'Each bar is one reporting period. Values are listed under the bars.',
+  benchmarksCaption: 'Latest values compared with targets and external benchmarks',
+  askTitle: 'Ask your data',
+  askDescription:
+    'Choose a question to see a sample answer. Charts stay sample data until your data sources are connected.',
+  sampleAnswer: 'Sample answer',
+  pickQuestion: 'Choose a question to see its answer.',
+}
