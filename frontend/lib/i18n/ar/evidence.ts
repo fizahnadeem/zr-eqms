@@ -173,5 +173,6 @@ export const arEvidence: typeof enEvidence = {
     certificate: 'شهادة',
     other: 'أخرى',
   },
-  empty: 'لا توجد أدلة تطابق هذه التصفية. ارفع وثيقة للبدء.',
+  empty: 'لا توجد أدلة بعد. ارفع وثيقة للبدء.',
+  noMatches: 'لا توجد أدلة تطابق هذه التصفية.',
 }

@@ -23,6 +23,7 @@ export function InstitutionForm() {
     timezone: TIMEZONE_OPTIONS[0],
   })
   const [saved, setSaved] = useState(false)
+  const managed = session !== null
 
   function updateField<K extends keyof InstitutionSettings>(key: K, value: InstitutionSettings[K]) {
     setValues((current) => ({ ...current, [key]: value }))
@@ -47,8 +48,16 @@ export function InstitutionForm() {
             id="institution-name"
             value={values.institutionName}
             onChange={(event) => updateField('institutionName', event.target.value)}
+            readOnly={managed}
+            aria-describedby={managed ? 'institution-name-note' : undefined}
+            className={managed ? 'bg-muted' : undefined}
             required
           />
+          {managed && (
+            <p id="institution-name-note" className="text-sm text-muted-foreground">
+              {copy.nameManaged}
+            </p>
+          )}
         </div>
         <div className="space-y-2">
           <Label htmlFor="institution-program">{copy.program}</Label>

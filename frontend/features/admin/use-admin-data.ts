@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { AdminUser, AuditEntry } from '@/features/admin/types'
 import { useSession } from '@/features/auth/session-context'
 import { apiRequest } from '@/lib/api/browser-client'
+import { usePermissions } from '@/lib/hooks/use-permissions'
 import type { RoleId } from '@/lib/permissions'
 import { changeUserRole, inviteUser, setUserStatus, type InviteInput } from '@/lib/store/actions'
 import { useEqmsStore } from '@/lib/store/eqms-store'
@@ -17,14 +18,17 @@ type LoadState = 'idle' | 'loading' | 'ready' | 'error'
 export function useAdminData() {
   const session = useSession()
   const live = session !== null
+  // Only administrators may read users and the audit log; other roles see the restricted notice, with no API call.
+  const { canAdminister } = usePermissions()
+  const fetchLive = live && canAdminister
   const storeUsers = useEqmsStore((state) => state.users)
   const storeEntries = useEqmsStore((state) => state.auditLog)
   const [users, setUsers] = useState<AdminUser[]>([])
   const [entries, setEntries] = useState<AuditEntry[]>([])
-  const [state, setState] = useState<LoadState>(live ? 'loading' : 'ready')
+  const [state, setState] = useState<LoadState>(fetchLive ? 'loading' : 'ready')
 
   const reload = useCallback(async () => {
-    if (!live) return
+    if (!fetchLive) return
     setState('loading')
     try {
       const [nextUsers, nextEntries] = await Promise.all([
@@ -37,7 +41,7 @@ export function useAdminData() {
     } catch {
       setState('error')
     }
-  }, [live])
+  }, [fetchLive])
 
   useEffect(() => {
     // Loading from the API is the effect's purpose; state updates happen after the awaited response.
