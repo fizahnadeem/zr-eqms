@@ -1,0 +1,53 @@
+# EQMS on the shared zircomium platform (architecture 2.10): the recruitment-screening agent's zr-platform
+# project provides the one public Caddy and one Postgres server for every agent on the VM. This file runs only
+# EQMS's own containers and extends ../docker-compose.yml, so every setting lives in one place.
+#
+#   EQMS_MODE=platform in deploy/vm/.env, then from deploy/vm:
+#   docker compose -f platform/compose.yaml --env-file .env up -d --no-build   (the ops scripts use ../lib.sh)
+#
+# Needs zr-platform running (networks zr-edge and zr-db), the eqms database and roles (add-eqms-db.sh) and the
+# Caddy site file (eqms.caddy). Nothing here publishes a port.
+name: eqms
+
+services:
+  migrate:
+    extends: { file: ../docker-compose.yml, service: migrate }
+    environment:
+      DATABASE_URL: postgresql+psycopg://eqms_owner:${EQMS_OWNER_PASSWORD:?}@zr-postgres:5432/eqms
+    networks: !override [db]
+    depends_on: !reset {}
+
+  api:
+    extends: { file: ../docker-compose.yml, service: api }
+    environment:
+      DATABASE_URL: postgresql+psycopg://eqms_app:${EQMS_APP_PASSWORD:?}@zr-postgres:5432/eqms
+      AUTH_DATABASE_URL: postgresql+psycopg://eqms_auth:${EQMS_AUTH_PASSWORD:?}@zr-postgres:5432/eqms
+    # zr-db is internal (no internet); egress carries SMTP on 587.
+    networks: !override [app, db, egress]
+
+  worker:
+    extends: { file: ../docker-compose.yml, service: worker }
+    environment:
+      DATABASE_URL: postgresql://eqms_worker:${EQMS_WORKER_PASSWORD:?}@zr-postgres:5432/eqms
+    networks: !override [db, egress]
+
+  web:
+    extends: { file: ../docker-compose.yml, service: web }
+    networks: !override
+      app: {}
+      edge:
+        aliases: [eqms-web] # the name the shared Caddy proxies to; unique across agents
+
+networks:
+  app: { internal: true }
+  egress: {}
+  edge:
+    external: true
+    name: ${ZR_EDGE_NETWORK:-zr-edge}
+  db:
+    external: true
+    name: ${ZR_DB_NETWORK:-zr-db}
+
+volumes:
+  api-outbox: {}
+  evidence-files: {}

@@ -87,6 +87,7 @@ export const arAdmin: typeof enAdmin = {
       recordsExported: 'صدّر سجلات',
       accountSuspended: 'علّق حساباً',
       deletionRequested: 'طلب حذف البيانات',
+      universityDeleted: 'حذف جامعة',
       signedIn: 'سجّل الدخول',
       signedOut: 'سجّل الخروج',
       userInvited: 'دعا مستخدماً',

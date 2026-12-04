@@ -1,7 +1,7 @@
 # 6. Memory
 Update after every session.
 
-## Status (2026-12-03)
+## Status (2026-12-04)
 - Phase 0 and phase 1 frontend complete in `frontend/` (Next.js 16, mock data, client store in localStorage).
 - Frontend checks pass: lint, typecheck, build, 20 unit tests, 135 Playwright tests (desktop 1440px, mobile 360px, WCAG 2.1 AA in en/light and ar/dark).
 - Phase 2 (backend foundation) complete: `api/` (FastAPI), `worker/` (queue + DemoProvider), `deploy/vm/` (Compose, Caddy, Postgres roles). Stack runs locally; memory measured (peak 418 MiB total, see deploy/vm/README.md). 14 api and 21 worker tests pass, including tenant isolation against Postgres.
@@ -19,8 +19,14 @@ Update after every session.
   - checks: 50 api and 63 worker tests, 23 unit and 165 Playwright tests; stack checks for auth, evidence and AI (`frontend/scripts/stack-ai-check.mjs`) pass
   - demo evaluation set: 54% strict / 62% lenient (en 75/83, ar 36/45), 100% quotes verified, 0 of 2 injections followed (`docs/evaluation/demo-2026-12-03.md`)
   - not done: the Gemini run (accuracy, speed, cost) needs a Vertex AI project, an owner step (rule 3.2.7)
-- Feature backends built: platform, sign-in and roles, administration, evidence, framework import, accreditation status and review, AI evaluation. Others still use the client store.
-- Next: owner sets up Vertex AI, then run the evaluation set with `--provider gemini` and record the results; then phase 6
+- Phase 6 (demo release) built; demo acceptance passes locally in both layouts:
+  - "Delete my data" (`POST /v1/me/deletion`, `erase_user()` in migration 0005): documents, files, text, vectors, name in audit and reviews, account and sessions; confirmation email; last-administrator guard; operator `delete-university`
+  - encrypted nightly backups kept 3 days, restore, weekly test restore; monitor every 5 minutes with email alerts on change; tagged release and rollback; daily evidence expiry reminders (migration 0006); `mail-test`
+  - shared-platform layout (`EQMS_MODE=platform`, `deploy/vm/platform/`), tested against a stand-in of zr-platform
+  - checks: 55 api and 63 worker tests, 23 unit and 165 Playwright tests, shellcheck clean; `deploy/vm/scripts/acceptance.sh --with-restore`: all 7 items PASS, standalone and platform (`deploy/vm/OPERATIONS.md`, section 8)
+  - not done (owner steps): the VM run with real SMTP, DNS and HTTPS; Gemini (Vertex AI project)
+- Feature backends built: platform and operations, sign-in and roles, administration, evidence (with expiry reminders), framework import, accreditation status and review, AI evaluation, data deletion. Others still use the client store.
+- Next: owner deploys to the VM (`deploy/vm/OPERATIONS.md`, section 1) and runs the acceptance there; Vertex AI set-up and the Gemini evaluation run; then phase 7 (outcomes and course files)
 
 ## Decisions
 | Decision | Detail |
@@ -55,6 +61,13 @@ Update after every session.
 | Worker job rights | The worker's "claim any job" policy became separate SELECT and UPDATE policies, so it can INSERT jobs only for its current university |
 | Embeddings | 768 dimensions, stored with the model name; vectors from another model are re-made on demand, never compared. Exact cosine search for now |
 | Evaluation set | `worker/worker/evalset` (24 evaluate, 6 extract synthetic cases, en/ar/mixed); re-run on every model change, Arabic checked separately |
+| Data deletion | "Delete my data" happens at once (not queued): one `SECURITY DEFINER` function `erase_user()` deletes the person's documents and account and writes "Deleted user" over their name; backups expire in 3 days, so the 7-day promise holds. The last active administrator cannot delete themselves |
+| Backups | `deploy/vm/backup/`, pattern from the HR agent: `pg_dump` custom format with owners and grants, evidence volume, AES-256 (PBKDF2), `/srv/zr/backups/eqms`, 3 days, weekly test restore. On the VM disk only (off-VM copy needs approval) |
+| Monitoring | `monitor/monitor.sh` every 5 minutes, alerts by the app's own SMTP (`send-alert`) only when failing checks change. Cloud Monitoring uptime check suggested, needs approval |
+| Deploy layouts | `EQMS_MODE=standalone` (own Caddy and Postgres) or `platform` (shared zr-platform Caddy and Postgres, decided in phase 3 notes). Ops scripts read the mode through `deploy/vm/lib.sh` |
+| Releases | `scripts/release.sh <tag>`: backup, build images tagged with the version, start, wait for the monitor; `rollback.sh [--restore]` |
+| Line endings | `.gitattributes` keeps LF; Python edits on Windows must write with `newline='
+'` (CRLF broke shell scripts in containers) |
 | Mock date | 2026-12-03 via `frontend/lib/clock.ts` so sample expiry and deadlines stay stable |
 
 ## HR to education mapping
@@ -73,6 +86,8 @@ Update after every session.
 - The workstation also runs Docker stacks named recruitment-* and zr-platform-*. They come from the HR agent repo `D:/zircomium/agents/recruitment-screening`, its own git repo; never run git there from EQMS.
 
 ## Open questions
+- VM size for two agents on zr-demo: limits add up to about 4.7 GB on a 4 GB VM (architecture 2.10 says 8 GB before a second agent)
+- Owner approvals pending: Cloud Monitoring uptime check; off-VM backup copy (before real data)
 - Confirm demo subdomain
 - First framework and pilot university
 - Official logo and accent color
@@ -88,3 +103,4 @@ Update after every session.
 | 2026-12-03 | Phase 3: email-link sign-in, sessions, CSRF, eqms_auth role, users and audit API, admin screen live, verify page, user menu; HR agent auth adapted (not renamed) | Phase 4 evidence storage and OCR; phase 6 move to zr-platform |
 | 2026-12-03 | Phase 4: evidence upload, versions, deletion, worker parsing and OCR (Arabic and English), identifier stripping, framework import, live evidence screen; exit test passed | Phase 5 AI evaluation |
 | 2026-12-03 | Phase 5: GeminiProvider, embeddings, analysis and tag suggestions, evaluation with quote check, verdicts and reviews, live accreditation and review screens, usage endpoint, evaluation set (demo report), stack AI check passed | Owner: Vertex AI project; then Gemini evaluation run and results; phase 6 |
+| 2026-12-04 | Phase 6: data deletion (person and university), backups and restore, monitor with alerts, expiry reminders, mail test, release and rollback, shared-platform layout, acceptance script; all 7 acceptance items pass locally in both layouts; phase 5 pushed to GitHub (SHA-256 repo) | Owner: deploy to the VM and run acceptance with real SMTP; Vertex AI; then phase 7 |

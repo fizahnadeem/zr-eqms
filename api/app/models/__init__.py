@@ -2,6 +2,7 @@
 
 from app.models.audit_log import AuditLog
 from app.models.auth import LoginToken, UserSession
+from app.models.deletion import DeletionRequest
 from app.models.evaluation import CriterionReview, Verdict
 from app.models.evidence import Chunk, Document, DocumentVersion, EvidenceLink
 from app.models.framework import Criterion, Framework
@@ -15,6 +16,7 @@ __all__ = [
     "Chunk",
     "Criterion",
     "CriterionReview",
+    "DeletionRequest",
     "Document",
     "DocumentVersion",
     "EvidenceLink",

@@ -9,7 +9,7 @@ Built in phase 2 (`api/`). The API is never public: Caddy routes to web, and web
 | Method | Path | Response | Notes |
 | --- | --- | --- | --- |
 | `GET` | `/health` | `200 {"status":"ok"}` | Docker liveness. No secret needed and no database call. |
-| `GET` | `/v1/status` | `200 {"status":"ok"\|"unavailable","database":"ok"\|"unavailable","migration":"0003"\|null}` | Readiness. |
+| `GET` | `/v1/status` | `200 {"status":"ok"\|"unavailable","database":"ok"\|"unavailable","migration":"0005"\|null}` | Readiness. |
 
 ### Sign-in (`/v1/auth`, phase 3)
 
@@ -96,6 +96,14 @@ Any signed-in user reads; evaluations and reviews need the Review right (QA Dire
 | Method | Path | Request | Response | Errors |
 | --- | --- | --- | --- | --- |
 | `GET` | `/v1/ai/usage` | none | `200 {"since","rows":[{"task","provider","model","calls","failures","inputTokens","outputTokens","averageLatencyMs"}]}` for the last 30 days. Needs the Administer right. | `403` |
+
+### Delete my data (`/v1/me`, phase 6)
+
+Any signed-in user, for themselves only (EVD-3). See `docs/features/settings.md`.
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `POST` | `/v1/me/deletion` | none (CSRF header) | `200 {"requestedAt","completedAt","backupsClearBy","documentsDeleted","filesDeleted"}`. Carried out at once: the documents the caller created (with versions, text, vectors, links and verdicts) and their files are deleted, their name is replaced by "Deleted user" in the audit log, reviews and version uploader, and the account and its sessions are deleted. The session cookie is cleared, a confirmation email is sent, and `deletionRequested` is audited with counts only. `backupsClearBy` is the time plus `BACKUP_RETENTION_DAYS` (3). | `409 last_administrator` (the only active QA Director or University Admin), `403 csrf_invalid`, `401` |
 
 ## Implemented endpoints (web)
 
@@ -187,7 +195,6 @@ These are not implemented. They describe the shape a backend should expose once 
 | `PATCH` | `/api/governance/meetings/{id}/actions/{actionId}` | Mark an action done | Committee secretary |
 | `GET` | `/api/governance/policies` | List policies with review state | Governance readers |
 | `GET` | `/api/vendors` | List vendors | QA Director, Quality Officer |
-| `POST` | `/api/me/deletion` | Request deletion of my data within 7 days (EVD-3) | Any signed-in user |
 | `GET` | `/api/admin/exports/{dataset}.csv` | Export `users` or `audit-log` as CSV | QA Director |
 
 Conventions for these endpoints:

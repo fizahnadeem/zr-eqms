@@ -1,6 +1,6 @@
 # EQMS Data Model
 
-This document describes the entities used by the EQMS frontend (paths are relative to `frontend/`) and the database tables built so far. Users, sign-in and the audit log (phase 3), evidence, its extracted text and imported frameworks (phase 4), and embeddings, AI verdicts and human reviews (phase 5) are in the database. Every other module still uses sample data held in `features/<module>/data.ts`, read through `lib/services/<module>.ts` and changed through the client store (`lib/store`). Per-feature details live in `docs/features/`.
+This document describes the entities used by the EQMS frontend (paths are relative to `frontend/`) and the database tables built so far. Users, sign-in and the audit log (phase 3), evidence, its extracted text and imported frameworks (phase 4), embeddings, AI verdicts and human reviews (phase 5), and records of carried-out data deletions (phase 6) are in the database. Every other module still uses sample data held in `features/<module>/data.ts`, read through `lib/services/<module>.ts` and changed through the client store (`lib/store`). Per-feature details live in `docs/features/`.
 
 Conventions:
 - Dates are ISO strings (`YYYY-MM-DD`) unless noted. Timestamps are ISO 8601 strings.
@@ -8,7 +8,7 @@ Conventions:
 - Enumerations are string unions in each module's `types.ts`.
 - Bilingual text uses `LocalizedText` (`{ en, ar? }`). Module labels live in `lib/i18n/`.
 
-## Database (phases 2 to 5)
+## Database (phases 2 to 6)
 
 PostgreSQL 17 with pgvector. Migrations are in `api/migrations/` and are the only way the schema changes (rule 3.3). The full description is in `docs/features/platform.md`.
 
@@ -22,13 +22,16 @@ PostgreSQL 17 with pgvector. Migrations are in `api/migrations/` and are the onl
 | `llm_usage` | yes | `job_id`, `provider`, `model`, `task`, `input_tokens`, `output_tokens`, `latency_ms`, `success`, `error_code` | One row per model call, whether it succeeds or fails. |
 | `frameworks` | yes | `code`, `name`, `body`, `version`, `imported_by` | Phase 4. One row per imported version; (`university_id`, `code`, `version`) is unique. |
 | `criteria` | yes | `framework_id`, `code`, `standard`, `title`, `weight`, `position`, `embedding`, `embedding_model` | Phase 4. Belongs to its framework by (`university_id`, `framework_id`). Vector added in phase 5. |
-| `documents` | yes | `code` (`EV-001`, unique per university), `title`, `type`, `program`, `owner_name`, `expires_on`, `created_by` | Phase 4. An evidence record. |
+| `documents` | yes | `code` (`EV-001`, unique per university), `title`, `type`, `program`, `owner_name`, `expires_on`, `expiry_reminded_for`, `created_by` | Phase 4. An evidence record. `expiry_reminded_for` (phase 6) is the expiry date a reminder email was sent for. |
 | `document_versions` | yes | `document_id`, `version`, `file_name`, `kind`, `size_bytes`, `sha256`, `storage_key`, `uploaded_by_label`, `note`, `status` (`queued`, `processing`, `ready`, `failed`), `error_code`, `language`, `scanned`, `page_count`, `char_count`, `redaction_count`, `processed_at`, `analysis_status`, `analysis_error`, `extraction`, `analysed_at` | Phase 4. `storage_key` is a random path in the files volume. Phase 5 adds the AI analysis state and its structured extraction (AI-1). |
 | `chunks` | yes | `version_id`, `ordinal`, `page`, `text`, `embedding` (`vector(768)`), `embedding_model` | Phase 4. Written by the worker: normalized text with personal identifiers removed. Vectors added in phase 5; only vectors from the current model are compared. |
 | `evidence_links` | yes | `document_id`, `criterion_id`, `status` (`suggested`, `accepted`, `rejected`), `source` (`ai`, `manual`), `confidence`, `decided_by`, `decided_at` | Phase 4. One file links to many criteria (EVD-2); (`document_id`, `criterion_id`) is unique. |
 | `verdicts` | yes | `criterion_id`, `status`, `suggested_status`, `verified`, `quote`, `rationale`, `confidence`, `document_id`, `chunk_id`, `page`, `passages`, `provider`, `model`, `job_id` | Phase 5. One row per evaluation (AI-2), written by the worker. Deleted with the document or chunk it cites. |
 | `criterion_reviews` | yes | `criterion_id`, `verdict_id`, `decision` (`accepted`, `changed`, `rejected`), `final_status`, `ai_status`, `note`, `reviewer_id`, `reviewer_label`, `reviewer_role` | Phase 5. Append-only human decisions (AI-3); the latest sets the criterion's status. `verdict_id` is set to null if the verdict is deleted. |
-| `audit_log` | yes | `actor_id`, `actor_label`, `action`, `target_type`, `target_id`, `details` | Append-only. `action` uses the frontend's `AUDIT_ACTIONS` names. `university_id` may be null only for operator actions with no tenant. |
+| `deletion_requests` | yes | `user_id` (no foreign key: the user is gone), `role`, `documents_deleted`, `files_deleted`, `requested_at`, `completed_at`, `backups_clear_by` | Phase 6. One row per carried-out "Delete my data" (EVD-3). Identifiers and counts only, no name or email. |
+| `audit_log` | yes | `actor_id`, `actor_label`, `action`, `target_type`, `target_id`, `details` | Append-only for every service role. `action` uses the frontend's `AUDIT_ACTIONS` names. `university_id` may be null only for operator actions with no tenant (`universityDeleted`). Only `erase_user()` may rewrite `actor_label`, to "Deleted user". |
+
+`erase_user(user_id)` (migration 0005) is a `SECURITY DEFINER` function owned by `eqms_owner` and executable by `eqms_app`. Inside the caller's university only, it deletes the documents the person created (cascading to versions, chunks, vectors, links and verdicts), replaces their name in `audit_log`, `criterion_reviews` and `document_versions.uploaded_by_label`, deletes the user row (cascading to sign-in links and sessions) and returns the file keys to remove. A whole university is erased by the operator command `delete-university` (`ON DELETE CASCADE` from `universities`, then its files folder).
 
 Tenant tables carry `university_id` (FK, `ON DELETE CASCADE`) and a row-level security policy that matches `current_setting('app.university_id')`. The API (`eqms_app`), sign-in (`eqms_auth`) and worker (`eqms_worker`) roles own no tables, so the policy always applies to them. `eqms_auth` alone may read `users` across universities, to find an address at sign-in. `login_tokens` and `user_sessions` are reachable only by `eqms_auth`. Phase 4 and 5 tables reference their parent by (`university_id`, `id`), so even a foreign key, which bypasses row-level security, cannot join two universities' rows.
 
@@ -147,7 +150,7 @@ Roles are defined in `lib/permissions.ts` (`RoleId`): `qaDirector`, `dean`, `pro
 | Entity | Key fields | Notes |
 | --- | --- | --- |
 | `AdminUser` | `id`, `name`, `email`, `role: RoleId`, `program`, `status: AdminUserStatus`, `lastActive` | `AdminUserStatus` is `active`, `invited` or `suspended`. |
-| `AuditEntry` | `id`, `at`, `actor`, `action: AuditAction`, `target` | Append-only. `AuditAction` lists every audited write (29 types in `features/admin/types.ts`). |
+| `AuditEntry` | `id`, `at`, `actor`, `action: AuditAction`, `target` | Append-only. `AuditAction` lists every audited write (31 types in `features/admin/types.ts`). |
 
 ## Relationships
 

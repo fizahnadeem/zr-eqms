@@ -1,0 +1,8 @@
+[Unit]
+Description=EQMS: test-restore the newest backup into a scratch database
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /srv/zr/agents/eqms/deploy/vm/backup/test-restore.sh

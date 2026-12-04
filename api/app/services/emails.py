@@ -56,3 +56,44 @@ def invitation(to: str, university: str, sign_in_url: str) -> Message:
         kind="invitation",
         html=_html("You're invited", intro, intro_ar, "Open EQMS · افتح النظام", sign_in_url, after),
     )
+
+
+def deletion_confirmed(to: str, backups_clear_by: str) -> Message:
+    """Sent to the address just erased, once, so the person has a record. Nothing else of theirs is kept."""
+    intro = (
+        "Your account, the documents you uploaded, their extracted text and their search vectors have been deleted "
+        f"from {BRAND}. Backup copies expire automatically by {backups_clear_by}."
+    )
+    intro_ar = (
+        f"تم حذف حسابك والمستندات التي رفعتها ونصوصها المستخرجة ومتجهات البحث الخاصة بها من {BRAND}. "
+        f"تنتهي النسخ الاحتياطية تلقائياً بحلول {backups_clear_by}."
+    )
+    after = "You do not need to do anything. If you did not ask for this, contact your university's QA office."
+    return Message(
+        to=to,
+        subject=f"Your data has been deleted · {BRAND}",
+        body=f"{intro}\n{intro_ar}\n\n{after}\n\n{DEMO_NOTE}",
+        kind="deletion_confirmed",
+    )
+
+
+def alert(to: str, subject: str, body: str) -> Message:
+    """Operator alert from the VM monitor. The body holds check names and numbers only, never user data."""
+    return Message(to=to, subject=f"[EQMS alert] {subject}", body=f"{body}\n\n{BRAND}", kind="alert")
+
+
+def expiry_reminder(to: str, items: list[tuple[str, str, str]], evidence_url: str) -> Message:
+    """items: (code, title, expires_on ISO date). Titles are the uploader's own record names, never document text."""
+    lines = "\n".join(f"- {code} · {title} · {expires}" for code, title, expires in items)
+    intro = f"{len(items)} evidence document(s) you uploaded expire soon. Upload a new version before the date."
+    intro_ar = f"تنتهي صلاحية {len(items)} من مستندات الأدلة التي رفعتها قريباً. ارفع نسخة جديدة قبل التاريخ."
+    after = "You receive this once for each expiry date."
+    return Message(
+        to=to,
+        subject=f"Evidence expiring soon · {BRAND}",
+        body=f"{intro}\n{intro_ar}\n\n{lines}\n\n{evidence_url}\n\n{after}\n\n{DEMO_NOTE}",
+        kind="expiry_reminder",
+        html=_html(
+            "Evidence expiring soon", intro, intro_ar, "Open evidence · افتح الأدلة", evidence_url, f"{lines}\n{after}"
+        ),
+    )

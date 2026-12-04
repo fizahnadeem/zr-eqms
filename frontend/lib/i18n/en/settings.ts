@@ -53,6 +53,17 @@ export const enSettings = {
     resetDescription: 'Restore the original sample records in this browser. Use this before a new demo.',
     reset: 'Reset demo data',
     resetDone: 'Sample data restored',
+    live: {
+      description:
+        'Delete your account and your data now: the documents you uploaded, their extracted text and search vectors, and your name on audit and review records. Backup copies expire within {days} days.',
+      confirmBody:
+        'This cannot be undone. Your account and the documents you uploaded are deleted now, and you are signed out. Documents others uploaded stay, with your name replaced by "Deleted user".',
+      confirm: 'Yes, delete my data',
+      deleting: 'Deleting…',
+      lastAdministrator:
+        'You are the only administrator of this university. Invite another QA Director or University Admin first.',
+      failed: 'Deletion failed. Nothing was deleted. Try again.',
+    },
   },
   access: {
     title: 'Roles and access',

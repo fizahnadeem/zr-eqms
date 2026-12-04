@@ -6,6 +6,8 @@ export const EXPIRY_WINDOW_DAYS = 30
 
 /** Promised deletion window for "delete my data" requests (EVD-3). */
 export const DELETION_WINDOW_DAYS = 7
+// Backups are kept this many days (deploy/vm/backup), so erased data leaves them inside the 7-day window.
+export const BACKUP_RETENTION_DAYS = 3
 
 /** Upload limits (rule 3.4). */
 export const MAX_UPLOAD_MB = 20

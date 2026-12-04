@@ -85,6 +85,7 @@ export const enAdmin = {
       recordsExported: 'Exported records',
       accountSuspended: 'Suspended account',
       deletionRequested: 'Requested data deletion',
+      universityDeleted: 'Deleted a university',
       signedIn: 'Signed in',
       signedOut: 'Signed out',
       userInvited: 'Invited user',

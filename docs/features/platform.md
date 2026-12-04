@@ -66,7 +66,7 @@ The base every feature builds on: the API and worker services, the database with
 - Uvicorn's access log is off, because it includes query strings. Postgres never logs statement text.
 - Job payloads and results carry identifiers and outcomes only. Error codes are short names, never exception messages.
 - Only Caddy publishes ports. The `app` and `data` networks are internal. Only the worker (Vertex AI) and the API (SMTP on port 587 for sign-in email) reach out, through `egress`.
-- Deletion of a university cascades through every tenant table (`ON DELETE CASCADE`). Covering files and backups is phase 6.
+- Deletion of a university cascades through every tenant table (`ON DELETE CASCADE`). The operator command `delete-university` also removes its files folder; backups expire within 3 days, or `backup.sh --purge-all` clears them at once (phase 6, `settings.md`).
 
 ## Tests
 - API (`api/tests/`):
@@ -92,5 +92,5 @@ The base every feature builds on: the API and worker services, the database with
 
 ## Known limits and next steps
 - Phase 5: GeminiProvider through google-genai in Vertex mode, using the VM service account with no key file.
-- Phase 6: backups, restore test, monitoring, full deletion.
+- Phase 6 (built): encrypted nightly backups kept 3 days, weekly restore test, restore, monitoring with email alerts, tagged releases with rollback, the demo acceptance run, and a mode for the shared `zr-platform` Caddy and Postgres. All in `deploy/vm/OPERATIONS.md`.
 - Memory was measured on a workstation (Docker Desktop) with the demo provider. Measure again on the VM once OCR and Gemini are running.

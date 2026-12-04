@@ -71,6 +71,11 @@ const waitFor = async (what, check, seconds = 240) => {
   throw new Error(`timed out waiting for ${what}`)
 }
 
+// 0. A run that failed half-way leaves its uploads behind: remove them first.
+for (const item of (await api('/evidence')).body.filter((item) => item.title.startsWith('AI check '))) {
+  await api(`/evidence/${item.id}`, { method: 'DELETE' })
+}
+
 // 1. Upload and wait for text extraction plus AI analysis.
 const codes = []
 for (const file of FILES) {
@@ -142,7 +147,7 @@ await page.getByText('Quote verified in the source').waitFor()
 await page.getByRole('button', { name: 'Save decision' }).click()
 await page.getByText('Decision saved to the audit log').waitFor()
 await page.getByRole('heading', { name: 'Decision history' }).waitFor()
-await page.getByText(/^Accepted by /).waitFor()
+await page.getByText(/^Accepted by /).first().waitFor()
 const after = (await api(`/criteria/${verifiedTarget.id}`)).body
 if (after.criterion.status !== after.verdict.status || after.criterion.awaitingReview) throw new Error('review did not apply')
 const audit = (await api('/audit-log')).body
