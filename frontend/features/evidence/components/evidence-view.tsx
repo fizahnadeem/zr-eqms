@@ -31,7 +31,7 @@ export function EvidenceView() {
   const searchParams = useSearchParams()
   const data = useEvidenceData()
   const evidence = data.items
-  // Sample program names seed the upload form's choices, so a new university has options from the start.
+  // Programs typed in demo uploads join the live ones as choices in the upload form.
   const storeEvidence = useEqmsStore((state) => state.evidence)
   const [query, setQuery] = useState<EvidenceQuery>(DEFAULT_EVIDENCE_QUERY)
   const [selectedId, setSelectedId] = useState<string | null>(() => searchParams.get('id'))
@@ -131,7 +131,7 @@ export function EvidenceView() {
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem] xl:items-start">
         <div className="min-w-0 space-y-3">
-          <EvidenceTable items={visible} selectedId={selectedId} onSelect={setSelectedId} />
+          <EvidenceTable items={visible} filtered={evidence.length > 0} selectedId={selectedId} onSelect={setSelectedId} />
           {filtered.length > PAGE_SIZE && (
             <TablePagination page={currentPage} pageCount={pageCount} total={filtered.length} pageSize={PAGE_SIZE} onPageChange={setPage} />
           )}

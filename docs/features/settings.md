@@ -11,7 +11,7 @@
 A person can remove themselves and what they put into EQMS, and see when the last backup copy expires. The demo promise is "gone everywhere, backups included, within 7 days".
 
 ## User flows
-1. Profile, institution defaults, notification preferences, and a roles matrix showing all six roles and four rights. Evidence expiry reminders are emailed by the server ([evidence.md](evidence.md)). The other notification switches are kept in the browser only for now.
+1. Profile, institution defaults, notification preferences, and a roles matrix showing all six roles and four rights. Signed in, the name, sign-in email and university name are read-only: they come from the account and the university's registration, and there is no endpoint to change them here. A note says who can. (Before, they were editable and **Save changes** said "saved" while nothing was stored.) In demo mode they stay editable for the session. Evidence expiry reminders are emailed by the server ([evidence.md](evidence.md)). The other notification switches are kept in the browser only for now.
 2. **Privacy and data**, signed in (EVD-3):
    1. The panel says what will be deleted and that backup copies expire within 3 days.
    2. **Request deletion** opens a confirmation. **Yes, delete my data** deletes at once. The person is signed out and lands on the sign-in page with "Your account and data have been deleted. Backup copies expire by {date}." A confirmation email goes to the deleted address.

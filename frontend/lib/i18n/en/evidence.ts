@@ -171,5 +171,6 @@ export const enEvidence = {
     certificate: 'Certificate',
     other: 'Other',
   },
-  empty: 'No evidence matches these filters. Upload a document to get started.',
+  empty: 'No evidence yet. Upload a document to get started.',
+  noMatches: 'No evidence matches these filters.',
 }

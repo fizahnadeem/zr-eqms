@@ -1,4 +1,3 @@
-import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
 import { Geist, Geist_Mono, IBM_Plex_Sans_Arabic } from 'next/font/google'
 import { AppProviders } from '@/components/layout/app-providers'
@@ -52,7 +51,6 @@ export default async function RootLayout({
     >
       <body className="antialiased">
         <AppProviders locale={locale}>{children}</AppProviders>
-        {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>
     </html>
   )

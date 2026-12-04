@@ -17,6 +17,8 @@ export function ProfileForm() {
   const session = useSession()
   const storeRole = useEqmsStore((state) => state.role)
   const role = session?.role ?? storeRole
+  // Signed in, the name and email belong to the account (set at invitation); there is no endpoint to change them here.
+  const managed = session !== null
   // Signed in: the person's own name and address. Demo mode: empty.
   const [values, setValues] = useState<ProfileSettings>({ name: session?.name ?? '', email: session?.email ?? '', role })
   const [saved, setSaved] = useState(false)
@@ -44,6 +46,9 @@ export function ProfileForm() {
             id="profile-name"
             value={values.name}
             onChange={(event) => updateField('name', event.target.value)}
+            readOnly={managed}
+            aria-describedby={managed ? 'profile-managed-note' : undefined}
+            className={managed ? 'bg-muted' : undefined}
             required
           />
         </div>
@@ -54,6 +59,9 @@ export function ProfileForm() {
             type="email"
             value={values.email}
             onChange={(event) => updateField('email', event.target.value)}
+            readOnly={managed}
+            aria-describedby={managed ? 'profile-managed-note' : undefined}
+            className={managed ? 'bg-muted' : undefined}
             required
           />
         </div>
@@ -77,14 +85,20 @@ export function ProfileForm() {
           </p>
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit">{dict.settings.saveButton}</Button>
-        {saved && (
-          <p role="status" className="text-sm text-muted-foreground">
-            {dict.settings.saved}
-          </p>
-        )}
-      </div>
+      {managed ? (
+        <p id="profile-managed-note" className="text-sm text-muted-foreground">
+          {copy.managedNote}
+        </p>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit">{dict.settings.saveButton}</Button>
+          {saved && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {dict.settings.saved}
+            </p>
+          )}
+        </div>
+      )}
     </form>
   )
 }

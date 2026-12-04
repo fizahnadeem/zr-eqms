@@ -12,15 +12,17 @@ import { useI18n } from '@/lib/i18n/i18n-context'
 
 interface EvidenceTableProps {
   items: EvidenceItem[]
+  /** True when the library has documents but the filters hide them all. */
+  filtered?: boolean
   selectedId: string | null
   onSelect: (id: string) => void
 }
 
-export function EvidenceTable({ items, selectedId, onSelect }: EvidenceTableProps) {
+export function EvidenceTable({ items, filtered = false, selectedId, onSelect }: EvidenceTableProps) {
   const { dict, format, locale } = useI18n()
   const columns = dict.evidence.columns
 
-  if (items.length === 0) return <EmptyState title={dict.evidence.empty} />
+  if (items.length === 0) return <EmptyState title={filtered ? dict.evidence.noMatches : dict.evidence.empty} />
 
   return (
     <div className="overflow-x-auto rounded-lg border border-border bg-card">

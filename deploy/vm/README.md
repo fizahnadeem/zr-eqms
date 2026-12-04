@@ -36,6 +36,8 @@ On a workstation, keep `EQMS_HOST=eqms.localhost`. If 80 and 443 are taken, set 
 | Evaluation set: accuracy, speed, cost | `docker compose exec worker python -m worker.evalset.run --provider demo --parallel 10` | markdown report (use `--provider gemini` once Vertex AI is set up, below) |
 | Delete my data, end to end (phase 6) | `CURL_OPTS=-k BACKUP_PASSWORD_FILE=<key> bash scripts/deletion-check.sh` | rows, text, vectors, file and name gone; an old backup ages out; a fresh backup holds nothing of the user; `deletion check passed` |
 | Delete my data, the screen | `cd ../../frontend && node scripts/stack-deletion-check.mjs` | `stack deletion check passed` |
+| Every screen, every role | `cd ../../frontend && node scripts/stack-crawl-check.mjs [--shots DIR]` | stack.qa, stack.admin and stack.faculty open all 13 screens in English and Arabic with no page or console errors, no API errors, no request loops; buttons match each role; a stale second tab follows a change of account; `all clean` |
+| Hostile API requests | `cd ../../frontend && node scripts/stack-api-probe.mjs` | about 45 probes (signed out, forged cookie, CSRF, bad ids, disguised and oversized uploads, script in fields, role limits) all get the expected status, no 5xx; `all probes as expected` |
 | Backup and restore test | `BACKUP_DIR=<dir> BACKUP_PASSWORD_FILE=<key> bash backup/backup.sh && bash backup/test-restore.sh` | `PASS: eqms-<stamp>.tar.enc restores cleanly` |
 | Monitor | `MONITOR_CURL_OPTS=-k bash monitor/monitor.sh` | `monitor ok: health 200, 5 containers fine, …` |
 | Demo acceptance (phase 6 exit test) | `CURL_OPTS=-k BACKUP_DIR=<dir> BACKUP_PASSWORD_FILE=<key> bash scripts/acceptance.sh --with-restore` | seven rows, all `PASS` (`OPERATIONS.md`, section 8) |

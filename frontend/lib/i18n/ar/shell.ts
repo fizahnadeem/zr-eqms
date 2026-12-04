@@ -1,7 +1,7 @@
 import type { enShell } from '../en/shell'
 
 export const arShell: typeof enShell = {
-  productName: 'زيركومium',
+  productName: 'zircomium',
   productLabel: 'EQMS',
   skipToContent: 'تخطي إلى المحتوى',
   nav: {

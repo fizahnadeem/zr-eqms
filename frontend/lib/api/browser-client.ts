@@ -3,6 +3,9 @@
 
 let csrfToken: string | null = null
 
+/** Fired on 401/403: the session may have ended or changed in another tab. SessionProvider re-checks it. */
+export const SESSION_CHECK_EVENT = 'eqms:session-check'
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -33,7 +36,12 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
   }
   if (response.status === 204) return undefined as T
   const body = (await response.json().catch(() => ({}))) as { error?: string; fields?: string[] }
-  if (!response.ok) throw new ApiError(response.status, body.error ?? 'unexpected_error', body.fields)
+  if (!response.ok) {
+    if ((response.status === 401 || response.status === 403) && typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(SESSION_CHECK_EVENT))
+    }
+    throw new ApiError(response.status, body.error ?? 'unexpected_error', body.fields)
+  }
   return body as T
 }
 

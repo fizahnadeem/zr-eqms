@@ -4,7 +4,8 @@ test.describe('evidence library (EVD-1, EVD-2, AI-3)', () => {
   test('starts empty: no sample documents ship', async ({ page }) => {
     await page.goto('/evidence')
     await expect(page.getByText('0 documents')).toBeVisible()
-    await expect(page.getByText(/Upload a document to get started/)).toBeVisible()
+    await expect(page.getByText('No evidence yet. Upload a document to get started.')).toBeVisible()
+    await expect(page.getByText(/No evidence matches these filters/)).toHaveCount(0)
   })
 
   test('upload runs processing; demo mode makes no AI suggestions', async ({ page }) => {

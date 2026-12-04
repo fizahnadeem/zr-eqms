@@ -46,6 +46,7 @@ The API enforces these rights itself. The frontend checks only decide what to sh
 - `app/(app)/layout.tsx`:
   - redirects to `/sign-in` when there is no session and sign-in is required
   - passes the session to `features/auth/session-context.tsx`
+- Other tabs: the session cookie is shared by every tab. When a tab regains focus, or an API call returns 401 or 403 (`SESSION_CHECK_EVENT` from `lib/api/browser-client.ts`), `SessionProvider` asks `GET /v1/auth/me` who is signed in. No one: the tab goes to `/sign-in`. Someone else, or the same person with a new role: the tab reloads. Without this, a tab left on the QA Director's screens kept showing review buttons after another tab signed in as Faculty, and every click failed with 403.
 - Permissions: `lib/hooks/use-permissions.ts`. The session role wins; the demo role applies only without a session.
 - Browser calls: `lib/api/browser-client.ts` goes through the same-origin proxy `app/api/v1/[...path]/route.ts`.
   - The proxy adds the proxy secret and the client IP, and drops headers a browser could spoof.
@@ -107,6 +108,8 @@ The API enforces these rights itself. The frontend checks only decide what to sh
   - signed-out redirect, real emailed link (read from the outbox), single use
   - live admin writes, audit, sign out
   - faculty gets 403
+- Stack crawl: `frontend/scripts/stack-crawl-check.mjs` signs in as three roles and opens every screen in both languages; it also checks the stale-tab behaviour above.
+- API probe: `frontend/scripts/stack-api-probe.mjs` (signed-out calls, forged cookies, CSRF, role limits).
 
 ## Known limits and next steps
 - The rate limiter is in memory, so it resets when the API restarts. That is fine for one API process. Move it to Postgres or Redis before running several.

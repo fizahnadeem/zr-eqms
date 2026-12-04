@@ -25,6 +25,13 @@ Update after every session.
   - shared-platform layout (`EQMS_MODE=platform`, `deploy/vm/platform/`), tested against a stand-in of zr-platform
   - checks: 55 api and 63 worker tests, 21 unit and 135 Playwright tests (after removing sample data), shellcheck clean; `deploy/vm/scripts/acceptance.sh --with-restore`: all 7 items PASS, standalone and platform (`deploy/vm/OPERATIONS.md`, section 8)
   - not done (owner steps): the VM run with real SMTP, DNS and HTTPS; Gemini (Vertex AI project)
+- Phase 6 fixes (branch `phase-6-fixes`, found by a live crawl of every screen as three roles, API probes and log review):
+  - Vercel Analytics removed: on the self-hosted stack it requested `/_vercel/insights/script.js` on every page (404 and a console error each time)
+  - Administration no longer calls `/v1/users` and `/v1/audit-log` for roles that cannot administer (two 403s per visit)
+  - a tab left open after signing in as someone else in another tab now re-checks the session on focus and on any 401/403, and reloads or goes to sign-in (it kept showing the old role's buttons, which then failed)
+  - signed-in profile and university name are read-only (Save said "saved" and stored nothing); Arabic product name typo fixed; evidence empty state no longer mentions filters when there are none
+  - new stack checks: `frontend/scripts/stack-crawl-check.mjs`, `frontend/scripts/stack-api-probe.mjs`
+  - checks: 55 api and 63 worker tests, 135 frontend tests, all six stack checks, log scan clean
 - Feature backends built: platform and operations, sign-in and roles, administration, evidence (with expiry reminders), framework import, accreditation status and review, AI evaluation, data deletion. Others still use the client store.
 - Next: owner deploys to the VM (`deploy/vm/OPERATIONS.md`, section 1) and runs the acceptance there; Vertex AI set-up and the Gemini evaluation run; then phase 7 (outcomes and course files)
 
@@ -105,4 +112,5 @@ Update after every session.
 | 2026-12-03 | Phase 4: evidence upload, versions, deletion, worker parsing and OCR (Arabic and English), identifier stripping, framework import, live evidence screen; exit test passed | Phase 5 AI evaluation |
 | 2026-12-03 | Phase 5: GeminiProvider, embeddings, analysis and tag suggestions, evaluation with quote check, verdicts and reviews, live accreditation and review screens, usage endpoint, evaluation set (demo report), stack AI check passed | Owner: Vertex AI project; then Gemini evaluation run and results; phase 6 |
 | 2026-12-04 | Phase 6: data deletion (person and university), backups and restore, monitor with alerts, expiry reminders, mail test, release and rollback, shared-platform layout, acceptance script; all 7 acceptance items pass locally in both layouts; phase 5 pushed to GitHub (SHA-256 repo) | Owner: deploy to the VM and run acceptance with real SMTP; Vertex AI; then phase 7 |
+| 2026-12-04 | Phase 6 fixes on branch `phase-6-fixes`: analytics 404s, admin 403s, stale-tab sessions, settings save that stored nothing, Arabic brand typo, evidence empty-state copy; new crawl and API probe checks. Rule from now on: never push to main; one branch per phase | Owner: review and merge `phase-6` and `phase-6-fixes`; deploy to the VM |
 | 2026-12-04 | Removed all frontend sample data: empty services and store, empty states, live-only accreditation, real clock, programme typed on upload; e2e reworked (135 tests) and stack checks pass | Owner: deploy to the VM; Vertex AI; then phase 7 |

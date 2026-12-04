@@ -29,7 +29,7 @@ When signed in, a notice says the data is live. Users and the audit log come fro
   - `data-exports-panel.tsx`
 - Data: `features/admin/use-admin-data.ts` chooses between the API (signed in) and the store (demo). It covers loading and error states, with a retry.
 - Demo writes: `lib/store/actions/admin.ts` (`changeUserRole`, `inviteUser`, `setUserStatus`)
-- Permissions: `canAdminister`. Other roles see "Administration is limited to QA Directors and University Admins".
+- Permissions: `canAdminister`. Other roles see "Administration is limited to QA Directors and University Admins", and `use-admin-data.ts` makes no API call for them (it used to request users and the audit log anyway, and log two 403s on every visit).
 - Audit action names: `features/admin/types.ts` (`AUDIT_ACTIONS`). Unknown names from the API are shown as they are.
 
 ## Backend
@@ -63,7 +63,7 @@ When signed in, a notice says the data is live. Users and the audit log come fro
   - exports logged
   - invite with validation, audited
   - suspend and reactivate, audited
-- Stack: `frontend/scripts/stack-auth-check.mjs` (live invite, suspend, reactivate and audit rows)
+- Stack: `frontend/scripts/stack-auth-check.mjs` (live invite, suspend, reactivate and audit rows); `frontend/scripts/stack-crawl-check.mjs` (no API errors on the screen for any role)
 
 ## Known limits and next steps
 - Exports are built in the browser from the loaded rows. A server export endpoint comes with data retention (phase 6).
