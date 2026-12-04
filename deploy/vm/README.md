@@ -59,6 +59,7 @@ Roles: `qaDirector`, `dean`, `programCoordinator`, `faculty`, `externalReviewer`
 
 Email delivery is set by `NOTIFIER`:
 - `outbox` (default, for local use and the synthetic demo): nothing leaves the machine. Messages are appended to `/data/outbox/outbox.jsonl` in the `api-outbox` volume. To read the latest sign-in link: `docker compose exec api tail -1 /data/outbox/outbox.jsonl`. Treat the link like a password: it signs that person in.
+- For local testing with no email at all, set `DEV_SIGN_IN=true` in `.env` and run `docker compose up -d --no-build`. The sign-in page then shows a quick sign-in button for each user. It has no effect unless `PUBLIC_URL` is `*.localhost` and `NOTIFIER=outbox` (`docs/features/auth-and-roles.md`).
 - `smtp`: set `SMTP_HOST`, `SMTP_PORT` (587, STARTTLS; port 25 is refused), `SMTP_USERNAME`, `SMTP_PASSWORD` and `MAIL_FROM`.
 
 `PUBLIC_URL` must be the address users open (for example `https://eqms.localhost:8443` locally), because the emailed link is built from it. `AUTH_REQUIRED=true` makes every app page need a session. Without it the sample workspace opens without signing in.

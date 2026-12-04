@@ -25,7 +25,7 @@ from app.routers.deps import (
     session_cookie_name,
     session_policy,
 )
-from app.schemas.auth import LinkRequest, LinkRequested, Me, VerifyRequest
+from app.schemas.auth import DevUser, LinkRequest, LinkRequested, Me, VerifyRequest
 from app.services import auth as auth_service
 from app.services import emails
 
@@ -89,6 +89,11 @@ async def verify(body: VerifyRequest, request: Request, response: Response, curr
         issued = await auth_service.redeem_login_token(session, body.token, current, session_policy(settings))
     if issued is None:
         raise ApiError(400, "link_invalid")
+    return _signed_in(response, issued)
+
+
+def _signed_in(response: Response, issued: auth_service.IssuedSession) -> Me:
+    settings = get_settings()
     response.set_cookie(
         session_cookie_name(settings),
         issued.session_token,
@@ -99,6 +104,38 @@ async def verify(body: VerifyRequest, request: Request, response: Response, curr
         path="/",
     )
     return _me(get_principal(issued.signed_in), issued.csrf_token)
+
+
+def _dev_only() -> None:
+    if not get_settings().dev_sign_in_enabled:
+        raise ApiError(404, "not_found")
+
+
+@router.get("/dev-sign-in", response_model=list[DevUser], response_model_by_alias=True)
+async def dev_users(current: Now) -> list[DevUser]:
+    """Local testing only (DEV_SIGN_IN): the people a tester can sign in as with one click."""
+    _dev_only()
+    async with auth_session() as session:
+        users = await auth_service.dev_users(session, current)
+    return [DevUser(email=user.email, name=user.name, role=str(user.role)) for user in users]
+
+
+@router.post("/dev-sign-in", response_model=Me, response_model_by_alias=True)
+async def dev_sign_in(body: LinkRequest, response: Response, current: Now) -> Me:
+    """Local testing only: issues and redeems a sign-in link at once, so the session and audit are the real ones."""
+    _dev_only()
+    settings = get_settings()
+    email = normalize_email(body.email)
+    async with auth_session() as session:
+        user = await auth_service.eligible_user(session, email, current) if email else None
+        if user is None:
+            raise ApiError(400, "link_invalid")
+        token = await auth_service.issue_login_token(session, user, current, timedelta(minutes=1))
+        await session.flush()
+        issued = await auth_service.redeem_login_token(session, token, current, session_policy(settings))
+    if issued is None:
+        raise ApiError(400, "link_invalid")
+    return _signed_in(response, issued)
 
 
 @router.get("/me", response_model=Me, response_model_by_alias=True)

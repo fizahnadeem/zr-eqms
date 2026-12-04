@@ -66,6 +66,18 @@ async def eligible_user(session: AsyncSession, email: str, now: datetime) -> Use
     return found[0] if found and _eligible(*found, now) else None
 
 
+async def dev_users(session: AsyncSession, now: datetime) -> list[User]:
+    """Local testing only (DEV_SIGN_IN): everyone who could sign in, sorted by university and name."""
+    rows = (
+        await session.execute(
+            select(User, University)
+            .join(University, University.id == User.university_id)
+            .order_by(University.name, User.name)
+        )
+    ).all()
+    return [user for user, university in rows if _eligible(user, university, now)]
+
+
 async def issue_login_token(session: AsyncSession, user: User, now: datetime, lifetime: timedelta) -> str:
     token = new_token()
     session.add(LoginToken(token_hash=token_hash(token), user_id=user.id, expires_at=now + lifetime))

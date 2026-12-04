@@ -65,6 +65,9 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL in .env}
       SESSION_COOKIE_SECURE: "true"
       NOTIFIER: ${NOTIFIER:-outbox}
+      # Local testing only: one-click sign-in on the sign-in page. Ignored unless PUBLIC_URL is *.localhost and
+      # NOTIFIER=outbox, so it can never switch on for a real site.
+      DEV_SIGN_IN: ${DEV_SIGN_IN:-false}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_SECURITY: ${SMTP_SECURITY:-starttls}

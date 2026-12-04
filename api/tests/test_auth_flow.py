@@ -101,3 +101,24 @@ async def test_expired_university_access_blocks_sign_in(world: World) -> None:
     async with world.client() as client:
         await client.post("/v1/auth/link", json={"email": world.email("b-admin")})
     assert world.notifier.messages == []
+
+
+async def test_dev_sign_in_is_off_unless_switched_on_for_a_local_address(world: World, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from app.core.config import get_settings
+
+    settings = get_settings()
+    async with world.client() as client:
+        assert (await client.get("/v1/auth/dev-sign-in")).status_code == 404
+        monkeypatch.setattr(settings, "dev_sign_in", True)
+        monkeypatch.setattr(settings, "public_url", "https://eqms.example.com")
+        assert (await client.post("/v1/auth/dev-sign-in", json={"email": world.email("a-admin")})).status_code == 404
+        monkeypatch.setattr(settings, "public_url", "https://eqms.localhost:8443")
+        listed = (await client.get("/v1/auth/dev-sign-in")).json()
+        suspended = await client.post("/v1/auth/dev-sign-in", json={"email": world.email("a-suspended")})
+        signed_in = await client.post("/v1/auth/dev-sign-in", json={"email": world.email("a-faculty")})
+        me = await client.get("/v1/auth/me")
+    emails = [user["email"] for user in listed]
+    assert world.email("a-admin") in emails and world.email("a-suspended") not in emails
+    assert suspended.status_code == 400
+    assert signed_in.status_code == 200 and signed_in.json()["csrfToken"]
+    assert me.json()["role"] == "faculty"

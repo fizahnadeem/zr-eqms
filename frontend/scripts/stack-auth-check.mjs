@@ -94,4 +94,11 @@ step('faculty: admin screen restricted and API returns 403')
 
 if (errors.length) throw new Error('page errors: ' + errors.join('; '))
 await browser.close()
+
+// The invitee never signs in: delete it so repeated runs leave no users behind.
+const psql = process.env.EQMS_MODE === 'platform'
+  ? `docker exec -i ${process.env.ZR_PG_CONTAINER ?? 'zr-platform-postgres-1'} psql -U zr_admin`
+  : 'docker compose exec -T db psql -U postgres'
+execSync(`${psql} -d eqms -qc "DELETE FROM users WHERE email = '${invitee}' AND status = 'invited'"`, { cwd: VM })
+step('test invitee deleted')
 console.log('stack check passed')
