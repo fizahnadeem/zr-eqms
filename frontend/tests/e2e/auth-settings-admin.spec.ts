@@ -1,4 +1,5 @@
-import { expect, seedStore, test } from './fixtures'
+import type { Page } from '@playwright/test'
+import { daysFromToday, expect, seedStore, shownDate, test, uploadEvidence } from './fixtures'
 
 test.describe('sign-in (AUTH-1)', () => {
   test('validates the email and confirms a single-use link was sent', async ({ page }) => {
@@ -66,25 +67,37 @@ test.describe('sign-in (AUTH-1)', () => {
   })
 })
 
+// The app ships no users: tests that need one invite it through the screen.
+async function inviteUser(page: Page, name: string, email: string) {
+  await page.goto('/admin')
+  await page.getByRole('button', { name: 'Invite user' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Invite a user' })
+  await dialog.getByLabel('Name').fill(name)
+  await dialog.getByLabel('Work email').fill(email)
+  await dialog.getByLabel('Role').selectOption('faculty')
+  await dialog.getByRole('button', { name: 'Send invitation' }).click()
+  await expect(page.getByRole('row', { name: new RegExp(name) })).toBeVisible()
+}
+
 test.describe('settings (EVD-3) and administration (AUTH-2)', () => {
   test('delete my data needs confirmation and promises 7 days', async ({ page }) => {
     await page.goto('/settings')
     await page.getByRole('tab', { name: 'Privacy and data' }).click()
     await page.getByRole('button', { name: 'Request deletion' }).click()
     await page.getByRole('button', { name: 'Yes, request deletion' }).click()
-    await expect(page.getByText('Deletion requested on Dec 3, 2026. It will be complete by Dec 10, 2026.')).toBeVisible()
+    await expect(
+      page.getByText(`Deletion requested on ${shownDate(daysFromToday(0))}. It will be complete by ${shownDate(daysFromToday(7))}.`),
+    ).toBeVisible()
   })
 
-  test('reset demo data restores the seed', async ({ page }) => {
-    await page.goto('/evidence?id=EV-005')
-    await page.getByLabel('ABET direct measures summary').getByRole('button', { name: 'Delete' }).click()
-    await page.getByRole('button', { name: 'Confirm delete' }).click()
-    await expect(page.getByText('9 documents')).toBeVisible()
+  test('reset demo data clears this browser back to empty', async ({ page }) => {
+    await uploadEvidence(page, { title: 'Temporary record' })
+    await expect(page.getByText('1 documents')).toBeVisible()
     await page.goto('/settings')
     await page.getByRole('tab', { name: 'Privacy and data' }).click()
     await page.getByRole('button', { name: 'Reset demo data' }).click()
     await page.goto('/evidence')
-    await expect(page.getByText('10 documents')).toBeVisible()
+    await expect(page.getByText('0 documents')).toBeVisible()
   })
 
   test('roles matrix lists all six roles and their rights', async ({ page }) => {
@@ -103,14 +116,14 @@ test.describe('settings (EVD-3) and administration (AUTH-2)', () => {
   })
 
   test('role changes are audited and exports are logged', async ({ page }) => {
-    await page.goto('/admin')
-    await page.getByLabel('Role: Dr. Lina Haddad').selectOption('programCoordinator')
+    await inviteUser(page, 'Lina Test', 'lina.test@example.edu')
+    await page.getByLabel('Role: Lina Test').selectOption('programCoordinator')
     await page.getByRole('tab', { name: 'Exports' }).click()
     const download = page.waitForEvent('download')
     await page.getByRole('row', { name: /Users/ }).getByRole('button', { name: 'Download CSV' }).click()
     expect((await download).suggestedFilename()).toBe('users.csv')
     await page.getByRole('tab', { name: 'Audit log' }).click()
-    await expect(page.getByRole('row').filter({ hasText: 'Changed role' }).filter({ hasText: 'Dr. Lina Haddad' })).toBeVisible()
+    await expect(page.getByRole('row').filter({ hasText: 'Changed role' }).filter({ hasText: 'Lina Test' })).toBeVisible()
     await expect(page.getByRole('row').filter({ hasText: 'Exported records' }).first()).toBeVisible()
   })
 
@@ -133,7 +146,7 @@ test.describe('settings (EVD-3) and administration (AUTH-2)', () => {
   })
 
   test('suspending and reactivating an account are audited', async ({ page }) => {
-    await page.goto('/admin')
+    await inviteUser(page, 'Dr. Lina Haddad', 'lina.haddad@example.edu')
     await page.getByRole('button', { name: 'Suspend Dr. Lina Haddad' }).click()
     await expect(page.getByRole('row', { name: /Dr. Lina Haddad/ })).toContainText('Suspended')
     await page.getByRole('button', { name: 'Reactivate Dr. Lina Haddad' }).click()

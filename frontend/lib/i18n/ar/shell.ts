@@ -26,8 +26,6 @@ export const arShell: typeof enShell = {
   },
   topbar: {
     university: 'الجامعة',
-    campus: 'الحرم الجامعي',
-    cycle: 'دورة الاعتماد',
     paletteShortcut: 'بحث',
     notifications: 'الإشعارات',
     notificationsTitle: 'الإشعارات',
@@ -35,9 +33,7 @@ export const arShell: typeof enShell = {
     markAllRead: 'تعليم الكل كمقروء',
     notificationExpiring: 'ينتهي {code} {title} في {date}.',
     notificationExpired: 'انتهى {code} {title} في {date}.',
-    notificationOverdue: 'إجراء متأخر: {title}.',
     notificationTags: '{count} من اقتراحات الوسوم بانتظار المراجعة.',
-    notificationVerdicts: '{count} من أحكام الذكاء الاصطناعي بانتظار المراجعة.',
     language: 'اللغة',
     theme: 'المظهر',
     themeLight: 'فاتح',
@@ -76,13 +72,8 @@ export const arShell: typeof enShell = {
   assistant: {
     title: 'المساعد الذكي',
     description: 'تستشهد الإجابات بالوثائق المصدرية التي استندت إليها.',
-    suggested: 'أسئلة مقترحة',
-    sources: 'المصادر',
-    answerLabel: 'الإجابة',
+    unavailable: 'المساعد غير متاح بعد. سيجيب من أدلة جامعتك ويذكر كل مصدر.',
     draftNotice: 'مخرجات الذكاء الاصطناعي مسودة تحتاج إلى مراجعة بشرية.',
-    askAnother: 'اطرح سؤالاً آخر',
-    emptyPrompt: 'اختر سؤالاً لعرض إجابة مدعومة بالمصادر.',
-    clear: 'مسح المحادثة',
   },
   readOnlyNotice: 'يمكن لدورك عرض هذه الوحدة لكن لا يمكنه تعديلها.',
 }

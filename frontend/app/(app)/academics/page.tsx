@@ -1,5 +1,5 @@
 import { PageHeader } from '@/components/shared/page-header'
-import { SampleNotice } from '@/components/shared/sample-notice'
+import { EmptyState } from '@/components/shared/empty-state'
 import { AcademicsView } from '@/features/academics/components/academics-view'
 import { getServerDictionary } from '@/lib/i18n/server'
 import {
@@ -23,14 +23,17 @@ export default async function AcademicsPage() {
   return (
     <div className="space-y-6">
       <PageHeader title={dict.academics.title} description={dict.academics.description} />
-      <SampleNotice>{dict.academics.sampleNotice}</SampleNotice>
-      <AcademicsView
-        curriculum={curriculum}
-        questions={questions}
-        rubrics={rubrics}
-        faculty={faculty}
-        warnings={warnings}
-      />
+      {curriculum.length || questions.length || rubrics.length || faculty.length || warnings.length ? (
+        <AcademicsView
+          curriculum={curriculum}
+          questions={questions}
+          rubrics={rubrics}
+          faculty={faculty}
+          warnings={warnings}
+        />
+      ) : (
+        <EmptyState title={dict.common.emptyTitle} description={dict.common.notConnected} />
+      )}
     </div>
   )
 }

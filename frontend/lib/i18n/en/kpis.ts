@@ -1,8 +1,6 @@
 export const enKpis = {
   title: 'KPIs',
   description: 'Track indicators against targets and benchmarks, review trends, and ask questions of your data.',
-  sampleNotice:
-    'Indicator values, trends and answers are sample data. Edits stay in this session until the backend is connected.',
   tabs: {
     library: 'Library',
     trends: 'Targets and trends',

@@ -1,5 +1,5 @@
 import { PageHeader } from '@/components/shared/page-header'
-import { SampleNotice } from '@/components/shared/sample-notice'
+import { EmptyState } from '@/components/shared/empty-state'
 import { todayIsoDate } from '@/features/governance/utils'
 import { VendorsView } from '@/features/vendors/components/vendors-view'
 import { getServerDictionary } from '@/lib/i18n/server'
@@ -11,8 +11,11 @@ export default async function VendorsPage() {
   return (
     <div className="space-y-6">
       <PageHeader title={dict.vendors.title} description={dict.vendors.description} />
-      <SampleNotice>{dict.vendors.sampleNotice}</SampleNotice>
-      <VendorsView vendors={vendors} labels={dict.vendors} locale={locale} referenceDate={todayIsoDate()} />
+      {vendors.length ? (
+        <VendorsView vendors={vendors} labels={dict.vendors} locale={locale} referenceDate={todayIsoDate()} />
+      ) : (
+        <EmptyState title={dict.common.emptyTitle} description={dict.common.notConnected} />
+      )}
     </div>
   )
 }

@@ -17,7 +17,7 @@ A person can remove themselves and what they put into EQMS, and see when the las
    2. **Request deletion** opens a confirmation. **Yes, delete my data** deletes at once. The person is signed out and lands on the sign-in page with "Your account and data have been deleted. Backup copies expire by {date}." A confirmation email goes to the deleted address.
    3. The only active administrator of a university is refused, with a message to invite another QA Director or University Admin first. Nothing is deleted.
    4. On failure nothing is deleted, and the panel says so.
-3. **Privacy and data**, demo mode: the request is recorded in the browser store with a due date 7 days later, and audited locally. **Reset demo data** restores the sample records in this browser.
+3. **Privacy and data**, demo mode: the request is recorded in the browser store with a due date 7 days later, and audited locally. **Reset demo data** clears this browser's demo records back to empty.
 
 ## What is deleted
 | Data | What happens |

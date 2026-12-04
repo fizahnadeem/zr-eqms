@@ -23,7 +23,7 @@ Update after every session.
   - "Delete my data" (`POST /v1/me/deletion`, `erase_user()` in migration 0005): documents, files, text, vectors, name in audit and reviews, account and sessions; confirmation email; last-administrator guard; operator `delete-university`
   - encrypted nightly backups kept 3 days, restore, weekly test restore; monitor every 5 minutes with email alerts on change; tagged release and rollback; daily evidence expiry reminders (migration 0006); `mail-test`
   - shared-platform layout (`EQMS_MODE=platform`, `deploy/vm/platform/`), tested against a stand-in of zr-platform
-  - checks: 55 api and 63 worker tests, 23 unit and 165 Playwright tests, shellcheck clean; `deploy/vm/scripts/acceptance.sh --with-restore`: all 7 items PASS, standalone and platform (`deploy/vm/OPERATIONS.md`, section 8)
+  - checks: 55 api and 63 worker tests, 21 unit and 135 Playwright tests (after removing sample data), shellcheck clean; `deploy/vm/scripts/acceptance.sh --with-restore`: all 7 items PASS, standalone and platform (`deploy/vm/OPERATIONS.md`, section 8)
   - not done (owner steps): the VM run with real SMTP, DNS and HTTPS; Gemini (Vertex AI project)
 - Feature backends built: platform and operations, sign-in and roles, administration, evidence (with expiry reminders), framework import, accreditation status and review, AI evaluation, data deletion. Others still use the client store.
 - Next: owner deploys to the VM (`deploy/vm/OPERATIONS.md`, section 1) and runs the acceptance there; Vertex AI set-up and the Gemini evaluation run; then phase 7 (outcomes and course files)
@@ -53,7 +53,8 @@ Update after every session.
 | Arabic OCR | Scans are OCR'd at native resolution; Arabic-dominant pages are re-read with `ara` alone. Debian's fast model gives about 0.8 similarity on synthetic scans; consider `tessdata_best` before the pilot |
 | Identifier stripping | Regex shapes (email, phone, IBAN, CNIC, Emirates ID, 9+ digit IDs) before storage; from phase 5 also names after a title (Dr., Prof., الدكتور, د.); names without a title are not detected |
 | Cross-tenant integrity | Phase 4 tables use composite (`university_id`, `id`) foreign keys, because foreign key checks bypass RLS |
-| Demo mode | Without `AUTH_REQUIRED=true` or an API, the app opens the sample workspace with the demo role switcher; Playwright runs this way |
+| Demo mode | Without `AUTH_REQUIRED=true` or an API, the app opens an empty workspace with the demo role switcher; Playwright runs this way and creates its own records through the UI |
+| No sample data in the frontend | Decided 2026-12-04: every `features/*/data.ts`, the store seed, sample verdicts and narratives, org names and canned assistant answers were removed. Modules without a backend show "not connected to a data source yet". Backend seed (demo university, 5 frameworks) and test fixtures stay |
 | Job queue | PostgreSQL `jobs` table with SKIP LOCKED; worker concurrency 10 |
 | Images | Built with `docker build`; Compose bake asked for an extra filesystem permission on this workstation |
 | Gemini SDK | google-genai (3.7.0 locked) in Vertex mode with Application Default Credentials; it uses `httpx2`, not httpx. SDK retries off; our own backoff on 429, 5xx and timeouts |
@@ -68,7 +69,7 @@ Update after every session.
 | Releases | `scripts/release.sh <tag>`: backup, build images tagged with the version, start, wait for the monitor; `rollback.sh [--restore]` |
 | Line endings | `.gitattributes` keeps LF; Python edits on Windows must write with `newline='
 '` (CRLF broke shell scripts in containers) |
-| Mock date | 2026-12-03 via `frontend/lib/clock.ts` so sample expiry and deadlines stay stable |
+| Dates | `frontend/lib/clock.ts` uses the real date (the fixed demo date went with the sample data); tests use dates relative to today |
 
 ## HR to education mapping
 | Before | Now |
@@ -104,3 +105,4 @@ Update after every session.
 | 2026-12-03 | Phase 4: evidence upload, versions, deletion, worker parsing and OCR (Arabic and English), identifier stripping, framework import, live evidence screen; exit test passed | Phase 5 AI evaluation |
 | 2026-12-03 | Phase 5: GeminiProvider, embeddings, analysis and tag suggestions, evaluation with quote check, verdicts and reviews, live accreditation and review screens, usage endpoint, evaluation set (demo report), stack AI check passed | Owner: Vertex AI project; then Gemini evaluation run and results; phase 6 |
 | 2026-12-04 | Phase 6: data deletion (person and university), backups and restore, monitor with alerts, expiry reminders, mail test, release and rollback, shared-platform layout, acceptance script; all 7 acceptance items pass locally in both layouts; phase 5 pushed to GitHub (SHA-256 repo) | Owner: deploy to the VM and run acceptance with real SMTP; Vertex AI; then phase 7 |
+| 2026-12-04 | Removed all frontend sample data: empty services and store, empty states, live-only accreditation, real clock, programme typed on upload; e2e reworked (135 tests) and stack checks pass | Owner: deploy to the VM; Vertex AI; then phase 7 |

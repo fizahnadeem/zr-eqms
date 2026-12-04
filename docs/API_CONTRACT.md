@@ -162,7 +162,7 @@ Security notes:
 
 ## Internal pages and their data functions
 
-All internal pages sit under the `(app)` route group and read data through `lib/services/*`. Each service is an async function so that a database client can replace the sample data without changing the pages.
+All internal pages sit under the `(app)` route group and read data through `lib/services/*`. Each service is an async function so that a database client can fill it without changing the pages.
 
 | Route | Module | Service functions |
 | --- | --- | --- |
@@ -170,17 +170,17 @@ All internal pages sit under the `(app)` route group and read data through `lib/
 | `/accreditation` | Accreditation | `getFrameworks()` (sample readiness); signed in, also `/api/v1/frameworks` (imported versions) |
 | `/accreditation/[frameworkId]` | Accreditation | `getFramework(id)`; self-study sections from the client store |
 | `/accreditation/[frameworkId]/[criterionId]` | Criterion review | `getFramework(id)`; AI suggestions from `features/accreditation/verdicts.ts`; reviews in the client store |
-| `/evidence` (`?id=EV-001` opens a record) | Evidence library | Signed in: `/api/v1/evidence`, `/api/v1/frameworks`. Demo: client store, seeded from `features/evidence/data.ts` |
-| `/outcomes` | Outcomes OBE | Sample data in `features/outcomes/data.ts` |
+| `/evidence` (`?id=EV-001` opens a record) | Evidence library | Signed in: `/api/v1/evidence`, `/api/v1/frameworks`. Demo: client store, starting empty |
+| `/outcomes` | Outcomes OBE | `lib/services/outcomes.ts`: empty until phase 7, so the empty state shows |
 | `/academics` | Academics | `getCurriculumVersions()`, `getBankQuestions()`, `getRubrics()`, `getFacultyProfiles()`, `getEarlyWarnings()` |
-| `/course-files` | Course files | Sample data in `features/course-files/data.ts` |
+| `/course-files` | Course files | Client store, empty until phase 7 |
 | `/audits` | Audits and actions | `getAudits()`, `getChecklists()`, `getFindings()`, `getRisks()` |
 | `/surveys` | Surveys | `getSurveys()`, `getSurveyResponses(id)`, `getThemeInsights(id)`, `getDistributionStats(id)` |
 | `/kpis` | KPIs | `getKpis()`, `getKpiQuestions()` |
 | `/governance` | Governance | `getCommittees()`, `getMeetings()`, `getPolicies(referenceDate?)`, `getDecisions()` |
 | `/vendors` | Vendors | `getVendors()` |
 | `/admin` | Administration (QA Director, University Admin) | Signed in: `/api/v1/users`, `/api/v1/audit-log`. Demo: client store (`users`, `auditLog`) |
-| `/settings` | Settings | Sample data in the settings feature |
+| `/settings` | Settings | Profile and university from the session; preferences in the browser |
 
 `getPolicies` accepts an optional reference date (ISO string) and defaults to today. It returns each policy with its computed `reviewState`.
 

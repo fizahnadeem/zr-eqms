@@ -3,7 +3,6 @@ import type { enSettings } from '../en/settings'
 export const arSettings: typeof enSettings = {
   title: 'الإعدادات',
   description: 'ملفك الشخصي وإعدادات المؤسسة وتفضيلات الإشعارات وصلاحيات كل دور.',
-  sampleNotice: 'قيم الملف الشخصي والمؤسسة بيانات تجريبية. تبقى التغييرات في هذه الجلسة حتى يتم ربط الخادم.',
   tabs: {
     profile: 'الملف الشخصي',
     institution: 'المؤسسة',

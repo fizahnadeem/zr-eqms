@@ -3,8 +3,6 @@ import type { Dictionary } from '../en'
 export const arAudits: Dictionary['audits'] = {
   title: 'التدقيق والإجراءات',
   description: 'خطط للتدقيقات، ونفّذ قوائم المراجعة، وأغلق الملاحظات بسجل واضح، وحدّث سجل المخاطر.',
-  sampleNotice:
-    'تواريخ التدقيق والملاحظات ودرجات المخاطر بيانات تجريبية. تبقى التعديلات في هذه الجلسة حتى يتم ربط الخادم.',
   tabs: {
     calendar: 'التقويم',
     checklists: 'قوائم المراجعة',

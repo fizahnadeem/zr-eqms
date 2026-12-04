@@ -3,7 +3,6 @@ export const enTransparency = {
   title: 'How this programme keeps its quality under review',
   description:
     'Accreditation status, approved policies and the committees that oversee them, published for students, staff and partners.',
-  sampleNotice: 'Figures and dates shown on this page are sample data.',
   accreditation: {
     title: 'Accreditation status',
     description: 'Criteria met, partly met, missing or unclear for each framework.',

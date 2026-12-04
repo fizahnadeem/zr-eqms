@@ -1,8 +1,6 @@
 export const enSurveys = {
   title: 'Surveys',
   description: 'Build surveys, send them by email, WhatsApp or link, and review responses with AI themes and sentiment.',
-  sampleNotice:
-    'Questions, responses and delivery counts are sample data. Edits stay in this session until the backend is connected.',
   tabs: {
     builder: 'Builder',
     distribution: 'Distribution',

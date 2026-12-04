@@ -1,6 +1,5 @@
 'use client'
 
-import { SUGGESTED_CRITERIA_BY_TYPE } from '@/features/evidence/data'
 import type { EvidenceInput, EvidenceItem, ProcessingStatus, TagStatus } from '@/features/evidence/types'
 import { today } from '@/lib/clock'
 import { updateAudited, updateState } from '../eqms-store'
@@ -43,13 +42,8 @@ export function finishProcessing(id: string, status: Extract<ProcessingStatus, '
     evidence: current.evidence.map((item) => {
       if (item.id !== id) return item
       if (status === 'failed') return { ...item, processing: 'failed' }
-      const tags = SUGGESTED_CRITERIA_BY_TYPE[item.type].map((criterionId, index) => ({
-        id: `${id}-tag-${index}`,
-        criterionId,
-        status: 'suggested' as const,
-        confidence: Math.max(0.5, 0.8 - index * 0.1),
-      }))
-      return { ...item, processing: 'ready', tags }
+      // Demo mode has no AI: criterion suggestions come only from the worker when signed in.
+      return { ...item, processing: 'ready' }
     }),
   }))
 }

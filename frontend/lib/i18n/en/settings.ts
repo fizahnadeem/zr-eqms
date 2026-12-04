@@ -1,7 +1,6 @@
 export const enSettings = {
   title: 'Settings',
   description: 'Your profile, institution defaults, notification preferences and what each role can do.',
-  sampleNotice: 'Profile and institution values are sample data. Changes stay in this session until the backend is connected.',
   tabs: {
     profile: 'Profile',
     institution: 'Institution',

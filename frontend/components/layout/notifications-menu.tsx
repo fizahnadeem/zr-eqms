@@ -4,9 +4,6 @@ import { Bell } from 'lucide-react'
 import Link from 'next/link'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { FRAMEWORKS } from '@/features/accreditation/data'
-import { VERDICT_SUGGESTIONS } from '@/features/accreditation/verdicts'
-import { OVERDUE_ACTIONS } from '@/features/dashboard/data'
 import { expiryStateOf, pendingTagCount } from '@/features/evidence/utils'
 import { formatDate } from '@/lib/format'
 import { useI18n } from '@/lib/i18n/i18n-context'
@@ -23,8 +20,6 @@ function useNotifications(): NotificationItem[] {
   const { dict, format, locale } = useI18n()
   const copy = dict.shell.topbar
   const evidence = useEqmsStore((state) => state.evidence)
-  const completed = useEqmsStore((state) => state.completedActions)
-  const reviews = useEqmsStore((state) => state.reviews)
 
   const items: NotificationItem[] = evidence.flatMap((item) => {
     const state = expiryStateOf(item)
@@ -32,15 +27,8 @@ function useNotifications(): NotificationItem[] {
     const template = state === 'expired' ? copy.notificationExpired : copy.notificationExpiring
     return [{ id: `exp-${item.id}`, href: `/evidence?id=${item.id}`, text: format(template, { code: item.id, title: item.title, date: formatDate(item.expiresOn, locale) }) }]
   })
-  OVERDUE_ACTIONS.filter((action) => !completed.includes(action.id)).forEach((action) =>
-    items.push({ id: `act-${action.id}`, href: '/dashboard', text: format(copy.notificationOverdue, { title: action.title }) }),
-  )
   const pendingTags = evidence.reduce((sum, item) => sum + pendingTagCount(item), 0)
   if (pendingTags > 0) items.push({ id: 'tags', href: '/evidence', text: format(copy.notificationTags, { count: pendingTags }) })
-  const pendingVerdicts = VERDICT_SUGGESTIONS.filter((item) => !reviews[item.criterionId]).length
-  if (pendingVerdicts > 0) {
-    items.push({ id: 'verdicts', href: `/accreditation/${FRAMEWORKS[0].id}`, text: format(copy.notificationVerdicts, { count: pendingVerdicts }) })
-  }
   return items
 }
 

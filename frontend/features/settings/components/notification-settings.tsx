@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { DEFAULT_NOTIFICATIONS, type NotificationSettings } from '@/features/settings/data'
+import { DEFAULT_NOTIFICATIONS, type NotificationSettings } from '@/features/settings/options'
 import { useI18n } from '@/lib/i18n/i18n-context'
 
 type NotificationKey = keyof NotificationSettings

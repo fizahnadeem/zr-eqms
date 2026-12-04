@@ -4,7 +4,7 @@
 |---|---|
 | Requirement IDs | AUD-1, RSK-1 |
 | Phase | Frontend: 1 (sample screen) · Backend: 8 |
-| Status | Frontend: calendar, checklists, findings with AI root-cause suggestions, kanban and risk heatmap on sample data · Backend: not built |
+| Status | Frontend: calendar, checklists, findings with AI root-cause suggestions, kanban and risk heatmap; with no data source yet the screen shows the shared empty state (no sample records ship) · Backend: not built |
 
 ## User flows
 - Audit calendar and checklists

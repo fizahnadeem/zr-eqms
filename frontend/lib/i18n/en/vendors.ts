@@ -1,7 +1,6 @@
 export const enVendors = {
   title: 'Vendors',
   description: 'Suppliers and service providers, with their risk rating, due diligence status and review dates.',
-  sampleNotice: 'Vendors are sample data. Edits stay in this session until the backend is connected.',
   summary: {
     total: 'Vendors',
     overdueReview: 'Reviews overdue',

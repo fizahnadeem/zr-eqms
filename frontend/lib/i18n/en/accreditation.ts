@@ -10,6 +10,10 @@ export const enAccreditation = {
     body: 'Issued by {body}',
     version: 'Standards version {version}, imported {date}',
   },
+  signedOut: {
+    title: 'Sign in to see your frameworks',
+    description: 'Accreditation frameworks, criteria and AI verdicts belong to your university and appear once you sign in.',
+  },
   imported: {
     title: 'Imported frameworks',
     description: 'Framework versions imported into your university’s live records. Evidence links to these criteria. Each import is a new version; earlier versions are kept.',
@@ -77,7 +81,6 @@ export const enAccreditation = {
     viewEvidence: 'Open in Evidence Library',
     gapsTitle: 'Open gaps',
     noGaps: 'No open gaps for this framework.',
-    sampleNotice: 'Framework names and standard titles are sample data for demonstration.',
   },
   selfStudy: {
     title: 'Self-study editor',

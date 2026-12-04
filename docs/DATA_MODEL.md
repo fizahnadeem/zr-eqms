@@ -1,6 +1,6 @@
 # EQMS Data Model
 
-This document describes the entities used by the EQMS frontend (paths are relative to `frontend/`) and the database tables built so far. Users, sign-in and the audit log (phase 3), evidence, its extracted text and imported frameworks (phase 4), embeddings, AI verdicts and human reviews (phase 5), and records of carried-out data deletions (phase 6) are in the database. Every other module still uses sample data held in `features/<module>/data.ts`, read through `lib/services/<module>.ts` and changed through the client store (`lib/store`). Per-feature details live in `docs/features/`.
+This document describes the entities used by the EQMS frontend (paths are relative to `frontend/`) and the database tables built so far. Users, sign-in and the audit log (phase 3), evidence, its extracted text and imported frameworks (phase 4), embeddings, AI verdicts and human reviews (phase 5), and records of carried-out data deletions (phase 6) are in the database. Every other module has no data source yet: its `lib/services/<module>.ts` returns empty lists, so the screen shows the empty state. No sample records ship in the app; the types below describe the shapes those modules will use. Per-feature details live in `docs/features/`.
 
 Conventions:
 - Dates are ISO strings (`YYYY-MM-DD`) unless noted. Timestamps are ISO 8601 strings.
@@ -163,4 +163,4 @@ Roles are defined in `lib/permissions.ts` (`RoleId`): `qaDirector`, `dean`, `pro
 
 ## Persistence status
 
-Signed in, users, the audit log, evidence, imported frameworks, AI verdicts and reviews come from the database through the API. Every other module, and the whole app in demo mode, keeps mutable state in the client store (`lib/store/eqms-store.ts`), saved in `localStorage` under `eqms.store.v2` so edits survive reloads in that browser. Every store write goes through `updateAudited`, which appends an `AuditEntry`. Settings, Privacy and data, Reset demo data restores the seed.
+Signed in, users, the audit log, evidence, imported frameworks, AI verdicts and reviews come from the database through the API. Every other module, and the whole app in demo mode, keeps mutable state in the client store (`lib/store/eqms-store.ts`), saved in `localStorage` under `eqms.store.v2` so edits survive reloads in that browser. Every store write goes through `updateAudited`, which appends an `AuditEntry`. The store starts empty. Settings, Privacy and data, Reset demo data clears it.

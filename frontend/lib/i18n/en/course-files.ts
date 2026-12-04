@@ -1,7 +1,6 @@
 export const enCourseFiles = {
   title: 'Course Files',
   description: 'Checklist completeness, outcome coverage and AI-drafted course reports for every course.',
-  sampleNotice: 'Courses, checklists and report drafts are sample data. Changes stay in this session until the backend is connected.',
   list: {
     title: 'Courses',
     description: 'Open a course to complete its file and review the report.',

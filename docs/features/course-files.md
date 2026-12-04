@@ -4,7 +4,7 @@
 |---|---|
 | Requirement IDs | CRS-1 |
 | Phase | Frontend: 1 · Backend: 7 |
-| Status | Frontend: built on sample data · Backend: not built |
+| Status | Frontend: built; with no data source yet the screen shows the shared empty state (no sample records ship) · Backend: not built |
 | Owner roles | Edit: editor roles. Approve report: QA Director, Dean. |
 
 ## Purpose

@@ -24,8 +24,6 @@ export const enShell = {
   },
   topbar: {
     university: 'University',
-    campus: 'Campus',
-    cycle: 'Accreditation cycle',
     paletteShortcut: 'Search',
     notifications: 'Notifications',
     notificationsTitle: 'Notifications',
@@ -33,9 +31,7 @@ export const enShell = {
     markAllRead: 'Mark all as read',
     notificationExpiring: '{code} {title} expires on {date}.',
     notificationExpired: '{code} {title} expired on {date}.',
-    notificationOverdue: 'Overdue action: {title}.',
     notificationTags: '{count} AI tag suggestions are waiting for review.',
-    notificationVerdicts: '{count} AI verdicts are waiting for review.',
     language: 'Language',
     theme: 'Theme',
     themeLight: 'Light',
@@ -74,13 +70,8 @@ export const enShell = {
   assistant: {
     title: 'AI Assistant',
     description: 'Answers cite the source documents they were drawn from.',
-    suggested: 'Suggested questions',
-    sources: 'Sources',
-    answerLabel: 'Answer',
+    unavailable: "The assistant is not available yet. It will answer from your university's own evidence and cite every source.",
     draftNotice: 'AI output is a draft for human review.',
-    askAnother: 'Ask another question',
-    emptyPrompt: 'Choose a question to see a sourced answer.',
-    clear: 'Clear conversation',
   },
   readOnlyNotice: 'Your role can view this module but cannot change it.'
 }

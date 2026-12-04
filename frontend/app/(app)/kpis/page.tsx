@@ -1,5 +1,5 @@
 import { PageHeader } from '@/components/shared/page-header'
-import { SampleNotice } from '@/components/shared/sample-notice'
+import { EmptyState } from '@/components/shared/empty-state'
 import { KpisView } from '@/features/kpis/components/kpis-view'
 import { getServerDictionary } from '@/lib/i18n/server'
 import { getKpiQuestions, getKpis } from '@/lib/services/kpis'
@@ -10,8 +10,11 @@ export default async function KpisPage() {
   return (
     <div className="space-y-6">
       <PageHeader title={dict.kpis.title} description={dict.kpis.description} />
-      <SampleNotice>{dict.kpis.sampleNotice}</SampleNotice>
-      <KpisView kpis={kpis} questions={questions} />
+      {kpis.length ? (
+        <KpisView kpis={kpis} questions={questions} />
+      ) : (
+        <EmptyState title={dict.common.emptyTitle} description={dict.common.notConnected} />
+      )}
     </div>
   )
 }

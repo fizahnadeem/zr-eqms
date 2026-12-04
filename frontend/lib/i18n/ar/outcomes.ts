@@ -74,5 +74,4 @@ export const arOutcomes: typeof enOutcomes = {
     dialogDescription: 'يتم التحقق قبل الاستيراد. الصفوف التي بها أخطاء يتم تخطيها.',
   },
   program: 'البرنامج',
-  sampleNotice: 'عبارات المخرجات وقيم التحقق بيانات تجريبية.',
 }

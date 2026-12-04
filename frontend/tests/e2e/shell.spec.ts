@@ -38,13 +38,12 @@ test.describe('app shell (design 5.5, 5.8)', () => {
     await expect(page.locator('html')).toHaveClass(/dark/)
   })
 
-  test('AI assistant answers cite evidence and open on the end side in RTL', async ({ page }) => {
+  test('the AI assistant says it is not available yet, and opens on the end side in RTL', async ({ page }) => {
     await page.goto('/dashboard')
     await page.getByRole('button', { name: 'AI Assistant' }).click()
     const drawer = page.getByRole('dialog')
-    await drawer.getByRole('button', { name: 'Which evidence expires soon?' }).click()
-    await expect(drawer.getByRole('link', { name: /EV-007/ })).toHaveAttribute('href', '/evidence?id=EV-007')
-    await expect(drawer.getByText('AI output is a draft for human review.')).toBeVisible()
+    await expect(drawer.getByText('The assistant is not available yet.', { exact: false })).toBeVisible()
+    await expect(drawer.getByRole('button', { name: /\?$/ })).toHaveCount(0)
     const box = await drawer.boundingBox()
     expect(box && box.x + box.width).toBeGreaterThan(1400)
     expect(box?.width).toBeLessThanOrEqual(400)

@@ -1,22 +1,18 @@
-import { COMMITTEES, DECISIONS, MEETINGS, POLICIES } from '@/features/governance/data'
+// Governance (GOV-1, phase 10) has no backend yet: empty until it does.
 import type { Committee, Decision, Meeting, PolicyWithReview } from '@/features/governance/types'
-import { policyReviewState, todayIsoDate } from '@/features/governance/utils'
 
 export async function getCommittees(): Promise<Committee[]> {
-  return COMMITTEES
+  return []
 }
 
 export async function getMeetings(): Promise<Meeting[]> {
-  return MEETINGS
+  return []
 }
 
-export async function getPolicies(referenceDate: string = todayIsoDate()): Promise<PolicyWithReview[]> {
-  return POLICIES.map((policy) => ({
-    ...policy,
-    reviewState: policyReviewState(policy.reviewDue, referenceDate),
-  }))
+export async function getPolicies(): Promise<PolicyWithReview[]> {
+  return []
 }
 
 export async function getDecisions(): Promise<Decision[]> {
-  return DECISIONS
+  return []
 }

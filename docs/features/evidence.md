@@ -31,7 +31,7 @@ One place for every document that proves a criterion. Each file is uploaded once
 8. **New version** (EVD-2): uploading a new file keeps the full history and processes the new file.
 9. **Delete**: needs confirmation. It removes the file, every version, the extracted text, its vectors and AI summary, the links, and every AI verdict quoting it. It is audited.
 
-In demo mode (no session) the same screen runs on the client store with sample records and a simulated 1.5 s processing step.
+In demo mode (no session) the same screen runs on the client store. It starts empty, with a simulated 1.5 s processing step and no AI suggestions. Programme is typed, with programmes already used offered as suggestions.
 
 ## Frontend
 - Route: `app/(app)/evidence/page.tsx`. The view is wrapped in `Suspense` because it reads search params.

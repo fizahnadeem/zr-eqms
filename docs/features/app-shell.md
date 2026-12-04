@@ -20,7 +20,7 @@
   - `app/(app)/loading.tsx` (skeletons)
   - `app/(app)/error.tsx` (retry)
   - `app/not-found.tsx`
-  - every app screen labels its sample data with `SampleNotice`
+  - no sample records ship: a module without a data source shows `EmptyState` with "not connected to a data source yet"
 - **AI content**: `AiSuggestionFrame` marks unapproved AI output (design 5.1). `EvidenceLink` keeps evidence one click away.
 
 ## Files

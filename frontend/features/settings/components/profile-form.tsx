@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { DEFAULT_PROFILE, type ProfileSettings } from '@/features/settings/data'
+import { useSession } from '@/features/auth/session-context'
+import type { ProfileSettings } from '@/features/settings/options'
 import { useI18n } from '@/lib/i18n/i18n-context'
 import { ROLE_IDS } from '@/lib/permissions'
 import { useEqmsStore } from '@/lib/store/eqms-store'
@@ -13,9 +14,12 @@ export function ProfileForm() {
   const { dict } = useI18n()
   const copy = dict.settings.profile
   const roleLabels = dict.settings.access.roles
-  const [values, setValues] = useState<ProfileSettings>(DEFAULT_PROFILE)
+  const session = useSession()
+  const storeRole = useEqmsStore((state) => state.role)
+  const role = session?.role ?? storeRole
+  // Signed in: the person's own name and address. Demo mode: empty.
+  const [values, setValues] = useState<ProfileSettings>({ name: session?.name ?? '', email: session?.email ?? '', role })
   const [saved, setSaved] = useState(false)
-  const role = useEqmsStore((state) => state.role)
 
   function updateField<K extends keyof Pick<ProfileSettings, 'name' | 'email'>>(key: K, value: ProfileSettings[K]) {
     setValues((current) => ({ ...current, [key]: value }))

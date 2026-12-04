@@ -1,11 +1,9 @@
 'use client'
 
-import { useI18n } from '@/lib/i18n/i18n-context'
-import { useEqmsStore } from '@/lib/store/eqms-store'
+import { useSession } from '@/features/auth/session-context'
 
-/** Shows which university, campus and cycle the dashboard reflects (from the top bar switchers). */
+/** The university the dashboard reflects: the signed-in person's. Nothing in demo mode. */
 export function DashboardContext() {
-  const { dict, format } = useI18n()
-  const org = useEqmsStore((state) => state.org)
-  return <p className="text-sm font-medium text-muted-foreground">{format(dict.dashboard.context, { ...org })}</p>
+  const session = useSession()
+  return session ? <p className="text-sm font-medium text-muted-foreground">{session.universityName}</p> : null
 }

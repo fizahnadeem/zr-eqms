@@ -4,7 +4,7 @@
 |---|---|
 | Requirement IDs | KPI-1 |
 | Phase | Frontend: 1 (sample screen) · Backend: 8 |
-| Status | Frontend: library, trends, benchmarks and "ask" tab on sample data · Backend: not built |
+| Status | Frontend: library, trends, benchmarks and "ask" tab; with no data source yet the screen shows the shared empty state (no sample records ship) · Backend: not built |
 
 ## User flows
 - KPI library: owner, frequency, direction, target, benchmark
