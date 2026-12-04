@@ -47,7 +47,7 @@ Priority: P1 demo, P2 pilot, P3 later.
 | SUR-1 | Surveys in English, Arabic, Urdu | Mobile response and analysis | P2 |
 | KPI-1 | KPI library, targets, trends | Dashboard per role | P2 |
 | AUD-1 | Audits, findings, actions | Closing-the-loop history visible | P2 |
-| RSK-1 | Risk register | Heatmap and owners | P3 |
+| RSK-1 | Risk register | Heatmap and owners | P3 (deferred: not built in phase 8, see docs/features/audits.md) |
 | ACD-1 | Curriculum, question bank, faculty profiles, early warnings | Linked to outcomes and reports | P3 |
 | GOV-1 | Committees, policies, strategy, workflows, report builder | Actions tracked | P3 |
 | COM-1 | Landing, pricing, plans, invoices, super admin | Plans control features | P3 |

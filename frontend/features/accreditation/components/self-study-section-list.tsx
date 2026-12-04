@@ -1,48 +1,48 @@
 'use client'
 
-import type { Criterion, SelfStudySection } from '@/features/accreditation/types'
+import type { LiveCriterion } from '@/features/accreditation/live-types'
+import type { SelfStudySummary } from '@/features/accreditation/use-self-study'
 import { useI18n } from '@/lib/i18n/i18n-context'
 import { cn } from '@/lib/utils'
 
 interface SelfStudySectionListProps {
-  criteria: Criterion[]
-  sections: Record<string, SelfStudySection>
-  selectedKey: string
-  onSelect: (key: string) => void
+  criteria: LiveCriterion[]
+  summaries: SelfStudySummary[]
+  selectedId: string
+  onSelect: (id: string) => void
 }
 
-export function SelfStudySectionList({ criteria, sections, selectedKey, onSelect }: SelfStudySectionListProps) {
+export function SelfStudySectionList({ criteria, summaries, selectedId, onSelect }: SelfStudySectionListProps) {
   const { dict } = useI18n()
   const copy = dict.accreditation.selfStudy
 
   return (
-    <div className="space-y-3">
+    <nav aria-label={copy.sections} className="space-y-3">
       <h3 className="font-medium">{copy.sections}</h3>
-      <ul className="space-y-1">
+      <ul className="max-h-[32rem] space-y-1 overflow-y-auto">
         {criteria.map((criterion) => {
-          const isSelected = criterion.id === selectedKey
-          const approved = sections[criterion.id]?.status === 'approved'
+          const status = summaries.find((summary) => summary.criterionId === criterion.id)?.status
           return (
             <li key={criterion.id}>
               <button
                 type="button"
-                aria-pressed={isSelected}
+                aria-pressed={criterion.id === selectedId}
                 onClick={() => onSelect(criterion.id)}
                 className={cn(
                   'w-full rounded-md px-3 py-2 text-start text-sm transition-colors focus-visible:outline-2 focus-visible:outline-ring',
-                  isSelected ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:bg-muted/60',
+                  criterion.id === selectedId ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:bg-muted/60',
                 )}
               >
-                <span className="block font-mono text-xs">{criterion.id}</span>
+                <span className="block font-mono text-xs">{criterion.code}</span>
                 <span className="block truncate">{criterion.title}</span>
-                <span className={cn('block text-xs', approved && 'text-success')}>
-                  {approved ? copy.statusApproved : copy.statusDraft}
+                <span className={cn('block text-xs', status === 'approved' && 'text-success')}>
+                  {status === 'approved' ? copy.statusApproved : status === 'draft' ? copy.statusDraft : copy.statusEmpty}
                 </span>
               </button>
             </li>
           )
         })}
       </ul>
-    </div>
+    </nav>
   )
 }

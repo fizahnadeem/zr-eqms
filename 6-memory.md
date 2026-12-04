@@ -1,7 +1,7 @@
 # 6. Memory
 Update after every session.
 
-## Status (2026-12-04)
+## Status (2026-12-05)
 - Phase 0 and phase 1 frontend complete in `frontend/` (Next.js 16, mock data, client store in localStorage).
 - Frontend checks pass: lint, typecheck, build, 20 unit tests, 135 Playwright tests (desktop 1440px, mobile 360px, WCAG 2.1 AA in en/light and ar/dark).
 - Phase 2 (backend foundation) complete: `api/` (FastAPI), `worker/` (queue + DemoProvider), `deploy/vm/` (Compose, Caddy, Postgres roles). Stack runs locally; memory measured (peak 418 MiB total, see deploy/vm/README.md). 14 api and 21 worker tests pass, including tenant isolation against Postgres.
@@ -40,8 +40,18 @@ Update after every session.
   - live Outcomes and Course Files screens; old client-store slices removed
   - checks: 70 api and 63 worker tests, 24 unit and 138 Playwright tests, `stack-outcomes-check.mjs` (every worked-example figure through the UI) and the crawl pass
   - exit test not yet done (owner step): a QA expert signs the worked example and answers its questions
-- Feature backends built: platform and operations, sign-in and roles, administration, evidence (with expiry reminders), framework import, accreditation status and review, AI evaluation, data deletion, outcomes and course files. Others still use the client store.
-- Next: QA expert sign-off for phase 7; owner merges `phase-6`, `phase-6-fixes`, `phase-7`; deploys to the VM (`deploy/vm/OPERATIONS.md`, section 1); Vertex AI set-up and the Gemini evaluation run; then phase 8
+- Quick sign-in for local testing (on `phase-7`): `DEV_SIGN_IN=true` shows a one-click user list on the sign-in page; it works only with a localhost or `*.localhost` `PUBLIC_URL` and the outbox notifier, so it can never run on the VM.
+- Phase 8 (quality operations) built on branch `phase-8`; exit test "Closing-the-loop works end to end" passes on the local stack:
+  - self-study editor per criterion (ACC-3): narrative citing evidence by code, missing citations block approval, approval by the Approve right, changed text returns to draft
+  - surveys in English, Arabic and Urdu (SUR-1): builder with preview, open/close, public link answered without sign-in (anonymous, rate limited, `survey_university()` in migration 0008), results with counts, mean and texts
+  - KPI library with targets, values per period and trends (KPI-1); dashboard per role: My KPIs (by owner role; QA Director and University Admin see all) and open findings and overdue actions
+  - audits, findings and corrective actions (AUD-1): finding from an audit, KPI or survey; root cause; actions done only with an existing evidence code; KPI findings close only after an on-target value recorded after raising; close and reopen by the Approve right; full history in `finding_events` and the audit log
+  - RSK-1 (risk register) deferred; audit checklists, calendar, KPI benchmarks and "ask" mock-ups removed
+  - migration 0008 (9 tenant tables); demo seed adds 6 KPIs, a survey and an audit
+  - checks: 79 api and 63 worker tests, 33 unit and 147 Playwright tests, `stack-loop-check.mjs` (the exit test through the UI), outcomes check and crawl pass
+  - bugs found by the loop check and fixed: survey link shown as a bare path, mean shown as "4" not "4.0", self-study citations cut to 3 digits (EV-999998 read as EV-999)
+- Feature backends built: platform and operations, sign-in and roles, administration, evidence (with expiry reminders), framework import, accreditation status, review and self-study, AI evaluation, data deletion, outcomes and course files, surveys, KPIs, audits and actions. Academics, governance and vendors still use the client store.
+- Next: owner merges `phase-6`, `phase-6-fixes`, `phase-7`, `phase-8`; QA expert sign-off for phase 7; deploy to the VM (`deploy/vm/OPERATIONS.md`, section 1) with real SMTP; Vertex AI set-up and the Gemini evaluation run; then phase 9
 
 ## Decisions
 | Decision | Detail |
@@ -86,6 +96,9 @@ Update after every session.
 '` (CRLF broke shell scripts in containers) |
 | Attainment | Equal assessment weights; student CLO score = mean of their marks; pass threshold per programme (default 50); programme PLO pools CLOs (not an average of courses); exact fractions, round half up for display only; open to QA expert review |
 | Student IDs | Never stored: HMAC-SHA256 of university id and student id, key derived from the proxy secret |
+| Closing the loop | Finding status is derived (open, actionPlanned, verifying, closed), never set by hand; an action is done only with an existing evidence code; a KPI finding needs a value recorded strictly after it was raised that meets the target; close and reopen need the Approve right and a note |
+| Surveys | Anonymous: responses store language, answers and time only; questions fixed once opened; public route rate limited 30 per address per 15 minutes |
+| RSK-1 | Risk register (P3) deferred from phase 8 |
 | Dates | `frontend/lib/clock.ts` uses the real date (the fixed demo date went with the sample data); tests use dates relative to today |
 
 ## HR to education mapping
@@ -125,3 +138,5 @@ Update after every session.
 | 2026-12-04 | Phase 6 fixes on branch `phase-6-fixes`: analytics 404s, admin 403s, stale-tab sessions, settings save that stored nothing, Arabic brand typo, evidence empty-state copy; new crawl and API probe checks. Rule from now on: never push to main; one branch per phase | Owner: review and merge `phase-6` and `phase-6-fixes`; deploy to the VM |
 | 2026-12-04 | Removed all frontend sample data: empty services and store, empty states, live-only accreditation, real clock, programme typed on upload; e2e reworked (135 tests) and stack checks pass | Owner: deploy to the VM; Vertex AI; then phase 7 |
 | 2026-12-04 | Phase 7 on branch `phase-7`: programmes, outcomes, mapping, marks import with pseudonymised IDs, attainment R1-R9 with a hand-worked example, course files with checklist, report, approval lock and print export; live screens; stack outcomes check and crawl pass | QA expert signs `docs/evaluation/attainment-worked-example.md`; owner merges branches; deploy to the VM |
+| 2026-12-04 | Quick sign-in for local testing (`DEV_SIGN_IN`, localhost only); stack auth check deletes its invitee; 11 leftover invitees removed | Phase 8 |
+| 2026-12-05 | Phase 8 on branch `phase-8`: self-study, surveys (en, ar, ur, public link), KPIs with targets and trends, role dashboard cards, audits, findings, corrective actions with evidence and verified closing; RSK-1 deferred; exit test passed (`stack-loop-check.mjs`) | Owner merges branches; deploy to the VM; Vertex AI; then phase 9 |

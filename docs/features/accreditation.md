@@ -4,8 +4,8 @@
 |---|---|
 | Requirement IDs | ACC-1, ACC-2, ACC-3, ACC-4, AI-2, AI-3 |
 | Phase | Frontend: 0–1, 4 (import), 5 (live review) · Backend: 4 (standards import), 5 (AI evaluation and review), 8 (self-study) |
-| Status | Frontend: built (live frameworks, readiness, AI verdict review; samples in demo mode) · Backend: framework import, AI evaluation and human review built; self-study not built (phase 8) |
-| Owner roles | Read: all staff roles and External Reviewer. Review AI verdicts: QA Director, Dean, Program Coordinator. Approve self-study: QA Director, Dean. |
+| Status | Frontend: built (live frameworks, readiness, AI verdict review, self-study; samples in demo mode) · Backend: framework import, AI evaluation and human review built; self-study built (phase 8) |
+| Owner roles | Read: all staff roles and External Reviewer. Review AI verdicts: QA Director, Dean, Program Coordinator. Write self-study: Edit right (QA Director, Dean, Programme Coordinator, Faculty). Approve self-study: QA Director, Dean. |
 
 ## Purpose
 Shows how ready each accreditation framework is, criterion by criterion. Each AI verdict is backed by a verified quote, and a person decides before the verdict counts.
@@ -28,7 +28,13 @@ Frameworks are the university's own records, so every screen needs a session. Wi
    3. The reviewer accepts, changes (choosing a verdict) or rejects. Changing or rejecting needs a note. If a newer verdict arrived meanwhile, the decision is refused until the reviewer has read it.
    4. Without an AI verdict, the reviewer can still record a verdict with **Change verdict**, or ask for an evaluation.
    5. Each decision is a new entry in **Decision history**, sets the criterion's status, updates readiness and writes an audit entry.
-4. **Self-study** (ACC-3): the editor (`self-study-editor.tsx`) is built but not mounted until the self-study backend (phase 8).
+4. **Self-study** tab (ACC-3), on the framework page:
+   1. Pick a criterion. The list shows each section as not started, draft or approved.
+   2. Write the narrative (20,000 characters at most) and cite evidence by its code, for example EV-001. Citations are listed under the text and link to the Evidence Library.
+   3. **Save draft** (Edit right). A cited code with no evidence record is marked "not found".
+   4. **Approve section** (Approve right). Refused while the text is unsaved, empty (`section_empty`) or cites a missing code (`citation_missing`, fields `citation:<code>`).
+   5. Saving changed text after approval returns the section to draft. An approved section is therefore always the text that was approved.
+   6. Who saved and who approved, with dates, are shown. Both are audited (`sectionSaved`, `sectionApproved`), with counts only, never the text.
 
 Readiness weights met as 1 and partly met as 0.5, by criterion weight. A criterion's status comes only from its latest human review and is **Unclear** until someone decides: an AI verdict alone never counts (rule 3.2.8).
 
@@ -36,7 +42,7 @@ Readiness weights met as 1 and partly met as 0.5, by criterion weight. A criteri
 - Routes: `app/(app)/accreditation/page.tsx`, `[frameworkId]/page.tsx`, `[frameworkId]/[criterionId]/page.tsx`. Framework and criterion pages accept only UUIDs and need a session; anything else is not found.
 - Live components (`features/accreditation/components/`): imported-frameworks, import-framework-dialog, live-framework-detail, live-standards-tree, live-criterion-review, review-history
 - Shared: verdict-suggestion-panel, verdict-review-form (calls the API through `onSubmit`), criterion-status-badge, mock-review
-- Not mounted until phase 8: self-study-editor, self-study-section-list
+- Self-study: self-study-section-list, self-study-editor; data `use-self-study.ts`; citation rule `self-study.ts` (`citationCodes`, the same `EV-` plus 3 to 6 digits as the API)
 - Data: `use-imported-frameworks.ts`, `use-live-framework.ts`, `use-live-criterion.ts` (both refresh every 3 s while an evaluation runs); types in `live-types.ts`; `live-utils.ts` maps live records onto the shapes the readiness score, mock reviewer and suggestion panel already use
 - Logic: `utils.ts` (`readinessScore`, `verifyQuote`, `checkSuggestion`, `applyReviews`, `splitAroundQuote`)
 - Permissions: `canReview` (evaluate and decide), `canAdminister` (import), `canEdit`, `canApprove`
@@ -85,8 +91,11 @@ Readiness weights met as 1 and partly met as 0.5, by criterion weight. A criteri
 - **Tenant isolation**: another university's framework or criterion is a 404 for reads, evaluations and reviews; retrieval runs inside the job's university.
 - **Audit**: `evaluationRequested` (criterion count) and `verdictReviewed` (decision, final status, AI status, verified). Never the note or the quote.
 
-### Not built
-- Self-study storage and approval: `GET/PUT /v1/self-study/sections/{criterionId}`, `POST .../approve` (phase 8)
+### Self-study (phase 8)
+- Routes (`api/app/routers/quality.py`): `GET/PUT /v1/criteria/{id}/self-study`, `POST /v1/criteria/{id}/self-study/approve`, `GET /v1/frameworks/{id}/self-study` (status per section). Full details in `docs/API_CONTRACT.md`.
+- Service: `services/self_study.py`
+- Table (migration 0008): `self_study_sections`, one per criterion, with row-level security. Citations are stored as the list of codes found in the text.
+- Delete my data: the person's name as saver or approver is replaced by "Deleted user".
 
 ## AI behaviour
 Retrieve, evaluate, verify, review (2-architecture.md 2.5); full detail in [ai-evaluation.md](ai-evaluation.md).
@@ -105,9 +114,12 @@ Retrieve, evaluate, verify, review (2-architecture.md 2.5); full detail in [ai-e
   - deleting evidence deletes its verdicts and keeps the decision
 - API: `api/tests/test_evidence.py::test_frameworks_import_versioned_and_isolated`
 - Worker: `worker/tests/test_ai_jobs.py`, `test_pipeline.py` (see [ai-evaluation.md](ai-evaluation.md))
+- API: `api/tests/test_quality.py::test_self_study_cites_evidence_and_needs_an_approver` (save, citation check, approval, reopening on change, permissions, isolation)
+- Unit: `frontend/tests/unit/quality.spec.ts` (citation rule)
 - Stack: `frontend/scripts/stack-ai-check.mjs` evaluates the seeded HEC framework from the screen and records a review
+- Stack: `frontend/scripts/stack-loop-check.mjs` saves a section with a missing citation (approval blocked), fixes it and approves it
 
 ## Known limits and next steps
 - Evaluation runs only when a reviewer asks for it. New evidence does not re-evaluate criteria by itself; **Evaluate again** does.
 - Reasoning is written in English, also for Arabic evidence. Quotes stay in the original language.
-- The self-study tab and its approval workflow come with the self-study backend (phase 8).
+- The self-study has no AI drafting yet, and no export to a submission document. Sections cite evidence by code only, not by page.

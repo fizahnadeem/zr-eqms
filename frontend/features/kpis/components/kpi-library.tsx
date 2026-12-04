@@ -3,71 +3,66 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import type { Kpi, KpiCategory } from '@/features/kpis/types'
-import { formatKpiValue, getKpiStatus, latestValue, STATUS_CLASS_NAME } from '@/features/kpis/utils'
+import { formatKpiValue } from '@/features/kpis/utils'
 import { useI18n } from '@/lib/i18n/i18n-context'
+import { KpiStatusBadge } from './kpi-status-badge'
 
 type CategoryFilter = 'all' | KpiCategory
 const CATEGORY_FILTERS: CategoryFilter[] = ['all', 'teaching', 'research', 'students', 'governance']
 
-export function KpiLibrary({ kpis }: { kpis: Kpi[] }) {
-  const { dict, locale } = useI18n()
-  const lang = locale === 'ar' ? 'ar' : 'en'
+export function KpiLibrary({ kpis, onOpen }: { kpis: Kpi[]; onOpen: (id: string) => void }) {
+  const { dict, format, locale } = useI18n()
+  const copy = dict.kpis
   const [category, setCategory] = useState<CategoryFilter>('all')
-  const visibleKpis = category === 'all' ? kpis : kpis.filter((kpi) => kpi.category === category)
+  const visible = category === 'all' ? kpis : kpis.filter((kpi) => kpi.category === category)
 
   return (
     <div className="space-y-4">
-      <div role="group" aria-label={dict.kpis.categoryLabel} className="flex flex-wrap gap-2">
-        {CATEGORY_FILTERS.map((filter) => {
-          const active = filter === category
-          return (
-            <Button
-              key={filter}
-              type="button"
-              variant={active ? 'default' : 'outline'}
-              aria-pressed={active}
-              onClick={() => setCategory(filter)}
-            >
-              {dict.kpis.categories[filter]}
-            </Button>
-          )
-        })}
+      <div role="group" aria-label={copy.categoryLabel} className="flex flex-wrap gap-2">
+        {CATEGORY_FILTERS.map((filter) => (
+          <Button key={filter} type="button" variant={filter === category ? 'default' : 'outline'} aria-pressed={filter === category} onClick={() => setCategory(filter)}>
+            {copy.categories[filter]}
+          </Button>
+        ))}
       </div>
-
-      {visibleKpis.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{dict.kpis.noKpis}</p>
+      {visible.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{copy.noKpis}</p>
       ) : (
         <ul className="grid gap-3 md:grid-cols-2">
-          {visibleKpis.map((kpi) => {
-            const status = getKpiStatus(kpi)
-            return (
-              <li key={kpi.id} className="rounded-xl border border-border bg-card p-4 text-card-foreground">
-                <div className="flex items-start justify-between gap-3">
-                  <h3 className="text-base font-medium text-balance">{kpi.name[lang]}</h3>
-                  <span className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-medium ${STATUS_CLASS_NAME[status]}`}>
-                    {dict.kpis.status[status]}
-                  </span>
+          {visible.map((kpi) => (
+            <li key={kpi.id} className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 text-card-foreground">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="text-base font-medium text-balance">{kpi.name}</h3>
+                  <p className="text-xs text-muted-foreground">{`${kpi.code} · ${copy.categories[kpi.category]}`}</p>
                 </div>
-                <dl className="mt-4 grid grid-cols-3 gap-3 text-sm">
-                  <div>
-                    <dt className="text-muted-foreground">{dict.kpis.columns.latest}</dt>
-                    <dd className="font-semibold tabular-nums">{formatKpiValue(latestValue(kpi), kpi.unit, lang)}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted-foreground">{dict.kpis.columns.target}</dt>
-                    <dd className="tabular-nums">{formatKpiValue(kpi.target, kpi.unit, lang)}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted-foreground">{dict.kpis.frequencyLabel}</dt>
-                    <dd>{dict.kpis.frequency[kpi.frequency]}</dd>
-                  </div>
-                </dl>
-                <p className="mt-3 text-sm text-muted-foreground">
-                  {dict.kpis.owner}: {kpi.owner}
+                <KpiStatusBadge onTarget={kpi.onTarget} />
+              </div>
+              <dl className="grid grid-cols-3 gap-3 text-sm">
+                <div>
+                  <dt className="text-muted-foreground">{copy.columns.latest}</dt>
+                  <dd className="font-semibold tabular-nums">{kpi.latest === null ? '—' : formatKpiValue(kpi.latest, kpi.unit, locale)}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">{copy.columns.target}</dt>
+                  <dd className="tabular-nums">{`${kpi.direction === 'higher' ? '≥' : '≤'} ${formatKpiValue(kpi.target, kpi.unit, locale)}`}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">{copy.frequencyLabel}</dt>
+                  <dd>{copy.frequency[kpi.frequency]}</dd>
+                </div>
+              </dl>
+              <div className="mt-auto flex flex-wrap items-center justify-between gap-2 text-sm">
+                <p className="text-muted-foreground">
+                  {copy.owner}: {dict.shell.roles[kpi.ownerRole]}
+                  {kpi.openFindings > 0 && <span className="ms-2">· {format(copy.openFindings, { count: kpi.openFindings })}</span>}
                 </p>
-              </li>
-            )
-          })}
+                <Button type="button" variant="ghost" size="sm" onClick={() => onOpen(kpi.id)} aria-label={format(copy.openTrendFor, { name: kpi.name })}>
+                  {copy.openTrend}
+                </Button>
+              </div>
+            </li>
+          ))}
         </ul>
       )}
     </div>

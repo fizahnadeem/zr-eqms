@@ -1,41 +1,48 @@
-export interface LocalizedText {
-  en: string
-  ar: string
-}
-
+// KPIs (KPI-1, phase 8): shapes of the API in api/app/schemas/quality.py.
 export type KpiCategory = 'teaching' | 'research' | 'students' | 'governance'
 export type KpiUnit = 'percent' | 'number' | 'ratio'
 export type KpiFrequency = 'monthly' | 'termly' | 'annual'
 export type KpiDirection = 'higher' | 'lower'
-export type KpiStatus = 'onTarget' | 'belowTarget'
+export type KpiOwnerRole = 'qaDirector' | 'dean' | 'programCoordinator' | 'faculty' | 'universityAdmin'
 
-export interface TrendPoint {
+export interface KpiPoint {
   period: string
   value: number
+  note: string
+  recordedBy: string
+  recordedAt: string
 }
 
 export interface Kpi {
   id: string
-  name: LocalizedText
+  code: string
+  name: string
   category: KpiCategory
   unit: KpiUnit
-  owner: string
-  frequency: KpiFrequency
   direction: KpiDirection
   target: number
-  benchmark: number
-  trend: TrendPoint[]
+  frequency: KpiFrequency
+  ownerRole: KpiOwnerRole
+  values: KpiPoint[]
+  latest: number | null
+  /** Null until a value is recorded. */
+  onTarget: boolean | null
+  openFindings: number
 }
 
-export interface ChartPoint {
-  label: LocalizedText
+export interface KpiInput {
+  code: string
+  name: string
+  category: KpiCategory
+  unit: KpiUnit
+  direction: KpiDirection
+  target: number
+  frequency: KpiFrequency
+  ownerRole: KpiOwnerRole
+}
+
+export interface KpiValueInput {
+  period: string
   value: number
-}
-
-export interface KpiQuestion {
-  id: string
-  prompt: LocalizedText
-  summary: LocalizedText
-  chartUnit: KpiUnit
-  chart: ChartPoint[]
+  note: string
 }

@@ -54,6 +54,14 @@ async def erase_me(
         "UPDATE mark_imports SET imported_by_label = :label WHERE imported_by = :id",
         "UPDATE course_file_items SET done_by_label = :label WHERE done_by = :id",
         "UPDATE course_files SET approved_by_label = :label WHERE approved_by = :id",
+        # Phase 8 (migration 0008): self-study, KPI values, findings, actions and the closing-the-loop history.
+        "UPDATE self_study_sections SET updated_by_label = :label WHERE updated_by = :id",
+        "UPDATE self_study_sections SET approved_by_label = :label WHERE approved_by = :id",
+        "UPDATE kpi_values SET recorded_by_label = :label WHERE recorded_by = :id",
+        "UPDATE findings SET raised_by_label = :label WHERE raised_by = :id",
+        "UPDATE findings SET closed_by_label = :label WHERE closed_by = :id",
+        "UPDATE corrective_actions SET completed_by_label = :label WHERE completed_by = :id",
+        "UPDATE finding_events SET actor_label = :label WHERE actor_id = :id",
     ):
         await session.execute(text(statement), {"label": DELETED_LABEL, "id": actor.user_id})
     rows = await session.execute(text("SELECT storage_key FROM erase_user(:id)"), {"id": actor.user_id})

@@ -9,7 +9,7 @@ Built in phase 2 (`api/`). The API is never public: Caddy routes to web, and web
 | Method | Path | Response | Notes |
 | --- | --- | --- | --- |
 | `GET` | `/health` | `200 {"status":"ok"}` | Docker liveness. No secret needed and no database call. |
-| `GET` | `/v1/status` | `200 {"status":"ok"\|"unavailable","database":"ok"\|"unavailable","migration":"0007"\|null}` | Readiness. |
+| `GET` | `/v1/status` | `200 {"status":"ok"\|"unavailable","database":"ok"\|"unavailable","migration":"0008"\|null}` | Readiness. |
 
 ### Sign-in (`/v1/auth`, phase 3)
 
@@ -130,6 +130,69 @@ Everyone in the university can read these. Mapping and marks need the Edit right
 | `POST` | `/v1/course-files/{id}/report/draft` | `{"locale":"en"\|"ar"}` | `200 {"narrative","sources"}`: fixed sentences filled with the course's figures. No AI is used, and nothing is stored. Needs Edit. | `404`, `403` |
 | `POST` | `/v1/course-files/{id}/report/approve` | none | `204`. Locks the checklist, the report and the course's marks. Audits `courseReportApproved`. Needs Approve. | `409 required_items_remaining`, `409 report_not_saved`, `409 course_file_locked`, `403` |
 
+### Self-study (`/v1`, phase 8)
+
+Everyone in the university can read these. Saving needs the Edit right and approving the Approve right. Details: `docs/features/accreditation.md`.
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/criteria/{id}/self-study` | none | `200 SectionOut`: `{"criterionId","content","citations","missingCitations","status":"empty"\|"draft"\|"approved","updatedBy","updatedAt","approvedBy","approvedAt"}`. `citations` are the `EV-` codes in the text, each once; `missingCitations` are those with no evidence record. | `404 criterion_not_found` |
+| `PUT` | `/v1/criteria/{id}/self-study` | `{"content"}` (20,000 characters at most) | `200 SectionOut`. Unchanged text changes nothing. Changed text after approval returns the section to draft. Audits `sectionSaved` with counts. | `404`, `422`, `403` |
+| `POST` | `/v1/criteria/{id}/self-study/approve` | none | `200 SectionOut`. Audits `sectionApproved`. | `409 section_empty`, `409 citation_missing` with `fields: ["citation:<code>"]`, `403` |
+| `GET` | `/v1/frameworks/{id}/self-study` | none | `200 [{"criterionId","status","citations","updatedAt"}]` for saved sections | `404 framework_not_found` |
+
+### Surveys (`/v1/surveys`, phase 8)
+
+Everyone in the university can read these. Writes need the Edit right. Details: `docs/features/surveys.md`.
+
+`SurveyIn` is `{"title":{"en","ar"?,"ur"?},"audience":"students"|"alumni"|"employers"|"faculty","closesOn"?,"questions":[{"id":"q1","type":"rating"|"single"|"text","prompt":{"en","ar"?,"ur"?},"options":[{"value","label":{"en","ar"?,"ur"?}}],"required"}]}`. There are 1 to 40 questions with unique ids. A single-choice question has 2 to 12 options with unique values; the other types have none.
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/surveys` | none | `200 [SurveyOut]`, newest first. `SurveyOut` is `{"id","token","title","audience","status":"draft"\|"open"\|"closed","closesOn","questions","responses","createdAt"}`. | |
+| `POST` | `/v1/surveys` | `SurveyIn` | `201 SurveyOut` (draft, with a new 24-character token). Audits `surveyCreated`. | `422`, `403` |
+| `PUT` | `/v1/surveys/{id}` | `SurveyIn` | `200 SurveyOut`. Audits `surveyUpdated`. | `409 survey_not_draft`, `404 survey_not_found`, `422`, `403` |
+| `POST` | `/v1/surveys/{id}/status` | `{"status"}` | `200 SurveyOut`. Allowed: draft → open, open → closed, closed → open. Audits `surveyUpdated` with `from` and `to`. | `409 invalid_transition`, `404`, `403` |
+| `GET` | `/v1/surveys/{id}/results` | none | `200 {"surveyId","responses","byLanguage":{"en","ar","ur"},"questions":[{"questionId","type","answered","mean","counts","texts"}]}`. `mean` is for ratings, one decimal, rounded half up. `counts` is keyed by rating or option value. `texts` holds the newest 50 written answers. | `404` |
+
+### Public survey link (`/v1/public/surveys`, phase 8)
+
+No session and no CSRF token. A draft or unknown token is `404 survey_unavailable`; nothing shows which of the two it was.
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/public/surveys/{token}` | none | `200 {"token","title","status","closesOn","questions"}`. `status` is `closed` when the survey is closed or past its close date. | `404 survey_unavailable` |
+| `POST` | `/v1/public/surveys/{token}/responses` | `{"language":"en"\|"ar"\|"ur","answers":{"<questionId>":1..5\|"<option value>"\|"<text>"}}` | `201`, empty body. Stores the language, the answers and the time only. | `422 invalid_answers` with `fields` (question ids that are missing, invalid or unknown; text answers are 2,000 characters at most), `404 survey_unavailable` (also when closed), `429 rate_limited` (30 per client address per 15 minutes) |
+
+### KPIs (`/v1/kpis`, phase 8)
+
+Everyone in the university can read these. Recording values needs the Edit right, and adding a KPI the Administer right. Details: `docs/features/kpis.md`.
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/kpis?mine=true\|false` | none | `200 [KpiOut]`. `KpiOut` is `{"id","code","name","category","unit","direction","target","frequency","ownerRole","values":[{"period","value","note","recordedBy","recordedAt"}],"latest","onTarget","openFindings"}`. With `mine=true` only KPIs whose `ownerRole` is the caller's role, except that QA Director and University Admin get all. | |
+| `POST` | `/v1/kpis` | `{"code","name","category":"teaching"\|"research"\|"students"\|"governance","unit":"percent"\|"number"\|"ratio","direction":"higher"\|"lower","target","frequency":"monthly"\|"termly"\|"annual","ownerRole"}` | `201 KpiOut`. The code is stored upper case. Audits `kpiCreated`. | `409 kpi_exists`, `422`, `403` |
+| `POST` | `/v1/kpis/{id}/values` | `{"period","value","note"?}` | `200 KpiOut`. Replaces the period's value if there is one. Adds a `kpiMeasured` step to every open finding raised from this KPI. Audits `kpiValueRecorded` with the previous value. | `404 kpi_not_found`, `422`, `403` |
+
+### Audits, findings and actions (`/v1`, phase 8)
+
+Everyone in the university can read these. Writes need the Edit right, except close and reopen, which need the Approve right. The cycle and its rules: `docs/features/audits.md`.
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/audits` | none | `200 [{"id","title","scope","kind","plannedOn","leadName","status","findings","openFindings"}]` | |
+| `POST` | `/v1/audits` | `{"title","scope"?,"kind":"internal"\|"external","plannedOn","leadName"}` | `201` the audit list. Audits `auditPlanned`. | `422`, `403` |
+| `PATCH` | `/v1/audits/{id}` | `{"status"}` | `200` the audit list. Allowed: planned → inProgress → completed. Audits `auditUpdated`. | `409 invalid_transition`, `404 audit_not_found`, `403` |
+| `GET` | `/v1/findings` | none | `200 [{"id","code","severity","statement","status","source","sourceLabel","actionsDone","actionsTotal","createdAt"}]`, newest first | |
+| `POST` | `/v1/findings` | `{"source":"audit"\|"kpi"\|"survey","sourceId","severity":"major"\|"minor"\|"observation","statement"}` | `201 FindingOut`, with the next code (F-001, …). Audits `findingRaised`. | `404 source_not_found`, `422`, `403` |
+| `GET` | `/v1/findings/{id}` | none | `200 FindingOut`: `{"id","code","severity","statement","status","source":{"type","id","label","target","latest","onTarget","measuredSinceRaised"},"rootCause","verificationNote","raisedBy","createdAt","closedBy","closedAt","actions":[ActionOut],"events":[{"kind","detail","actor","at"}]}`. The KPI fields of `source` are null for other sources. `events` is the history, oldest first. | `404 finding_not_found` |
+| `PATCH` | `/v1/findings/{id}` | `{"rootCause"?,"severity"?}` | `200 FindingOut`. Audits `findingUpdated`. | `409 finding_closed`, `404`, `403` |
+| `POST` | `/v1/findings/{id}/actions` | `{"title","ownerName","dueOn"}` | `201 FindingOut`. Audits `actionAdded`. | `409 finding_closed`, `404`, `422`, `403` |
+| `POST` | `/v1/findings/{id}/close` | `{"note"}` | `200 FindingOut`. Audits `findingClosed`. | `409 actions_open` (none planned, or not all done), `409 effectiveness_not_shown` (KPI finding with no on-target value recorded after it was raised), `409 finding_closed`, `403` |
+| `POST` | `/v1/findings/{id}/reopen` | `{"note"}` | `200 FindingOut`. Audits `findingReopened`. | `409 finding_not_closed`, `403` |
+| `GET` | `/v1/actions` | none | `200 [ActionOut]`. `ActionOut` is `{"id","findingId","findingCode","title","ownerName","dueOn","status":"todo"\|"inProgress"\|"done","evidenceCode","completionNote","completedBy","completedAt","overdue"}`. | |
+| `PATCH` | `/v1/actions/{id}` | `{"status"?,"evidenceCode"?,"completionNote"?}` | `200 FindingOut` of the action's finding. Audits `actionCompleted` when it becomes done, otherwise `actionUpdated`. | `409 evidence_required` (done without an evidence code), `404 evidence_not_found`, `409 finding_closed`, `404 action_not_found`, `422`, `403` |
+
 ## Implemented endpoints (web)
 
 ### `/api/v1/*` (same-origin API proxy)
@@ -141,40 +204,6 @@ Everyone in the university can read these. Mapping and marks need the Edit right
 Public health probe (architecture 2.9), served by web from `app/api/health/route.ts`. It returns `200 {"status":"ok","web":"ok","api":"ok","database":"ok"}`, or `503` with `"status":"degraded"` and `"unavailable"` for whichever part is down. It never reveals versions, hosts or error details. Responses are `Cache-Control: no-store`.
 
 
-### `POST /api/surveys/{token}/responses`
-
-Submits answers to an open survey. Implemented in `app/api/surveys/[token]/responses/route.ts`.
-
-Path parameters:
-
-| Name | Type | Description |
-| --- | --- | --- |
-| `token` | string | The survey's public token (`Survey.token`). |
-
-Request body (`application/json`):
-
-```json
-{
-  "answers": {
-    "<questionId>": 4,
-    "<questionId>": "Free-text answer"
-  }
-}
-```
-
-`answers` is validated by `buildAnswersSchema(survey)` in `features/surveys/schema.ts`. Each answer must match its question type (`rating`, `single` or `text`). Required questions must be present.
-
-Responses:
-
-| Status | Body | When |
-| --- | --- | --- |
-| `201 Created` | `{ "received": true }` | The survey is open and the answers are valid. Answers are not persisted yet. |
-| `404 Not Found` | `{ "error": "survey_unavailable" }` | No survey matches the token, or the survey is not `open`. |
-| `422 Unprocessable Entity` | `{ "error": "invalid_answers", "fields": ["<questionId>"] }` | The body is missing or an answer fails validation. `fields` lists the failing paths. |
-
-Security notes:
-- The token is the only credential. Treat tokens as public identifiers for anonymous surveys, and do not reuse them for internal data.
-- The route does not accept or return respondent identity. Keep it that way when storage is added.
 
 ## Public pages
 
@@ -182,7 +211,7 @@ Security notes:
 | --- | --- | --- |
 | `/sign-in` | Public. Invite-only sign-in by emailed link (AUTH-1). | `POST /api/v1/auth/link` |
 | `/sign-in/verify` | Public. Redeems the link token from the URL fragment. | `POST /api/v1/auth/verify` |
-| `/respond/[token]` | Public. Survey respondents. | `getSurveyByToken` |
+| `/respond/[token]` | Public. Survey respondents, no sign-in. | `GET /v1/public/surveys/{token}` (server-side); answers to `/api/v1/public/surveys/{token}/responses` |
 | `/transparency` | Public. No login. Shows only accreditation status, approved policies, committees and the vendor contact. | `FRAMEWORKS`, `getPolicies`, `getCommittees` |
 
 ## Internal pages and their data functions
@@ -191,18 +220,18 @@ All internal pages sit under the `(app)` route group and read data through `lib/
 
 | Route | Module | Service functions |
 | --- | --- | --- |
-| `/dashboard` | Dashboard | `getDashboardData()` |
+| `/dashboard` | Dashboard | Signed in: `/api/v1/kpis?mine=true`, `/api/v1/findings`, `/api/v1/actions`. Other cards: `getDashboardData()` (empty) |
 | `/accreditation` | Accreditation | `getFrameworks()` (sample readiness); signed in, also `/api/v1/frameworks` (imported versions) |
-| `/accreditation/[frameworkId]` | Accreditation | `getFramework(id)`; self-study sections from the client store |
+| `/accreditation/[frameworkId]` | Accreditation | `getFramework(id)`; signed in, the self-study tab uses `/api/v1/frameworks/{id}/self-study` and `/api/v1/criteria/{id}/self-study…` |
 | `/accreditation/[frameworkId]/[criterionId]` | Criterion review | `getFramework(id)`; AI suggestions from `features/accreditation/verdicts.ts`; reviews in the client store |
 | `/evidence` (`?id=EV-001` opens a record) | Evidence library | Signed in: `/api/v1/evidence`, `/api/v1/frameworks`. Demo: client store, starting empty |
 | `/outcomes` | Outcomes OBE | Signed in: `/api/v1/programs`, `/api/v1/programs/{id}`, `/api/v1/clos/…`, `/api/v1/courses/{id}/marks`. Signed out: empty state |
 | `/academics` | Academics | `getCurriculumVersions()`, `getBankQuestions()`, `getRubrics()`, `getFacultyProfiles()`, `getEarlyWarnings()` |
 | `/course-files` (`?id=` opens a file) | Course files | Signed in: `/api/v1/course-files…`. Signed out: empty state |
 | `/course-files/[id]/print` | Course file export | `/api/v1/course-files/{id}`; print or save as PDF |
-| `/audits` | Audits and actions | `getAudits()`, `getChecklists()`, `getFindings()`, `getRisks()` |
-| `/surveys` | Surveys | `getSurveys()`, `getSurveyResponses(id)`, `getThemeInsights(id)`, `getDistributionStats(id)` |
-| `/kpis` | KPIs | `getKpis()`, `getKpiQuestions()` |
+| `/audits` (`?finding=<id>` opens a finding) | Audits and actions | Signed in: `/api/v1/audits`, `/api/v1/findings…`, `/api/v1/actions…`. Signed out: empty state |
+| `/surveys` | Surveys | Signed in: `/api/v1/surveys…`. Signed out: empty state |
+| `/kpis` | KPIs | Signed in: `/api/v1/kpis…`. Signed out: empty state |
 | `/governance` | Governance | `getCommittees()`, `getMeetings()`, `getPolicies(referenceDate?)`, `getDecisions()` |
 | `/vendors` | Vendors | `getVendors()` |
 | `/admin` | Administration (QA Director, University Admin) | Signed in: `/api/v1/users`, `/api/v1/audit-log`. Demo: client store (`users`, `auditLog`) |

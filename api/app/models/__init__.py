@@ -9,6 +9,17 @@ from app.models.framework import Criterion, Framework
 from app.models.job import Job, JobStatus
 from app.models.llm_usage import LlmUsage
 from app.models.outcomes import Clo, CloPloLink, Course, CourseFile, CourseFileItem, Mark, MarkImport, Peo, Plo, Program
+from app.models.quality import (
+    CorrectiveAction,
+    Finding,
+    FindingEvent,
+    Kpi,
+    KpiValue,
+    QualityAudit,
+    SelfStudySection,
+    Survey,
+    SurveyResponse,
+)
 from app.models.university import University
 from app.models.user import User, UserStatus
 
@@ -17,6 +28,7 @@ __all__ = [
     "Chunk",
     "Clo",
     "CloPloLink",
+    "CorrectiveAction",
     "Course",
     "CourseFile",
     "CourseFileItem",
@@ -26,9 +38,13 @@ __all__ = [
     "Document",
     "DocumentVersion",
     "EvidenceLink",
+    "Finding",
+    "FindingEvent",
     "Framework",
     "Job",
     "JobStatus",
+    "Kpi",
+    "KpiValue",
     "LlmUsage",
     "LoginToken",
     "Mark",
@@ -36,6 +52,10 @@ __all__ = [
     "Peo",
     "Plo",
     "Program",
+    "QualityAudit",
+    "SelfStudySection",
+    "Survey",
+    "SurveyResponse",
     "University",
     "User",
     "UserSession",

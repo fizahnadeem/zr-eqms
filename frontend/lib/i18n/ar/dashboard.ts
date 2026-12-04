@@ -2,7 +2,7 @@ import type { enDashboard } from '../en/dashboard'
 
 export const arDashboard: typeof enDashboard = {
   title: 'لوحة المعلومات',
-  description: 'الجاهزية والمخاطر المفتوحة والمواعيد النهائية لدورة الاعتماد الحالية.',
+  description: 'مؤشراتك والملاحظات والإجراءات المفتوحة والجاهزية والمواعيد النهائية.',
   readiness: {
     title: 'جاهزية الاعتماد',
     description: 'درجة مرجحة عبر جميع معايير الإطار المختار.',
@@ -50,6 +50,21 @@ export const arDashboard: typeof enDashboard = {
     dismissed: 'تم تجاهل الرؤية',
     resolved: 'تمت المراجعة',
     none: 'لا توجد رؤى مفتوحة. ستظهر رؤى جديدة بعد المزامنة القادمة.',
+  },
+  myKpis: {
+    title: 'مؤشراتي',
+    description: 'المؤشرات التي يتولاها دورك، مقابل أهدافها.',
+    line: 'الأحدث {latest} · الهدف {target}',
+    empty: 'لم تُسند مؤشرات إلى دورك بعد.',
+    open: 'فتح المؤشرات',
+  },
+  openLoop: {
+    title: 'الملاحظات والإجراءات المفتوحة',
+    summary: '{findings} ملاحظات مفتوحة · {overdue} إجراءات متأخرة',
+    empty: 'لا توجد ملاحظات مفتوحة.',
+    overdueTitle: 'الإجراءات المتأخرة',
+    overdueLine: '{code} · {title} ({owner}، الاستحقاق {date})',
+    open: 'فتح التدقيق والإجراءات',
   },
   accepted: 'مقبول',
   dismissed: 'متجاهل',

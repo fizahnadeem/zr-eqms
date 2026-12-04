@@ -1,31 +1,27 @@
-import type { Kpi, KpiStatus, KpiUnit } from './types'
-
-export const STATUS_CLASS_NAME: Record<KpiStatus, string> = {
-  onTarget: 'bg-accent text-accent-foreground',
-  belowTarget: 'bg-destructive/10 text-destructive',
-}
-
-export function latestValue(kpi: Kpi): number {
-  return kpi.trend[kpi.trend.length - 1]?.value ?? 0
-}
-
-export function previousValue(kpi: Kpi): number | undefined {
-  return kpi.trend[kpi.trend.length - 2]?.value
-}
-
-export function getKpiStatus(kpi: Kpi): KpiStatus {
-  const latest = latestValue(kpi)
-  const met = kpi.direction === 'higher' ? latest >= kpi.target : latest <= kpi.target
-  return met ? 'onTarget' : 'belowTarget'
-}
-
-export function getGapToTarget(kpi: Kpi): number {
-  return latestValue(kpi) - kpi.target
-}
+import type { Kpi, KpiUnit } from './types'
 
 export function formatKpiValue(value: number, unit: KpiUnit, locale: string): string {
-  const formatted = value.toLocaleString(locale, { maximumFractionDigits: 1 })
+  const formatted = value.toLocaleString(locale === 'ar' ? 'ar' : 'en', { maximumFractionDigits: 2 })
   if (unit === 'percent') return `${formatted}%`
   if (unit === 'ratio') return `${formatted}:1`
   return formatted
+}
+
+/** Signed distance from target in the KPI's good direction: positive is better than target. */
+export function gapToTarget(kpi: Kpi): number | null {
+  if (kpi.latest === null) return null
+  const gap = kpi.latest - kpi.target
+  return Math.round((kpi.direction === 'higher' ? gap : -gap) * 100) / 100
+}
+
+/** A finding statement to start from when a KPI misses its target (AUD-1 step 1). */
+export function missedTargetStatement(kpi: Kpi, format: (template: string, values: Record<string, string | number>) => string, template: string, locale: string): string {
+  const latest = kpi.values[kpi.values.length - 1]
+  if (!latest) return ''
+  return format(template, {
+    name: kpi.name,
+    period: latest.period,
+    value: formatKpiValue(latest.value, kpi.unit, locale),
+    target: formatKpiValue(kpi.target, kpi.unit, locale),
+  })
 }

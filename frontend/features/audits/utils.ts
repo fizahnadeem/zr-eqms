@@ -1,81 +1,36 @@
 import type { StatusTone } from '@/components/shared/status-badge'
-import type {
-  AuditStatus,
-  Finding,
-  FindingSeverity,
-  FindingStatus,
-  Risk,
-  RiskLevel,
-} from '@/features/audits/types'
+import type { ActionStatus, AuditStatus, FindingSeverity, FindingStatus } from './types'
 
-export const FINDING_STATUSES: readonly FindingStatus[] = ['open', 'in-progress', 'verified', 'closed']
-
-const AUDIT_STATUS_TONE: Record<AuditStatus, StatusTone> = {
-  scheduled: 'brand',
-  'in-progress': 'warning',
-  closed: 'success',
+export const SEVERITY_TONE: Record<FindingSeverity, StatusTone> = {
+  major: 'danger',
+  minor: 'warning',
+  observation: 'neutral',
 }
 
-const FINDING_SEVERITY_TONE: Record<FindingSeverity, StatusTone> = {
-  minor: 'neutral',
-  major: 'warning',
-  critical: 'danger',
-}
-
-const FINDING_STATUS_TONE: Record<FindingStatus, StatusTone> = {
+export const FINDING_STATUS_TONE: Record<FindingStatus, StatusTone> = {
   open: 'danger',
-  'in-progress': 'warning',
-  verified: 'brand',
+  actionPlanned: 'warning',
+  verifying: 'brand',
   closed: 'success',
 }
 
-const RISK_LEVEL_TONE: Record<RiskLevel, StatusTone> = {
-  low: 'success',
-  medium: 'warning',
-  high: 'danger',
+export const ACTION_STATUS_TONE: Record<ActionStatus, StatusTone> = {
+  todo: 'neutral',
+  inProgress: 'warning',
+  done: 'success',
 }
 
-export function auditStatusTone(status: AuditStatus): StatusTone {
-  return AUDIT_STATUS_TONE[status]
+export const AUDIT_STATUS_TONE: Record<AuditStatus, StatusTone> = {
+  planned: 'neutral',
+  inProgress: 'warning',
+  completed: 'success',
 }
 
-export function findingSeverityTone(severity: FindingSeverity): StatusTone {
-  return FINDING_SEVERITY_TONE[severity]
+export const ACTION_STATUSES: ActionStatus[] = ['todo', 'inProgress', 'done']
+
+/** The next audit status the API accepts (planned -> inProgress -> completed). */
+export function nextAuditStatus(status: AuditStatus): AuditStatus | null {
+  return status === 'planned' ? 'inProgress' : status === 'inProgress' ? 'completed' : null
 }
 
-export function findingStatusTone(status: FindingStatus): StatusTone {
-  return FINDING_STATUS_TONE[status]
-}
-
-export function riskLevelTone(level: RiskLevel): StatusTone {
-  return RISK_LEVEL_TONE[level]
-}
-
-/** Likelihood times impact, from 1 to 25. */
-export function riskScore(risk: Pick<Risk, 'likelihood' | 'impact'>): number {
-  return risk.likelihood * risk.impact
-}
-
-export function riskLevel(score: number): RiskLevel {
-  if (score >= 15) return 'high'
-  if (score >= 8) return 'medium'
-  return 'low'
-}
-
-export function groupFindingsByStatus(findings: Finding[]): Record<FindingStatus, Finding[]> {
-  const groups: Record<FindingStatus, Finding[]> = { open: [], 'in-progress': [], verified: [], closed: [] }
-  for (const finding of findings) {
-    groups[finding.status].push(finding)
-  }
-  return groups
-}
-
-/** Dates are stored as calendar dates, so they are formatted in UTC to match on server and client. */
-export function formatAuditDate(isoDate: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${isoDate}T00:00:00Z`))
-}
+export const EVIDENCE_CODE = /^EV-\d{3,6}$/

@@ -25,13 +25,6 @@ export interface Framework {
   criteria: Criterion[]
 }
 
-export interface SelfStudySection {
-  key: string
-  content: string
-  status: 'draft' | 'approved'
-  updatedAt: string
-}
-
 export interface ReviewFinding {
   id: string
   criterionId: string
