@@ -5,17 +5,17 @@ import { Button } from '@/components/ui/button'
 import { RESPONSE_COPY, RESPONSE_LOCALES } from '@/features/surveys/response-copy'
 import { cn } from '@/lib/utils'
 import { pickLocalized } from '../localize'
-import type { Survey, SurveyAnswerValue, SurveyLocale } from '../types'
+import type { PublicSurvey, SurveyAnswerValue, SurveyLocale } from '../types'
 import { SurveyQuestionField } from './survey-question-field'
 
-type SubmitState = 'idle' | 'submitting' | 'done' | 'invalid' | 'failed'
+type SubmitState = 'idle' | 'submitting' | 'done' | 'invalid' | 'failed' | 'closed'
 
 function isEmptyAnswer(value: SurveyAnswerValue | undefined): boolean {
   return value === undefined || value === ''
 }
 
 interface PublicResponseFormProps {
-  survey: Survey
+  survey: PublicSurvey
 }
 
 export function PublicResponseForm({ survey }: PublicResponseFormProps) {
@@ -26,7 +26,7 @@ export function PublicResponseForm({ survey }: PublicResponseFormProps) {
 
   const copy = RESPONSE_COPY[locale]
   const dir = RESPONSE_LOCALES.find((option) => option.value === locale)?.dir ?? 'ltr'
-  const isOpen = survey.status === 'open'
+  const isOpen = survey.status === 'open' && submitState !== 'closed'
 
   function setAnswer(questionId: string, value: SurveyAnswerValue) {
     setAnswers((current) => ({ ...current, [questionId]: value }))
@@ -47,16 +47,17 @@ export function PublicResponseForm({ survey }: PublicResponseFormProps) {
 
     setSubmitState('submitting')
     try {
-      const response = await fetch(`/api/surveys/${survey.token}/responses`, {
+      // No session and no CSRF token: the API accepts anonymous answers on this one route, rate limited.
+      const response = await fetch(`/api/v1/public/surveys/${encodeURIComponent(survey.token)}/responses`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ answers }),
+        body: JSON.stringify({ language: locale, answers }),
       })
       if (response.status === 201) {
         setSubmitState('done')
         return
       }
-      setSubmitState(response.status === 422 ? 'invalid' : 'failed')
+      setSubmitState(response.status === 422 ? 'invalid' : response.status === 404 ? 'closed' : 'failed')
     } catch {
       setSubmitState('failed')
     }

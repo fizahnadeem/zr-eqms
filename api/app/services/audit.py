@@ -39,6 +39,21 @@ AuditAction = Literal[
     "courseFileUpdated",
     "courseReportSaved",
     "courseReportApproved",
+    "sectionSaved",
+    "sectionApproved",
+    "surveyCreated",
+    "surveyUpdated",
+    "kpiCreated",
+    "kpiValueRecorded",
+    "auditPlanned",
+    "auditUpdated",
+    "findingRaised",
+    "findingUpdated",
+    "actionAdded",
+    "actionUpdated",
+    "actionCompleted",
+    "findingClosed",
+    "findingReopened",
 ]
 
 

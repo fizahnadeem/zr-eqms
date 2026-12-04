@@ -8,7 +8,7 @@ Conventions:
 - Enumerations are string unions in each module's `types.ts`.
 - Bilingual text uses `LocalizedText` (`{ en, ar? }`). Module labels live in `lib/i18n/`.
 
-## Database (phases 2 to 7)
+## Database (phases 2 to 8)
 
 PostgreSQL 17 with pgvector. Migrations are in `api/migrations/` and are the only way the schema changes (rule 3.3). The full description is in `docs/features/platform.md`.
 
@@ -39,11 +39,22 @@ PostgreSQL 17 with pgvector. Migrations are in `api/migrations/` and are the onl
 | `marks` | yes | `course_id`, `import_id`, `clo_id`, `student_ref`, `assessment`, `mark_percent` (`numeric(5,2)`) | Phase 7. `student_ref` is an HMAC of the student ID; the ID itself is never stored. |
 | `course_files` | yes | `course_id` (unique), `report_status` (`empty`, `drafted`, `approved`), `narrative`, `sources`, `approved_by`, `approved_by_label`, `approved_at` | Phase 7 (CRS-1). Approval locks the file and the course's marks. |
 | `course_file_items` | yes | `course_file_id`, `item_key`, `required`, `done`, `done_by`, `done_by_label`, `done_at`, `position` | Phase 7. The 10-item checklist. |
+| `self_study_sections` | yes | `criterion_id` (unique), `content` (20,000 characters at most), `citations` (codes), `status` (`draft`, `approved`), `updated_by`, `updated_by_label`, `updated_at`, `approved_by`, `approved_by_label`, `approved_at` | Phase 8 (ACC-3). Saving changed text after approval returns it to draft. |
+| `surveys` | yes | `token` (unique, unguessable), `title` (`{en, ar, ur}`), `audience`, `status` (`draft`, `open`, `closed`), `closes_on`, `questions` (JSON), `created_by` | Phase 8 (SUR-1). Questions change only while the survey is a draft. |
+| `survey_responses` | yes | `survey_id`, `language` (`en`, `ar`, `ur`), `answers` (JSON), `submitted_at` | Phase 8. Anonymous: no person, address or session is stored. |
+| `kpis` | yes | `code` (unique per university), `name`, `category`, `unit` (`percent`, `number`, `ratio`), `direction` (`higher`, `lower`), `target` (`numeric(12,2)`), `frequency`, `owner_role`, `position` | Phase 8 (KPI-1). |
+| `kpi_values` | yes | `kpi_id`, `period`, `value` (`numeric(12,2)`), `note`, `recorded_by`, `recorded_by_label`, `recorded_at`, `position` | Phase 8. (`kpi_id`, `period`) is unique; recording a period again replaces its value. |
+| `quality_audits` | yes | `title`, `scope`, `kind` (`internal`, `external`), `planned_on`, `lead_name`, `status` (`planned`, `inProgress`, `completed`), `created_by` | Phase 8 (AUD-1). |
+| `findings` | yes | `code` (`F-001`, unique per university), `source` (`audit`, `kpi`, `survey`), `audit_id` / `kpi_id` / `survey_id`, `severity`, `statement`, `root_cause`, `status` (`open`, `actionPlanned`, `verifying`, `closed`), `verification_note`, `raised_by`, `raised_by_label`, `closed_by`, `closed_by_label`, `closed_at` | Phase 8. A check constraint requires the reference that matches `source`. Its sources are not deleted from the app, so those foreign keys do not cascade. The status is set by the service from the actions, never by hand. |
+| `corrective_actions` | yes | `finding_id`, `title`, `owner_name`, `due_on`, `status` (`todo`, `inProgress`, `done`), `evidence_code`, `completion_note`, `completed_by`, `completed_by_label`, `completed_at` | Phase 8. `done` needs an `evidence_code` that exists in `documents`. |
+| `finding_events` | yes | `finding_id`, `seq` (identity, the order), `kind`, `detail` (JSON), `actor_id`, `actor_label`, `at` | Phase 8. The closing-the-loop history. Kinds: `raised`, `rootCause`, `severity`, `actionAdded`, `actionUpdated`, `kpiMeasured`, `closed`, `reopened`. |
 | `audit_log` | yes | `actor_id`, `actor_label`, `action`, `target_type`, `target_id`, `details` | Append-only for every service role. `action` uses the frontend's `AUDIT_ACTIONS` names. `university_id` may be null only for operator actions with no tenant (`universityDeleted`). Only `erase_user()` may rewrite `actor_label`, to "Deleted user". |
 
-`erase_user(user_id)` (migration 0005) is a `SECURITY DEFINER` function owned by `eqms_owner` and executable by `eqms_app`. Inside the caller's university only, it deletes the documents the person created (cascading to versions, chunks, vectors, links and verdicts), replaces their name in `audit_log`, `criterion_reviews` and `document_versions.uploaded_by_label`, deletes the user row (cascading to sign-in links and sessions) and returns the file keys to remove. A whole university is erased by the operator command `delete-university` (`ON DELETE CASCADE` from `universities`, then its files folder).
+`erase_user(user_id)` (migration 0005) is a `SECURITY DEFINER` function owned by `eqms_owner` and executable by `eqms_app`. Inside the caller's university only, it deletes the documents the person created (cascading to versions, chunks, vectors, links and verdicts), replaces their name in `audit_log`, `criterion_reviews` and `document_versions.uploaded_by_label`, deletes the user row (cascading to sign-in links and sessions) and returns the file keys to remove. Since phases 7 and 8, `services/privacy.py` also replaces the person's name in `mark_imports`, `self_study_sections`, `kpi_values`, `findings`, `corrective_actions` and `finding_events`, in the same transaction. A whole university is erased by the operator command `delete-university` (`ON DELETE CASCADE` from `universities`, then its files folder).
 
-Tenant tables carry `university_id` (FK, `ON DELETE CASCADE`) and a row-level security policy that matches `current_setting('app.university_id')`. The API (`eqms_app`), sign-in (`eqms_auth`) and worker (`eqms_worker`) roles own no tables, so the policy always applies to them. `eqms_auth` alone may read `users` across universities, to find an address at sign-in. `login_tokens` and `user_sessions` are reachable only by `eqms_auth`. Phase 4 and 5 tables reference their parent by (`university_id`, `id`), so even a foreign key, which bypasses row-level security, cannot join two universities' rows.
+Tenant tables carry `university_id` (FK, `ON DELETE CASCADE`) and a row-level security policy that matches `current_setting('app.university_id')`. The API (`eqms_app`), sign-in (`eqms_auth`) and worker (`eqms_worker`) roles own no tables, so the policy always applies to them. `eqms_auth` alone may read `users` across universities, to find an address at sign-in. `login_tokens` and `user_sessions` are reachable only by `eqms_auth`. Phase 4 to 8 tables reference their parent by (`university_id`, `id`), so even a foreign key, which bypasses row-level security, cannot join two universities' rows.
+
+`survey_university(token)` (migration 0008) is a `SECURITY DEFINER` function executable by `eqms_app`. It returns the university of a survey that is not a draft, and nothing else. The public response page has no session, so it learns the university this way and then works under row-level security like any other request.
 
 ## Access control
 
@@ -57,7 +68,6 @@ Roles are defined in `lib/permissions.ts` (`RoleId`): `qaDirector`, `dean`, `pro
 | `Criterion` | `id`, `standard`, `title`, `status: CriterionStatus`, `weight`, `evidenceIds: string[]`, `gap: string \| null` | `CriterionStatus` is `met`, `partial` (partly met), `missing` or `unclear` (ACC-2). `evidenceIds` references `EvidenceItem.id`. |
 | `VerdictSuggestion` | `criterionId`, `suggested`, `evidenceId`, `page`, `quote`, `sourceText`, `rationale`, `confidence` | AI verdict. If `quote` is not found word for word in `sourceText`, the verdict is treated as `unclear` (AI-2). |
 | `CriterionReview` | `criterionId`, `decision: 'accepted' \| 'changed' \| 'rejected'`, `finalStatus`, `note`, `reviewer: RoleId`, `at` | Human decision on a verdict (AI-3). Accepted and changed reviews override `Criterion.status`. |
-| `SelfStudySection` | `key` (criterion id), `content`, `status: 'draft' \| 'approved'`, `updatedAt` | Self-study narrative per criterion. |
 | `ReviewFinding` | `id`, `criterionId`, `severity: 'major' \| 'minor' \| 'observation'`, `text` | Mock reviewer findings (ACC-4). |
 
 ## Outcomes OBE (`features/outcomes/types.ts`)
@@ -110,29 +120,38 @@ Shapes of the phase 7 API (`api/app/schemas/outcomes.py`). Attainment is a perce
 
 ## Audits and actions (`features/audits/types.ts`)
 
+The API's shapes (phase 8); see `docs/API_CONTRACT.md`.
+
 | Entity | Key fields | Notes |
 | --- | --- | --- |
-| `AuditEvent` | `id`, `title`, `auditor`, `date`, `status: AuditStatus`, `scope` | `AuditStatus` is `scheduled`, `in-progress` or `closed`. |
-| `Checklist` | `id`, `title`, `owner`, `items: ChecklistItem[]` | |
-| `Finding` | `id`, `title`, `severity: FindingSeverity`, `status: FindingStatus`, `owner`, `dueDate`, `aiRootCause`, `timeline: TimelineEntry[]` | `aiRootCause` is a suggestion. A person confirms it before the finding is closed. |
-| `Risk` | `id`, `title`, `likelihood` (1–5), `impact` (1–5), `owner`, `mitigation` | Risk score is likelihood multiplied by impact. |
+| `QualityAudit` | `id`, `title`, `scope`, `kind`, `plannedOn`, `leadName`, `status: AuditStatus`, `findings`, `openFindings` | `AuditStatus` is `planned`, `inProgress` or `completed`. |
+| `FindingSummary` | `id`, `code`, `severity`, `statement`, `status: FindingStatus`, `source`, `sourceLabel`, `actionsDone`, `actionsTotal`, `createdAt` | `FindingStatus` is `open`, `actionPlanned`, `verifying` or `closed`. |
+| `FindingDetail` | the summary fields plus `source: FindingSourceInfo`, `rootCause`, `verificationNote`, `raisedBy`, `closedBy`, `closedAt`, `actions: CorrectiveAction[]`, `events: FindingEvent[]` | `FindingSourceInfo` carries, for KPI findings, `target`, `latest`, `onTarget` and `measuredSinceRaised`. |
+| `CorrectiveAction` | `id`, `findingId`, `findingCode`, `title`, `ownerName`, `dueOn`, `status: ActionStatus`, `evidenceCode`, `completionNote`, `completedBy`, `completedAt`, `overdue` | `ActionStatus` is `todo`, `inProgress` or `done`. |
+| `FindingEvent` | `kind`, `detail`, `actor`, `at` | One step of the closing-the-loop history. |
+
+## Self-study (`features/accreditation/use-self-study.ts`)
+
+| Entity | Key fields | Notes |
+| --- | --- | --- |
+| `SelfStudySectionDetail` | `criterionId`, `content`, `citations`, `missingCitations`, `status: 'empty' \| 'draft' \| 'approved'`, `updatedBy`, `updatedAt`, `approvedBy`, `approvedAt` | `missingCitations` are cited codes with no evidence record. |
+| `SelfStudySummary` | `criterionId`, `status`, `citations`, `updatedAt` | One per saved section of a framework. |
 
 ## Surveys (`features/surveys/types.ts`)
 
 | Entity | Key fields | Notes |
 | --- | --- | --- |
-| `Survey` | `id`, `token`, `title: LocalizedText`, `audience`, `status: SurveyStatus`, `closesOn`, `questions: SurveyQuestion[]` | `token` is the public response identifier. Only `open` surveys accept responses. |
+| `Survey` | `id`, `token`, `title: LocalizedText`, `audience`, `status: SurveyStatus`, `closesOn`, `questions: SurveyQuestion[]`, `responses`, `createdAt` | `LocalizedText` is `{en, ar?, ur?}`. `token` is the public link. Only `open` surveys before their close date accept responses. |
 | `SurveyQuestion` | `id`, `type: QuestionType`, `prompt: LocalizedText`, `options: SurveyOption[]`, `required` | `QuestionType` is `rating`, `single` or `text`. |
-| `SurveyResponse` | `id`, `surveyId`, `submittedAt`, `answers: Record<questionId, number \| string>` | Stored answers are not linked to a person. |
-| `ThemeInsight` | `surveyId`, `theme`, `mentions`, `sentiment`, `quote` | |
-| `DistributionStat` | `surveyId`, `channel`, `sent`, `opened`, `completed` | |
+| `PublicSurvey` | `token`, `title`, `status`, `closesOn`, `questions` | What a respondent receives: no id and no counts. |
+| `SurveyResults` | `surveyId`, `responses`, `byLanguage`, `questions: QuestionResult[]` | `QuestionResult` is `{questionId, type, answered, mean, counts, texts}`. No respondent is identified. |
 
 ## KPIs (`features/kpis/types.ts`)
 
 | Entity | Key fields | Notes |
 | --- | --- | --- |
-| `Kpi` | `id`, `name: LocalizedText`, `category`, `unit`, `owner`, `frequency`, `direction`, `target`, `benchmark`, `trend: TrendPoint[]` | `direction` is `higher` or `lower` and sets whether a value is on target. |
-| `KpiQuestion` | `id`, `prompt`, `summary`, `chartUnit`, `chart: ChartPoint[]` | Survey-backed KPI questions shown as charts. |
+| `Kpi` | `id`, `code`, `name`, `category`, `unit`, `direction`, `target`, `frequency`, `ownerRole`, `values: KpiPoint[]`, `latest`, `onTarget`, `openFindings` | `direction` is `higher` or `lower` and sets whether a value is on target. `onTarget` is null until a value is recorded. |
+| `KpiPoint` | `period`, `value`, `note`, `recordedBy`, `recordedAt` | |
 
 ## Governance (`features/governance/types.ts`)
 
@@ -165,17 +184,18 @@ Shapes of the phase 7 API (`api/app/schemas/outcomes.py`). Attainment is a perce
 | Entity | Key fields | Notes |
 | --- | --- | --- |
 | `AdminUser` | `id`, `name`, `email`, `role: RoleId`, `program`, `status: AdminUserStatus`, `lastActive` | `AdminUserStatus` is `active`, `invited` or `suspended`. |
-| `AuditEntry` | `id`, `at`, `actor`, `action: AuditAction`, `target` | Append-only. `AuditAction` lists every audited write (32 types in `features/admin/types.ts`). |
+| `AuditEntry` | `id`, `at`, `actor`, `action: AuditAction`, `target` | Append-only. `AuditAction` lists every audited write (44 types in `features/admin/types.ts`). |
 
 ## Relationships
 
 - `Criterion.evidenceIds` → `EvidenceItem.id`
 - `CriterionTag.criterionId` → `Criterion.id`
 - `Committee.id` ← `Meeting.committeeId` and `Decision.committeeId`
-- `Survey.id` ← `SurveyResponse.surveyId`, `ThemeInsight.surveyId`, `DistributionStat.surveyId`
+- `Survey.id` ← survey responses (server only)
+- `FindingSummary.source` → a `QualityAudit`, `Kpi` or `Survey`; `CorrectiveAction.findingId` → `FindingSummary.id`; `CorrectiveAction.evidenceCode` → `EvidenceItem.id`
 - `CourseOffering.clos` → `CloOutcome`; `CloOutcome.contributions` keys → `PloOutcome.code`
 - `CourseFileSummary.id` = `CourseOffering.id`
 
 ## Persistence status
 
-Signed in, users, the audit log, evidence, imported frameworks, AI verdicts and reviews, outcomes and course files come from the database through the API. Every other module, and the whole app in demo mode, keeps mutable state in the client store (`lib/store/eqms-store.ts`), saved in `localStorage` under `eqms.store.v2` so edits survive reloads in that browser. Every store write goes through `updateAudited`, which appends an `AuditEntry`. The store starts empty. Settings, Privacy and data, Reset demo data clears it.
+Signed in, users, the audit log, evidence, imported frameworks, AI verdicts and reviews, outcomes, course files, the self-study, surveys, KPIs, audits, findings and actions come from the database through the API. Every other module, and the whole app in demo mode, keeps mutable state in the client store (`lib/store/eqms-store.ts`), saved in `localStorage` under `eqms.store.v2` so edits survive reloads in that browser. Every store write goes through `updateAudited`, which appends an `AuditEntry`. The store starts empty. Settings, Privacy and data, Reset demo data clears it.

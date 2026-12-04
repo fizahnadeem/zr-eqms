@@ -4,59 +4,73 @@ import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { FormField } from '@/components/shared/form-field'
 import { NativeSelect } from '@/components/shared/native-select'
-import { ReadOnlyNotice } from '@/components/shared/read-only-notice'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { usePermissions } from '@/lib/hooks/use-permissions'
 import { useI18n } from '@/lib/i18n/i18n-context'
-import type { Survey, SurveyAudience } from '../types'
+import { draftProblems, emptyDraft, nextQuestionId, newQuestion, toDraft, toInput, type DraftQuestion, type SurveyDraft } from '../draft'
+import type { Survey, SurveyAudience, SurveyInput } from '../types'
 import { SurveyPreview } from './survey-preview'
-import { SurveyQuestionEditor, type DraftQuestion } from './survey-question-editor'
+import { SurveyQuestionEditor } from './survey-question-editor'
 
 const AUDIENCES: SurveyAudience[] = ['students', 'alumni', 'employers', 'faculty']
+const TITLE_LANGUAGES = [
+  { key: 'en', dir: 'ltr' },
+  { key: 'ar', dir: 'rtl' },
+  { key: 'ur', dir: 'rtl' },
+] as const
 
-function toDraftQuestions(survey: Survey): DraftQuestion[] {
-  return survey.questions.map((question) => ({
-    id: question.id,
-    type: question.type,
-    promptEn: question.prompt.en,
-    optionsText: question.options.map((option) => option.label.en).join('\n'),
-    required: question.required,
-  }))
+interface SurveyBuilderProps {
+  /** Null to build a new survey. Only a draft can be edited. */
+  survey: Survey | null
+  onSave: (input: SurveyInput) => Promise<void>
+  onCancel?: () => void
 }
 
-export function SurveyBuilder({ survey }: { survey: Survey }) {
+export function SurveyBuilder({ survey, onSave, onCancel }: SurveyBuilderProps) {
   const { dict } = useI18n()
   const copy = dict.surveys.builder
-  const { canEdit } = usePermissions()
-  const [title, setTitle] = useState(survey.title.en)
-  const [audience, setAudience] = useState<SurveyAudience>(survey.audience)
-  const [closesOn, setClosesOn] = useState(survey.closesOn)
-  const [questions, setQuestions] = useState<DraftQuestion[]>(() => toDraftQuestions(survey))
+  const [draft, setDraft] = useState<SurveyDraft>(() => (survey ? toDraft(survey) : emptyDraft()))
+  const [checked, setChecked] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const problems = draftProblems(draft)
+  const formId = survey?.id ?? 'new'
 
-  function updateQuestion(id: string, patch: Partial<DraftQuestion>) {
-    setQuestions((current) => current.map((question) => (question.id === id ? { ...question, ...patch } : question)))
+  function patchQuestion(id: string, patch: Partial<DraftQuestion>) {
+    setDraft((current) => ({ ...current, questions: current.questions.map((q) => (q.id === id ? { ...q, ...patch } : q)) }))
   }
 
-  function addQuestion() {
-    setQuestions((current) => [...current, { id: `q-new-${current.length + 1}`, type: 'text', promptEn: '', optionsText: '', required: false }])
-  }
-
-  function handleSave(event: FormEvent<HTMLFormElement>) {
+  async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    toast.success(copy.saved)
+    setChecked(true)
+    if (problems.title || problems.questions.length > 0) return void toast.error(copy.fixProblems)
+    setBusy(true)
+    try {
+      await onSave(toInput(draft))
+      toast.success(copy.saved)
+    } catch {
+      toast.error(copy.saveFailed)
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
-    <form onSubmit={handleSave} className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
-      <fieldset disabled={!canEdit} className="min-w-0 space-y-4">
-        {!canEdit && <ReadOnlyNotice />}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <FormField id={`survey-title-${survey.id}`} label={copy.surveyTitle} className="sm:col-span-2">
-            <Input id={`survey-title-${survey.id}`} value={title} onChange={(event) => setTitle(event.target.value)} />
-          </FormField>
-          <FormField id={`survey-audience-${survey.id}`} label={copy.audience}>
-            <NativeSelect id={`survey-audience-${survey.id}`} value={audience} onChange={(event) => setAudience(event.target.value as SurveyAudience)}>
+    <form onSubmit={handleSave} noValidate className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
+      <fieldset disabled={busy} className="min-w-0 space-y-4">
+        <div className="grid gap-4 md:grid-cols-3">
+          {TITLE_LANGUAGES.map(({ key, dir }) => (
+            <FormField key={key} id={`survey-${formId}-title-${key}`} label={copy.surveyTitle[key]} error={key === 'en' && checked && problems.title ? copy.titleRequired : undefined}>
+              <Input
+                id={`survey-${formId}-title-${key}`}
+                dir={dir}
+                lang={key}
+                value={draft.title[key]}
+                onChange={(event) => setDraft((current) => ({ ...current, title: { ...current.title, [key]: event.target.value } }))}
+              />
+            </FormField>
+          ))}
+          <FormField id={`survey-${formId}-audience`} label={copy.audience}>
+            <NativeSelect id={`survey-${formId}-audience`} value={draft.audience} onChange={(event) => setDraft((current) => ({ ...current, audience: event.target.value as SurveyAudience }))}>
               {AUDIENCES.map((option) => (
                 <option key={option} value={option}>
                   {dict.surveys.audience[option]}
@@ -64,33 +78,42 @@ export function SurveyBuilder({ survey }: { survey: Survey }) {
               ))}
             </NativeSelect>
           </FormField>
-          <FormField id={`survey-close-${survey.id}`} label={copy.closeDate}>
-            <Input id={`survey-close-${survey.id}`} type="date" value={closesOn} onChange={(event) => setClosesOn(event.target.value)} />
+          <FormField id={`survey-${formId}-close`} label={copy.closeDate} hint={copy.closeDateHint}>
+            <Input id={`survey-${formId}-close`} type="date" value={draft.closesOn} onChange={(event) => setDraft((current) => ({ ...current, closesOn: event.target.value }))} />
           </FormField>
         </div>
 
         <ol className="space-y-4">
-          {questions.map((question) => (
+          {draft.questions.map((question, index) => (
             <SurveyQuestionEditor
               key={question.id}
               question={question}
-              canRemove={questions.length > 1}
-              onChange={(patch) => updateQuestion(question.id, patch)}
-              onRemove={() => setQuestions((current) => current.filter((item) => item.id !== question.id))}
+              number={index + 1}
+              invalid={checked && problems.questions.includes(question.id)}
+              canRemove={draft.questions.length > 1}
+              onChange={(patch) => patchQuestion(question.id, patch)}
+              onRemove={() => setDraft((current) => ({ ...current, questions: current.questions.filter((q) => q.id !== question.id) }))}
             />
           ))}
         </ol>
 
-        {canEdit && (
-          <div className="flex flex-wrap items-center gap-3">
-            <Button type="button" variant="outline" onClick={addQuestion}>
-              {copy.addQuestion}
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setDraft((current) => ({ ...current, questions: [...current.questions, { ...newQuestion(0), id: nextQuestionId(current.questions) }] }))}
+          >
+            {copy.addQuestion}
+          </Button>
+          <Button type="submit">{busy ? copy.saving : survey ? copy.save : copy.create}</Button>
+          {onCancel && (
+            <Button type="button" variant="ghost" onClick={onCancel}>
+              {copy.cancel}
             </Button>
-            <Button type="submit">{copy.save}</Button>
-          </div>
-        )}
+          )}
+        </div>
       </fieldset>
-      <SurveyPreview surveyId={survey.id} questions={questions} />
+      <SurveyPreview formId={formId} questions={draft.questions} />
     </form>
   )
 }

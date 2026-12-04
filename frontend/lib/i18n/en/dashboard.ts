@@ -1,6 +1,6 @@
 export const enDashboard = {
   title: 'Dashboard',
-  description: 'Readiness, open risks and deadlines for the active accreditation cycle.',
+  description: 'Your KPIs, open findings and actions, readiness and deadlines.',
   readiness: {
     title: 'Accreditation readiness',
     description: 'Weighted score across all criteria of the selected framework.',
@@ -48,6 +48,21 @@ export const enDashboard = {
     dismissed: 'Insight dismissed',
     resolved: 'Reviewed',
     none: 'No open insights. New ones appear after the next data sync.',
+  },
+  myKpis: {
+    title: 'My KPIs',
+    description: 'The indicators your role owns, against their targets.',
+    line: 'Latest {latest} · target {target}',
+    empty: 'No indicators are assigned to your role yet.',
+    open: 'Open KPIs',
+  },
+  openLoop: {
+    title: 'Open findings and actions',
+    summary: '{findings} findings open · {overdue} actions overdue',
+    empty: 'No open findings.',
+    overdueTitle: 'Overdue actions',
+    overdueLine: '{code} · {title} ({owner}, due {date})',
+    open: 'Open audits and actions',
   },
   accepted: 'Accepted',
   dismissed: 'Dismissed',

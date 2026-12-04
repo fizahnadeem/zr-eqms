@@ -1,7 +1,7 @@
 'use client'
 
 import type { CriterionStatus, ReviewDecision } from '@/features/accreditation/types'
-import { nowIso, today } from '@/lib/clock'
+import { nowIso } from '@/lib/clock'
 import { updateAudited } from '../eqms-store'
 
 const VERDICT_ACTION = {
@@ -16,16 +16,6 @@ export function reviewVerdict(criterionId: string, decision: ReviewDecision, fin
     reviews: {
       ...current.reviews,
       [criterionId]: { criterionId, decision, finalStatus, note, reviewer: current.role, at: nowIso() },
-    },
-  }))
-}
-
-export function saveSection(key: string, content: string, approve: boolean) {
-  updateAudited(approve ? 'sectionApproved' : 'sectionSaved', key, (current) => ({
-    ...current,
-    sections: {
-      ...current.sections,
-      [key]: { key, content, status: approve ? 'approved' : 'draft', updatedAt: today() },
     },
   }))
 }

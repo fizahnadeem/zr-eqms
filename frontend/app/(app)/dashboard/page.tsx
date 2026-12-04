@@ -5,6 +5,7 @@ import { DashboardContext } from '@/features/dashboard/components/dashboard-cont
 import { DeadlinesCard } from '@/features/dashboard/components/deadlines-card'
 import { InsightsCard } from '@/features/dashboard/components/insights-card'
 import { ProgramComparisonCard } from '@/features/dashboard/components/program-comparison-card'
+import { QualityCards } from '@/features/dashboard/components/quality-cards'
 import { ReadinessCard } from '@/features/dashboard/components/readiness-card'
 import { TrendCard } from '@/features/dashboard/components/trend-card'
 import { getServerDictionary } from '@/lib/i18n/server'
@@ -25,8 +26,10 @@ export default async function DashboardPage() {
   return (
     <div className="space-y-6">
       <PageHeader title={dict.dashboard.title} description={dict.dashboard.description} actions={<DashboardContext />} />
+      {/* Signed in: the role's KPIs and the open findings and actions (phase 8). */}
+      <QualityCards fallback={hasData ? null : <EmptyState title={dict.common.emptyTitle} description={dict.common.notConnected} />} />
       {/* Each card needs a data source; until its module is connected the card is left out. */}
-      {hasData ? (
+      {hasData && (
         <div className="grid gap-6 xl:grid-cols-2">
           {frameworks.length > 0 && <ReadinessCard frameworks={frameworks} />}
           {(frameworks.length > 0 || data.overdueActions.length > 0) && (
@@ -37,8 +40,6 @@ export default async function DashboardPage() {
           {data.deadlines.length > 0 && <DeadlinesCard deadlines={data.deadlines} />}
           {data.insights.length > 0 && <InsightsCard insights={data.insights} />}
         </div>
-      ) : (
-        <EmptyState title={dict.common.emptyTitle} description={dict.common.notConnected} />
       )}
     </div>
   )

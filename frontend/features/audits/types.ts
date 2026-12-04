@@ -1,60 +1,106 @@
-export type AuditStatus = 'scheduled' | 'in-progress' | 'closed'
+// Audits, findings and corrective actions (AUD-1, phase 8): shapes of the API in api/app/schemas/quality.py.
+export type AuditKind = 'internal' | 'external'
+export type AuditStatus = 'planned' | 'inProgress' | 'completed'
+export type FindingSource = 'audit' | 'kpi' | 'survey'
+export type FindingSeverity = 'major' | 'minor' | 'observation'
+export type FindingStatus = 'open' | 'actionPlanned' | 'verifying' | 'closed'
+export type ActionStatus = 'todo' | 'inProgress' | 'done'
+export type FindingEventKind =
+  | 'raised'
+  | 'rootCause'
+  | 'severity'
+  | 'actionAdded'
+  | 'actionUpdated'
+  | 'kpiMeasured'
+  | 'closed'
+  | 'reopened'
 
-export interface AuditEvent {
+export interface QualityAudit {
   id: string
   title: string
-  auditor: string
-  /** ISO date (YYYY-MM-DD) */
-  date: string
-  status: AuditStatus
   scope: string
+  kind: AuditKind
+  plannedOn: string
+  leadName: string
+  status: AuditStatus
+  findings: number
+  openFindings: number
 }
 
-export interface ChecklistItem {
+export interface AuditInput {
+  title: string
+  scope: string
+  kind: AuditKind
+  plannedOn: string
+  leadName: string
+}
+
+export interface CorrectiveAction {
+  id: string
+  findingId: string
+  findingCode: string
+  title: string
+  ownerName: string
+  dueOn: string
+  status: ActionStatus
+  evidenceCode: string | null
+  completionNote: string
+  completedBy: string | null
+  completedAt: string | null
+  overdue: boolean
+}
+
+export interface FindingEvent {
+  kind: FindingEventKind
+  detail: Record<string, string | number | boolean | null>
+  actor: string
+  at: string
+}
+
+export interface FindingSourceInfo {
+  type: FindingSource
   id: string
   label: string
-  done: boolean
+  /** KPI findings only: where the KPI stands now, for the effectiveness check before closing. */
+  target: number | null
+  latest: number | null
+  onTarget: boolean | null
+  measuredSinceRaised: boolean | null
 }
 
-export interface Checklist {
+export interface FindingDetail {
   id: string
-  title: string
-  owner: string
-  items: ChecklistItem[]
-}
-
-export type FindingSeverity = 'minor' | 'major' | 'critical'
-export type FindingStatus = 'open' | 'in-progress' | 'verified' | 'closed'
-
-export interface TimelineEntry {
-  id: string
-  /** ISO date (YYYY-MM-DD) */
-  date: string
-  label: string
-}
-
-export interface Finding {
-  id: string
-  title: string
+  code: string
   severity: FindingSeverity
+  statement: string
   status: FindingStatus
-  owner: string
-  /** ISO date (YYYY-MM-DD) */
-  dueDate: string
-  /** Sample AI suggestion. A person confirms it before the finding is closed. */
-  aiRootCause: string
-  timeline: TimelineEntry[]
+  source: FindingSourceInfo
+  rootCause: string
+  verificationNote: string
+  raisedBy: string
+  createdAt: string
+  closedBy: string | null
+  closedAt: string | null
+  actions: CorrectiveAction[]
+  events: FindingEvent[]
 }
 
-export type RiskLevel = 'low' | 'medium' | 'high'
-
-export interface Risk {
+export interface FindingSummary {
   id: string
-  title: string
-  /** 1 (rare) to 5 (almost certain) */
-  likelihood: number
-  /** 1 (negligible) to 5 (severe) */
-  impact: number
-  owner: string
-  mitigation: string
+  code: string
+  severity: FindingSeverity
+  statement: string
+  status: FindingStatus
+  source: FindingSource
+  sourceLabel: string
+  actionsDone: number
+  actionsTotal: number
+  createdAt: string
+}
+
+export interface FindingInput {
+  source: FindingSource
+  sourceId: string
+  severity: FindingSeverity
+  statement: string
 }

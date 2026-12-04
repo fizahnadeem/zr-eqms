@@ -1,0 +1,36 @@
+{
+  "kpis": [
+    {"code": "KPI-GRAD", "name": "Graduation rate within four years", "category": "students", "unit": "percent", "direction": "higher", "target": 70, "frequency": "annual", "ownerRole": "qaDirector",
+     "values": [["2022-23", 64], ["2023-24", 66], ["2024-25", 68]]},
+    {"code": "KPI-RET", "name": "First-year retention", "category": "students", "unit": "percent", "direction": "higher", "target": 85, "frequency": "annual", "ownerRole": "programCoordinator",
+     "values": [["2022-23", 82], ["2023-24", 84], ["2024-25", 86]]},
+    {"code": "KPI-SSR", "name": "Students per full-time faculty member", "category": "teaching", "unit": "ratio", "direction": "lower", "target": 20, "frequency": "annual", "ownerRole": "dean",
+     "values": [["2022-23", 24], ["2023-24", 23], ["2024-25", 22]]},
+    {"code": "KPI-SAT", "name": "Course satisfaction (mean rating out of 5)", "category": "teaching", "unit": "number", "direction": "higher", "target": 4, "frequency": "termly", "ownerRole": "faculty",
+     "values": [["2024-25 Fall", 3.6], ["2024-25 Spring", 3.8]]},
+    {"code": "KPI-PUB", "name": "Research publications per faculty member", "category": "research", "unit": "number", "direction": "higher", "target": 1.5, "frequency": "annual", "ownerRole": "dean",
+     "values": [["2023-24", 1.2], ["2024-25", 1.6]]},
+    {"code": "KPI-EVD", "name": "Evidence records within their expiry date", "category": "governance", "unit": "percent", "direction": "higher", "target": 95, "frequency": "termly", "ownerRole": "universityAdmin",
+     "values": [["2024-25 Spring", 91]]}
+  ],
+  "surveys": [
+    {"title": {"en": "Course experience survey (sample)", "ar": "استبيان تجربة المقرر (نموذج)", "ur": "کورس کے تجربے کا سروے (نمونہ)"},
+     "audience": "students", "status": "open",
+     "questions": [
+       {"id": "q1", "type": "rating", "required": true, "options": [],
+        "prompt": {"en": "Overall, how satisfied are you with this course?", "ar": "بشكل عام، ما مدى رضاك عن هذا المقرر؟", "ur": "مجموعی طور پر آپ اس کورس سے کتنے مطمئن ہیں؟"}},
+       {"id": "q2", "type": "single", "required": true,
+        "prompt": {"en": "Would you recommend this course to another student?", "ar": "هل توصي بهذا المقرر لطالب آخر؟", "ur": "کیا آپ یہ کورس کسی اور طالب علم کو تجویز کریں گے؟"},
+        "options": [
+          {"value": "yes", "label": {"en": "Yes", "ar": "نعم", "ur": "ہاں"}},
+          {"value": "unsure", "label": {"en": "Not sure", "ar": "لست متأكداً", "ur": "یقین نہیں"}},
+          {"value": "no", "label": {"en": "No", "ar": "لا", "ur": "نہیں"}}
+        ]},
+       {"id": "q3", "type": "text", "required": false, "options": [],
+        "prompt": {"en": "What one change would help you learn more?", "ar": "ما التغيير الواحد الذي سيساعدك على التعلم أكثر؟", "ur": "کون سی ایک تبدیلی آپ کو زیادہ سیکھنے میں مدد دے گی؟"}}
+     ]}
+  ],
+  "audits": [
+    {"title": "Internal audit: BSCS course files (sample)", "scope": "Completeness of 2025-26 course files against the checklist", "kind": "internal", "daysAhead": 14, "leadName": "QA Office"}
+  ]
+}

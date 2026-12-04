@@ -1,3 +1,4 @@
+// Surveys (SUR-1, phase 8): shapes of the API in api/app/schemas/quality.py.
 export type SurveyLocale = 'en' | 'ar' | 'ur'
 
 export interface LocalizedText {
@@ -9,8 +10,6 @@ export interface LocalizedText {
 export type SurveyAudience = 'students' | 'alumni' | 'employers' | 'faculty'
 export type SurveyStatus = 'draft' | 'open' | 'closed'
 export type QuestionType = 'rating' | 'single' | 'text'
-export type DistributionChannel = 'email' | 'whatsapp' | 'link'
-export type Sentiment = 'positive' | 'neutral' | 'negative'
 
 export interface SurveyOption {
   value: string
@@ -31,31 +30,44 @@ export interface Survey {
   title: LocalizedText
   audience: SurveyAudience
   status: SurveyStatus
-  closesOn: string
+  closesOn: string | null
+  questions: SurveyQuestion[]
+  responses: number
+  createdAt: string
+}
+
+/** What a respondent receives from the public link: no id and no counts. `status` is open or closed. */
+export interface PublicSurvey {
+  token: string
+  title: LocalizedText
+  status: SurveyStatus
+  closesOn: string | null
+  questions: SurveyQuestion[]
+}
+
+export interface SurveyInput {
+  title: LocalizedText
+  audience: SurveyAudience
+  closesOn: string | null
   questions: SurveyQuestion[]
 }
 
 export type SurveyAnswerValue = number | string
 
-export interface SurveyResponse {
-  id: string
-  surveyId: string
-  submittedAt: string
-  answers: Record<string, SurveyAnswerValue>
+export interface QuestionResult {
+  questionId: string
+  type: QuestionType
+  answered: number
+  mean: number | null
+  /** Rating 1-5, or option value, to count. */
+  counts: Record<string, number>
+  /** Newest first, at most 50. */
+  texts: string[]
 }
 
-export interface ThemeInsight {
+export interface SurveyResults {
   surveyId: string
-  theme: string
-  mentions: number
-  sentiment: Sentiment
-  quote: string
-}
-
-export interface DistributionStat {
-  surveyId: string
-  channel: DistributionChannel
-  sent: number
-  opened: number
-  completed: number
+  responses: number
+  byLanguage: Partial<Record<SurveyLocale, number>>
+  questions: QuestionResult[]
 }

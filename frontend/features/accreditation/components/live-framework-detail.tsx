@@ -12,6 +12,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { LiveStandardsTree } from '@/features/accreditation/components/live-standards-tree'
 import { MockReview } from '@/features/accreditation/components/mock-review'
+import { SelfStudyEditor } from '@/features/accreditation/components/self-study-editor'
 import { toCriterion } from '@/features/accreditation/live-utils'
 import { useLiveFramework } from '@/features/accreditation/use-live-framework'
 import { readinessScore } from '@/features/accreditation/utils'
@@ -89,10 +90,14 @@ export function LiveFrameworkDetail({ frameworkId }: { frameworkId: string }) {
       <Tabs defaultValue="standards">
         <TabsList variant="line" className="flex-wrap">
           <TabsTrigger value="standards">{copy.detail.tabs.standards}</TabsTrigger>
+          <TabsTrigger value="selfStudy">{copy.detail.tabs.selfStudy}</TabsTrigger>
           <TabsTrigger value="review">{copy.detail.tabs.review}</TabsTrigger>
         </TabsList>
         <TabsContent value="standards" className="pt-6">
           <LiveStandardsTree frameworkId={framework.id} criteria={framework.criteria} />
+        </TabsContent>
+        <TabsContent value="selfStudy" className="pt-6">
+          <SelfStudyEditor frameworkId={framework.id} criteria={framework.criteria} />
         </TabsContent>
         <TabsContent value="review" className="pt-6">
           <MockReview criteria={criteria} />

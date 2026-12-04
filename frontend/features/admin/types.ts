@@ -49,6 +49,19 @@ export const AUDIT_ACTIONS = [
   // Outcomes and course files (phase 7, written by the API).
   'programImported',
   'courseReportSaved',
+  // Quality operations (phase 8, written by the API).
+  'surveyCreated',
+  'surveyUpdated',
+  'kpiCreated',
+  'kpiValueRecorded',
+  'auditPlanned',
+  'auditUpdated',
+  'findingRaised',
+  'findingUpdated',
+  'actionAdded',
+  'actionUpdated',
+  'findingClosed',
+  'findingReopened',
 ] as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]

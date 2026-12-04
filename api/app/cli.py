@@ -1,7 +1,7 @@
 """Operator commands. Run inside the migrate container, which connects as the schema owner.
 
-python -m app.cli seed-demo        create the synthetic demo university, its sample frameworks and programme
-                                   (idempotent)
+python -m app.cli seed-demo        create the synthetic demo university, its sample frameworks, programme, KPIs,
+                                   survey and audit (idempotent)
 python -m app.cli enqueue-smoke N  queue N demo AI jobs to prove the worker and provider end to end
 python -m app.cli add-user EMAIL NAME ROLE [--university demo]
 python -m app.cli import-framework FILE.json [--university demo]   import one framework version (ACC-1)
@@ -21,9 +21,12 @@ email settings.
 import argparse
 import asyncio
 import json
+import secrets
 import shutil
 import sys
 import uuid
+from datetime import timedelta
+from decimal import Decimal
 from pathlib import Path
 
 from sqlalchemy import text
@@ -36,9 +39,11 @@ from app.core.errors import ApiError
 from app.core.permissions import Role
 from app.core.security import normalize_email
 from app.db.session import dispose_engine, system_session
+from app.models import Kpi, KpiValue, QualityAudit, Survey
 from app.routers.deps import build_notifier
 from app.schemas.frameworks import FrameworkImport
 from app.schemas.outcomes import ProgramImport
+from app.schemas.quality import SurveyIn
 from app.services import audit, emails
 from app.services import frameworks as frameworks_service
 from app.services import outcomes as outcomes_service
@@ -50,6 +55,8 @@ DEMO_NAME = "Al Noor University (sample)"
 SAMPLE_FRAMEWORKS = Path(__file__).parent / "seed" / "frameworks.json"
 # Same file as samples/outcomes/program.json (frontend/tests/unit/outcomes.spec.ts checks they match).
 SAMPLE_PROGRAM = Path(__file__).parent / "seed" / "sample-program.json"
+# Synthetic KPI library, survey and audit (phase 8).
+SAMPLE_QUALITY = Path(__file__).parent / "seed" / "sample-quality.json"
 
 
 async def _university_id(slug: str) -> uuid.UUID:
@@ -84,7 +91,78 @@ async def seed_demo() -> None:
         imported += await _import(university_id, FrameworkImport.model_validate(item))
     program = await asyncio.to_thread(SAMPLE_PROGRAM.read_text, encoding="utf-8")
     programs = await _import_program(university_id, ProgramImport.model_validate_json(program))
-    print(json.dumps({"seeded": DEMO_SLUG, "frameworksImported": imported, "programsImported": programs}))
+    quality = await _seed_quality(university_id)
+    print(
+        json.dumps(
+            {"seeded": DEMO_SLUG, "frameworksImported": imported, "programsImported": programs, "quality": quality}
+        )
+    )
+
+
+async def _seed_quality(university_id: uuid.UUID) -> bool:
+    """Adds the sample KPIs, survey and audit once: skipped when the university already has any KPI."""
+    sample = json.loads(await asyncio.to_thread(SAMPLE_QUALITY.read_text, encoding="utf-8"))
+    now = utcnow()
+    async with system_session() as session:
+        found = await session.execute(text("SELECT 1 FROM kpis WHERE university_id = :u LIMIT 1"), {"u": university_id})
+        if found.first():
+            return False
+        for position, item in enumerate(sample["kpis"], start=1):
+            kpi = Kpi(
+                university_id=university_id,
+                code=item["code"],
+                name=item["name"],
+                category=item["category"],
+                unit=item["unit"],
+                direction=item["direction"],
+                target=Decimal(str(item["target"])),
+                frequency=item["frequency"],
+                owner_role=item["ownerRole"],
+                position=position,
+                created_at=now,
+            )
+            session.add(kpi)
+            await session.flush()
+            for order, (period, value) in enumerate(item["values"], start=1):
+                session.add(
+                    KpiValue(
+                        university_id=university_id,
+                        kpi_id=kpi.id,
+                        period=period,
+                        value=Decimal(str(value)),
+                        note="",
+                        recorded_by_label="Sample data",
+                        recorded_at=now,
+                        position=order,
+                    )
+                )
+        for item in sample["surveys"]:
+            body = SurveyIn.model_validate(item)
+            session.add(
+                Survey(
+                    university_id=university_id,
+                    token=secrets.token_urlsafe(18),
+                    title=body.title.model_dump(),
+                    audience=body.audience,
+                    status=item["status"],
+                    questions=[question.model_dump(mode="json", by_alias=True) for question in body.questions],
+                    created_at=now,
+                )
+            )
+        for item in sample["audits"]:
+            session.add(
+                QualityAudit(
+                    university_id=university_id,
+                    title=item["title"],
+                    scope=item["scope"],
+                    kind=item["kind"],
+                    planned_on=now.date() + timedelta(days=item["daysAhead"]),
+                    lead_name=item["leadName"],
+                    status="planned",
+                    created_at=now,
+                )
+            )
+    return True
 
 
 async def _import_program(university_id: uuid.UUID, body: ProgramImport) -> int:
