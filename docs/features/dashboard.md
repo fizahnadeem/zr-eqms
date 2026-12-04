@@ -4,7 +4,7 @@
 |---|---|
 | Requirement IDs | KPI-1 (role dashboard), design 5.6 |
 | Phase | Frontend: 0–1 · Backend: 2 onwards (aggregates) |
-| Status | Frontend: built on sample data · Backend: not built |
+| Status | Frontend: built; with no data source yet the screen shows the shared empty state (no sample records ship) · Backend: not built |
 | Owner roles | All staff roles. Accepting AI insights: reviewer roles. Marking actions done: editor roles. |
 
 ## Purpose
@@ -24,7 +24,7 @@ Answers "how ready are we, and what needs me today?" for the selected university
 ## Frontend
 - Route: `app/(app)/dashboard/page.tsx`
 - Components: `features/dashboard/components/*`, shared chart `components/charts/bar-chart.tsx`
-- Data: `features/dashboard/data.ts` via `lib/services/dashboard.ts`
+- Data: `lib/services/dashboard.ts` (empty until outcomes, audits and actions have backends). Each card renders only when it has data; with none, the page shows the empty state.
 - State: `lib/store/actions/dashboard.ts`. The topbar context comes from the store (`org`).
 
 ## Backend (not built)

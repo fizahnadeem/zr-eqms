@@ -1,8 +1,6 @@
 export const enAudits = {
   title: 'Audits and actions',
   description: 'Plan audits, run checklists, close findings with a clear trail, and keep the risk register current.',
-  sampleNotice:
-    'Audit dates, findings and risk scores are sample data. Edits stay in this session until the backend is connected.',
   tabs: {
     calendar: 'Calendar',
     checklists: 'Checklists',

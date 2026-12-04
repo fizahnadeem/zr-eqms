@@ -45,6 +45,12 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: SecretStr = SecretStr("")
     mail_from: str = ""
+    # Operator alerts from the monitor (deploy/vm/monitor). Empty: alerts go only to the system journal.
+    alert_email: str = ""
+
+    # Days a backup is kept (deploy/vm/backup, BACKUP_RETENTION_DAYS). Erased data leaves every backup this many
+    # days after deletion; the promise to users is 7 (EVD-3), so it must stay at 7 or less.
+    backup_retention_days: int = Field(default=3, ge=1, le=7)
 
 
 @lru_cache

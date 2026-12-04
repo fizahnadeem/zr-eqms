@@ -34,6 +34,15 @@ On a workstation, keep `EQMS_HOST=eqms.localhost`. If 80 and 443 are taken, set 
 | Evidence processing (phase 4 exit test) | `cd ../../frontend && node scripts/stack-evidence-check.mjs` | a table of the six `samples/evidence` files, all `ready` with the right language and OCR flag, then `stack evidence check passed` |
 | AI evaluation (phase 5 exit test) | `cd ../../frontend && node scripts/stack-ai-check.mjs` | AI suggestions and summaries for two uploads, every HEC criterion evaluated, every quote re-checked, a review saved and audited, usage table, then `stack AI check passed` |
 | Evaluation set: accuracy, speed, cost | `docker compose exec worker python -m worker.evalset.run --provider demo --parallel 10` | markdown report (use `--provider gemini` once Vertex AI is set up, below) |
+| Delete my data, end to end (phase 6) | `CURL_OPTS=-k BACKUP_PASSWORD_FILE=<key> bash scripts/deletion-check.sh` | rows, text, vectors, file and name gone; an old backup ages out; a fresh backup holds nothing of the user; `deletion check passed` |
+| Delete my data, the screen | `cd ../../frontend && node scripts/stack-deletion-check.mjs` | `stack deletion check passed` |
+| Backup and restore test | `BACKUP_DIR=<dir> BACKUP_PASSWORD_FILE=<key> bash backup/backup.sh && bash backup/test-restore.sh` | `PASS: eqms-<stamp>.tar.enc restores cleanly` |
+| Monitor | `MONITOR_CURL_OPTS=-k bash monitor/monitor.sh` | `monitor ok: health 200, 5 containers fine, …` |
+| Demo acceptance (phase 6 exit test) | `CURL_OPTS=-k BACKUP_DIR=<dir> BACKUP_PASSWORD_FILE=<key> bash scripts/acceptance.sh --with-restore` | seven rows, all `PASS` (`OPERATIONS.md`, section 8) |
+
+## Operations (phase 6)
+
+Email, deletion, backups, monitoring, releases, the shared-platform layout and the acceptance run: [OPERATIONS.md](OPERATIONS.md). Locally, keep backups out of `/srv`: set `BACKUP_DIR` and `BACKUP_PASSWORD_FILE` to a folder of your own (create the key with `openssl rand -base64 48`).
 
 ## Users and sign-in (phase 3)
 
@@ -57,7 +66,7 @@ Existing database volumes created before phase 3 lack the `eqms_auth` role, beca
 
 ## Evidence files and frameworks (phase 4)
 
-- Uploads are stored in the `evidence-files` volume at `/data/files`. The API writes it; the worker mounts it read-only. Nothing serves it over HTTP. Back it up with the database (phase 6).
+- Uploads are stored in the `evidence-files` volume at `/data/files`. The API writes it; the worker mounts it read-only. Nothing serves it over HTTP. It is backed up with the database (`OPERATIONS.md`).
 - The worker image includes Tesseract with Arabic and English models. `OCR_CONCURRENCY` (default 2) caps parallel OCR processes, each using one core.
 - `seed-demo` (run by `migrate`) imports the five sample frameworks into the demo university. To import another framework version: `docker compose run --rm --no-deps -v "$PWD/fw.json:/tmp/fw.json:ro" migrate python -m app.cli import-framework /tmp/fw.json`. The format is in `docs/features/accreditation.md`. Administrators can also import from Accreditation in the app.
 - Synthetic test documents are in `samples/evidence/` (`samples/README.md`).
@@ -96,6 +105,10 @@ Peak values come from each container's cgroup `memory.peak`.
 
 Phase 4: with OCR running, the worker peaked at 196 MiB while processing 20 scans across 10 threads at `OCR_CONCURRENCY=2` (2026-12-03, workstation). Measure again on the e2-medium VM after phase 5, when real model calls are in.
 
+Phase 5, demo provider: after the AI stack check (analysis, embeddings, 6 parallel evaluations), steady memory was caddy 21, web 62, api 73, worker 72, db 81 MiB (2026-12-03, workstation). Gemini calls are network-bound, so the worker should stay well under its 1 GiB limit. Confirm on the VM once Vertex AI is set up.
+
+Phase 6, after the full acceptance run (`--with-restore`): API 70, web 62, worker 53, database 59, Caddy 21 MiB; no container OOM-killed or restarted (2026-12-04, workstation).
+
 ## Files
 
 | File | Purpose |
@@ -105,5 +118,11 @@ Phase 4: with OCR running, the worker peaked at 196 MiB while processing 20 scan
 | `postgres/init-roles.sh` | Creates `eqms_owner`, `eqms_app`, `eqms_auth` and `eqms_worker`, plus the pgvector extension, on first start |
 | `.env.example` | Every setting. The real `.env` is never committed. |
 | `scripts/test-backend.sh` | Runs api and worker checks, including database tests, against `eqms_test` |
-
-Phase 5, demo provider: after the AI stack check (analysis, embeddings, 6 parallel evaluations), steady memory was caddy 21, web 62, api 73, worker 72, db 81 MiB (2026-12-03, workstation). Gemini calls are network-bound, so the worker should stay well under its 1 GiB limit. Confirm on the VM once Vertex AI is set up.
+| `lib.sh` | Shared by the operations scripts: standalone or platform layout (`EQMS_MODE`), reading `.env` safely |
+| `backup/` | `backup.sh`, `restore.sh`, `test-restore.sh` (`common.sh` holds their settings) |
+| `monitor/monitor.sh` | Health and resource probe with email alerts on change |
+| `scripts/acceptance.sh`, `deletion-check.sh`, `check-logs.sh` | Demo acceptance, the deletion proof, the log scan |
+| `scripts/release.sh`, `rollback.sh`, `reminders.sh` | Tagged releases, going back, daily expiry reminders |
+| `systemd/` | Timers: backup 02:45, restore test Sunday 05:00, monitor every 5 minutes, reminders 07:00 |
+| `platform/` | Shared-platform layout: `compose.yaml`, the Caddy site file `eqms.caddy`, `add-eqms-db.sh` |
+| `OPERATIONS.md` | The operator's guide for all of the above |

@@ -1,8 +1,6 @@
 export const enGovernance = {
   title: 'Governance',
   description: 'Committees, meeting minutes, the policy register and the decisions that shape the quality system.',
-  sampleNotice:
-    'Committees, minutes, policies and decisions are sample data. Edits stay in this session until the backend is connected.',
   tabs: {
     committees: 'Committees',
     minutes: 'Minutes',

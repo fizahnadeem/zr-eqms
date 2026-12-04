@@ -10,6 +10,7 @@ export const enAuth = {
   demoNote: 'Demo: no email is sent. Open the sample workspace instead.',
   continue: 'Open the demo workspace',
   sampleNotice: 'This is an invite-only demo with synthetic data only.',
+  deleted: 'Your account and data have been deleted. Backup copies expire by {date}. A confirmation was emailed to you.',
   sending: 'Sending…',
   unavailable: 'Sign-in is unavailable right now. Try again in a few minutes.',
   rateLimited: 'Too many attempts. Wait a few minutes and try again.',

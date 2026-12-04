@@ -10,7 +10,7 @@ from app.core.errors import install_error_handlers
 from app.core.logging import RequestLogMiddleware, configure_logging
 from app.core.proxy_secret import ProxySecretMiddleware
 from app.db.session import dispose_engine
-from app.routers import ai, auth, criteria, evidence, frameworks, health, users
+from app.routers import ai, auth, criteria, evidence, frameworks, health, me, users
 
 
 @asynccontextmanager
@@ -40,6 +40,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(frameworks.router)
     app.include_router(criteria.router)
     app.include_router(ai.router)
+    app.include_router(me.router)
 
     # Order: the request log wraps everything, so refused requests are logged too.
     app.add_middleware(ProxySecretMiddleware, secret=settings.proxy_secret.get_secret_value())

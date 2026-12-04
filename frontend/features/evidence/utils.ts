@@ -1,9 +1,10 @@
-import { EXPIRY_WINDOW_DAYS, MOCK_TODAY } from '@/lib/constants'
+import { today } from '@/lib/clock'
+import { EXPIRY_WINDOW_DAYS } from '@/lib/constants'
 import { daysBetween } from '@/lib/format'
 import type { EvidenceItem, ExpiryState } from '@/features/evidence/types'
 
 export function daysUntilExpiry(item: EvidenceItem): number | null {
-  return item.expiresOn ? daysBetween(MOCK_TODAY, item.expiresOn) : null
+  return item.expiresOn ? daysBetween(today(), item.expiresOn) : null
 }
 
 export function expiryStateOf(item: EvidenceItem): ExpiryState {

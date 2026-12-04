@@ -1,8 +1,6 @@
 export const enDashboard = {
   title: 'Dashboard',
   description: 'Readiness, open risks and deadlines for the active accreditation cycle.',
-  context: '{university} · {campus} · {cycle}',
-  sampleNotice: 'Scores, insights, trends and deadlines are sample data for demonstration.',
   readiness: {
     title: 'Accreditation readiness',
     description: 'Weighted score across all criteria of the selected framework.',

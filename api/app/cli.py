@@ -4,23 +4,40 @@ python -m app.cli seed-demo        create the synthetic demo university and its 
 python -m app.cli enqueue-smoke N  queue N demo AI jobs to prove the worker and provider end to end
 python -m app.cli add-user EMAIL NAME ROLE [--university demo]
 python -m app.cli import-framework FILE.json [--university demo]   import one framework version (ACC-1)
+python -m app.cli delete-university SLUG --confirm SLUG   erase a whole university: rows and files (EVD-3)
+python -m app.cli mail-test (--check | --to ADDRESS)       check the email settings, or send one test email
+python -m app.cli send-alert SUBJECT < body.txt           email the operator (ALERT_EMAIL); used by the monitor
+python -m app.cli send-expiry-reminders [--days 30]      email uploaders whose evidence expires soon (daily timer)
+
+delete-university needs the schema owner and the files volume: run it in the migrate container with
+-v eqms_evidence-files:/data/files (the full volume name; deploy/vm/OPERATIONS.md). mail-test and send-alert need no database, and
+send-expiry-reminders works as eqms_app one university at a time: run those in the api container, which has the
+email settings.
 """
 
 import argparse
 import asyncio
 import json
+import shutil
+import sys
 import uuid
 from pathlib import Path
 
 from sqlalchemy import text
 
+from app.adapters.notifier import Message
+from app.adapters.smtp import SmtpConfigError
+from app.core.clock import utcnow
+from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.core.permissions import Role
 from app.core.security import normalize_email
 from app.db.session import dispose_engine, system_session
+from app.routers.deps import build_notifier
 from app.schemas.frameworks import FrameworkImport
-from app.services import audit
+from app.services import audit, emails
 from app.services import frameworks as frameworks_service
+from app.services.reminders import send_expiry_reminders
 
 DEMO_SLUG = "demo"
 # Synthetic tenant, matching the frontend's sample data (rule 3.2.1).
@@ -114,6 +131,87 @@ async def add_user(email: str, name: str, role: str, university: str) -> None:
     print(json.dumps({"invited": user_id is not None}))
 
 
+TENANT_COUNTS = ("users", "documents", "document_versions", "chunks", "verdicts", "audit_log")
+
+
+async def delete_university(slug: str, confirm: str) -> None:
+    """Erases one university: every tenant row by cascade, then its folder of files. Audited as a platform event
+    (no university, no names). Backups still hold it until they expire (3 days), or run backup.sh --purge-all."""
+    if confirm != slug:
+        raise SystemExit("refused: --confirm must repeat the university's slug exactly")
+    async with system_session() as session:
+        university_id = (
+            await session.execute(text("SELECT id FROM universities WHERE slug = :slug"), {"slug": slug})
+        ).scalar_one_or_none()
+        if university_id is None:
+            raise SystemExit(f"no university with slug {slug!r}")
+        counts = {
+            table: (
+                await session.execute(
+                    # Table names come from the constant above, never from input.
+                    text(f"SELECT count(*) FROM {table} WHERE university_id = :u"),  # noqa: S608
+                    {"u": university_id},
+                )
+            ).scalar_one()
+            for table in TENANT_COUNTS
+        }
+        await session.execute(text("DELETE FROM universities WHERE id = :u"), {"u": university_id})
+        await audit.record(
+            session,
+            "universityDeleted",
+            university_id=None,
+            actor_id=None,
+            actor_label="operator",
+            target_type="university",
+            target_id=str(university_id),
+            details=counts,
+        )
+    folder = get_settings().files_root / str(university_id)
+    files = sum(1 for path in folder.rglob("*") if path.is_file()) if folder.exists() else 0
+    await asyncio.to_thread(shutil.rmtree, folder, True)
+    print(json.dumps({"deleted": str(university_id), "files": files, **counts}))
+    print("Backups still hold this university until they expire. For immediate removal: backup.sh --purge-all")
+
+
+def mail_test(check: bool, to: str | None) -> None:
+    """Never prints the password or the message body."""
+    settings = get_settings()
+    print(
+        f"notifier={settings.notifier} host={settings.smtp_host or '-'} port={settings.smtp_port} "
+        f"security={settings.smtp_security} from={settings.mail_from or '-'}"
+    )
+    try:
+        notifier = build_notifier(settings)
+    except SmtpConfigError as error:
+        raise SystemExit(f"settings incomplete: {error}") from None
+    if check or to is None:
+        print("settings ok" if settings.notifier == "smtp" else "NOTIFIER=outbox: messages go to the outbox file")
+        return
+    reference = uuid.uuid4().hex[:8]
+    body = f"Test message {reference} from EQMS. If it reached your inbox, email delivery works."
+    notifier.send(Message(to=to, subject=f"EQMS test {reference}", body=body, kind="mail_test"))
+    print(f"handed off: reference {reference}; check the inbox (and the spam folder)")
+
+
+def send_alert(subject: str, body: str) -> None:
+    settings = get_settings()
+    if not settings.alert_email:
+        print("ALERT_EMAIL not set: alert not emailed")
+        return
+    build_notifier(settings).send(emails.alert(settings.alert_email, subject[:120], body[:4000]))
+    print("alert handed off")
+
+
+async def expiry_reminders(days: int) -> None:
+    settings = get_settings()
+    run = await send_expiry_reminders(build_notifier(settings), utcnow().date(), days, settings.public_url)
+    print(
+        json.dumps(
+            {"universities": run.universities, "documents": run.documents, "emails": run.emails, "skipped": run.skipped}
+        )
+    )
+
+
 async def main() -> None:
     parser = argparse.ArgumentParser(prog="app.cli")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -128,7 +226,24 @@ async def main() -> None:
     framework = commands.add_parser("import-framework")
     framework.add_argument("file")
     framework.add_argument("--university", default=DEMO_SLUG)
+    erase = commands.add_parser("delete-university")
+    erase.add_argument("slug")
+    erase.add_argument("--confirm", required=True)
+    mail = commands.add_parser("mail-test")
+    target = mail.add_mutually_exclusive_group(required=True)
+    target.add_argument("--check", action="store_true")
+    target.add_argument("--to")
+    alert = commands.add_parser("send-alert")
+    alert.add_argument("subject")
+    reminders = commands.add_parser("send-expiry-reminders")
+    reminders.add_argument("--days", type=int, default=30)
     args = parser.parse_args()
+    if args.command == "mail-test":
+        mail_test(args.check, args.to)
+        return
+    if args.command == "send-alert":
+        send_alert(args.subject, sys.stdin.read())
+        return
     try:
         if args.command == "seed-demo":
             await seed_demo()
@@ -136,6 +251,10 @@ async def main() -> None:
             await add_user(args.email, args.name, args.role, args.university)
         elif args.command == "import-framework":
             await import_framework_file(args.file, args.university)
+        elif args.command == "delete-university":
+            await delete_university(args.slug, args.confirm)
+        elif args.command == "send-expiry-reminders":
+            await expiry_reminders(max(1, min(args.days, 90)))
         else:
             await enqueue_smoke(max(1, min(args.count, 100)))
     finally:

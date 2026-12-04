@@ -12,6 +12,10 @@ export const arAccreditation: typeof enAccreditation = {
     body: 'صادر عن {body}',
     version: 'إصدار المعايير {version}، استُورد في {date}',
   },
+  signedOut: {
+    title: 'سجّل الدخول لعرض أطرك',
+    description: 'أطر الاعتماد ومعاييرها وأحكام الذكاء الاصطناعي تخص جامعتك وتظهر بعد تسجيل الدخول.',
+  },
   imported: {
     title: 'الأطر المستوردة',
     description: 'إصدارات الأطر المستوردة إلى السجلات الفعلية لجامعتك. تُربط الأدلة بمعايير هذه الأطر. كل استيراد إصدار جديد، وتُحفظ الإصدارات السابقة.',
@@ -79,7 +83,6 @@ export const arAccreditation: typeof enAccreditation = {
     viewEvidence: 'فتح في مكتبة الأدلة',
     gapsTitle: 'الفجوات المفتوحة',
     noGaps: 'لا توجد فجوات مفتوحة لهذا الإطار.',
-    sampleNotice: 'أسماء الأطر وعناوين المعايير بيانات تجريبية للعرض.',
   },
   selfStudy: {
     title: 'محرر الدراسة الذاتية',

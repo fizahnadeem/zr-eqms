@@ -3,8 +3,6 @@ import type { enGovernance } from '../en/governance'
 export const arGovernance: typeof enGovernance = {
   title: 'الحوكمة',
   description: 'اللجان ومحاضر الاجتماعات وسجل السياسات والقرارات التي تشكل نظام الجودة.',
-  sampleNotice:
-    'اللجان والمحاضر والسياسات والقرارات بيانات تجريبية. تبقى التعديلات في هذه الجلسة حتى يتم ربط الخادم الخلفي.',
   tabs: {
     committees: 'اللجان',
     minutes: 'المحاضر',

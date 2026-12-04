@@ -71,6 +71,10 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-}
+      # Operator alerts from monitor/monitor.sh (python -m app.cli send-alert). Empty: journal only.
+      ALERT_EMAIL: ${ALERT_EMAIL:-}
+      # Must match the backup scripts: "Delete my data" tells people when backup copies expire.
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-3}
       MAX_UPLOAD_MB: "20"
     volumes:
       # Development outbox for sign-in emails when NOTIFIER=outbox. Not used on the VM.

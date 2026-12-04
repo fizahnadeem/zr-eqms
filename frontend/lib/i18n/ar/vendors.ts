@@ -3,7 +3,6 @@ import type { enVendors } from '../en/vendors'
 export const arVendors: typeof enVendors = {
   title: 'الموردون',
   description: 'مزودو الخدمات والموردون مع تقييم المخاطر وحالة العناية الواجبة وتواريخ المراجعة.',
-  sampleNotice: 'بيانات الموردين تجريبية. تبقى التعديلات في هذه الجلسة حتى يتم ربط الخادم.',
   summary: {
     total: 'الموردون',
     overdueReview: 'مراجعات متأخرة',

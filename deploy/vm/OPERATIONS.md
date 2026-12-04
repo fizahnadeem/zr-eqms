@@ -1,0 +1,164 @@
+# Operating the demo (phase 6)
+
+Email, deletion, backups, monitoring, releases and the acceptance run. This page is for whoever runs the VM. Claude wrote the scripts and has no access to the VM, the cloud project or DNS. Every step on the server is yours.
+
+| Task | Script | When |
+|---|---|---|
+| Back up the database and evidence files, encrypted, kept 3 days | `backup/backup.sh` | nightly 02:45 (`eqms-backup.timer`) |
+| Prove the newest backup restores | `backup/test-restore.sh` | weekly, Sunday 05:00 (`eqms-restore-test.timer`) |
+| Restore for real | `backup/restore.sh <file>` | when needed |
+| Health, containers, out-of-memory kills, disk, memory, backup age, job queue | `monitor/monitor.sh` | every 5 minutes (`eqms-monitor.timer`) |
+| Release a tag; go back | `scripts/release.sh <tag>`, `scripts/rollback.sh` | per release |
+| Email uploaders whose evidence expires within 30 days | `scripts/reminders.sh` | daily 07:00 (`eqms-reminders.timer`) |
+| Delete a whole university | `python -m app.cli delete-university` | on request |
+| Demo acceptance (phase 6 exit test) | `scripts/acceptance.sh` | before inviting anyone, after each release |
+
+All scripts run from `deploy/vm` and read `deploy/vm/.env`.
+
+## 1. Layout: on its own, or on the shared platform
+
+| `EQMS_MODE` | What runs | Use it for |
+|---|---|---|
+| `standalone` (default) | `docker-compose.yml`: EQMS's own Caddy and Postgres plus web, api and worker | a laptop, or a VM with no other agent |
+| `platform` | `platform/compose.yaml`: web, api and worker only, behind the shared `zr-platform` Caddy and Postgres from the recruitment-screening agent (architecture 2.10) | the `zr-demo` VM, next to the HR agent, which already holds ports 80 and 443 |
+
+**Owner decision: VM size.** Container limits add up to about 4.7 GB with both agents on one VM: the platform's Caddy and Postgres 0.9, HR 1.9, EQMS 1.9. Measured use is far lower: EQMS's web, api and worker used under 200 MB through the whole acceptance run. Architecture 2.10 says to move to 8 GB before a second agent. Decide before the second agent goes on the VM, and check the price in the console. Resizing needs a VM stop.
+
+Both layouts passed the full acceptance run on a workstation (section 8). Platform mode was tested against a stand-in of `zr-platform` built the same way.
+
+### Moving onto the shared platform (you, on the VM)
+1. Clone this repository to `/srv/zr/agents/eqms`, as the HR agent's `DEPLOY.md` step 2 does, with its own read-only deploy key.
+2. Write `deploy/vm/.env` (mode 600) from `.env.example`:
+   - `EQMS_MODE=platform`, `EQMS_HOST`, `PUBLIC_URL=https://<EQMS_HOST>`, `AUTH_REQUIRED=true`
+   - new random passwords for the four `EQMS_*_PASSWORD` values (24+ letters and digits) and for `PROXY_SECRET`
+   - `POSTGRES_PASSWORD` is not used in this mode
+3. Create the database and roles on the shared Postgres: `bash platform/add-eqms-db.sh`.
+4. Shared Caddy. These are platform changes, so apply them to the platform's files under `/srv/zr/platform`:
+   - copy `platform/eqms.caddy` to `/srv/zr/platform/sites/`
+   - add `EQMS_HOST=<host>` to `/srv/zr/platform/.env`
+   - add `EQMS_HOST: ${EQMS_HOST:?}` to the caddy service's `environment` in `/srv/zr/platform/compose.yaml`
+   - `docker compose up -d caddy` there
+   - also commit the same change to the recruitment-screening repository, where the platform files live
+5. DNS at Spaceship: an A record for `EQMS_HOST` pointing to the VM's static IP.
+6. Build and start, from `deploy/vm`:
+   ```sh
+   docker build -t eqms-web:local ../../frontend
+   docker build --target runtime -t eqms-api:local ../../api
+   docker build --target runtime -t eqms-worker:local ../../worker
+   docker compose -f platform/compose.yaml --env-file .env up -d --no-build
+   ```
+   After the first time, use `scripts/release.sh` (section 7).
+7. First administrator: `docker compose -f platform/compose.yaml --env-file .env run --rm --no-deps migrate python -m app.cli add-user <you> "<name>" qaDirector`.
+8. Install the timers (section 3) and run the acceptance (section 8).
+
+The platform's Caddy does not set `strict_sni_host`, which this stack's own Caddyfile does. That is a suggested platform change, not required for the demo.
+
+## 2. Email
+Sign-in links, invitations, deletion confirmations, evidence expiry reminders and monitor alerts all go through the same SMTP settings. Google Cloud blocks port 25. The app refuses port 25 and plain text, and checks the server certificate.
+
+1. Collect the Spacemail SMTP settings and check SPF, DKIM and DMARC. The recruitment-screening agent's `deploy/vm/EMAIL.md` has the checklist; the same mailbox and DNS records serve both agents.
+2. In `.env`: `NOTIFIER=smtp`, `SMTP_HOST`, `SMTP_PORT=587`, `SMTP_SECURITY=starttls`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` (the same mailbox), `ALERT_EMAIL`. Restart: `docker compose up -d --no-build api` (add `-f platform/compose.yaml --env-file .env` in platform mode).
+3. Test, without printing secrets:
+   ```sh
+   docker compose exec api python -m app.cli mail-test --check
+   docker compose exec api python -m app.cli mail-test --to <your inbox>
+   ```
+   The message must reach the inbox, not spam, with SPF, DKIM and DMARC passing (Gmail: "Show original").
+4. Send yourself an invitation from Administration and sign in from the email: the acceptance item "Sign-in email arrives".
+
+Spacemail delivered 10 to 15 minutes late in the HR agent's rehearsal. Sign-in links last 15 minutes here. If delivery is slow, see the transactional-relay option in the HR agent's `EMAIL.md`; it needs only new SMTP values.
+
+## 3. Backups
+| | |
+|---|---|
+| What | The `eqms` database (`pg_dump` custom format, with owners, grants and row-level security policies) and the `evidence-files` volume. Not `.env`: keep the secrets in your password manager. |
+| Encryption | AES-256 with a key derived (PBKDF2, 600,000 iterations) from `/srv/zr/backups/.backup-password` (mode 600; the HR agent's backups use the same file). |
+| Where | `/srv/zr/backups/eqms/` on the VM disk, with a SHA-256 file per backup. No disk snapshots (rule 3.2.6). |
+| Retention | 3 days (`BACKUP_RETENTION_DAYS`, at most 7). Deleted data leaves every backup within 3 days. |
+| Test | `test-restore.sh` restores the newest backup into `eqms_restore_test`, compares row counts and checks that row-level security came back and that every stored file key is in the archive. Then it drops the scratch database. |
+
+Set up (you, on the VM, once):
+```sh
+umask 077; mkdir -p /srv/zr/backups
+[ -s /srv/zr/backups/.backup-password ] || openssl rand -base64 48 > /srv/zr/backups/.backup-password   # copy it to your password manager
+sudo cp /srv/zr/agents/eqms/deploy/vm/systemd/eqms-*.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now eqms-backup.timer eqms-restore-test.timer eqms-monitor.timer eqms-reminders.timer
+sudo systemctl start eqms-backup.service && sudo journalctl -u eqms-backup.service -n 3 --no-pager
+sudo bash /srv/zr/agents/eqms/deploy/vm/backup/test-restore.sh
+```
+Expected: `backup ok: eqms-<stamp>.tar.enc (…); kept: 1`, then `PASS: eqms-<stamp>.tar.enc restores cleanly`.
+
+Restore for real: `bash backup/restore.sh /srv/zr/backups/eqms/eqms-<stamp>.tar.enc`. It checks the checksum and asks you to type `RESTORE`. Then it stops web, api and worker, recreates the database, replaces the files and starts everything. Everything after the backup's time is lost. Target: back within 4 hours, at most 24 hours of data lost (NFR).
+
+The demo holds synthetic data only, so backups stay on the VM disk. A copy off the VM (a Cloud Storage bucket with a 3-day lifecycle rule) is a paid resource and needs your approval (rule 3.2.7). Decide before real data (phase 9).
+
+## 4. Deletion
+- **A person**: Settings, then Privacy and data, then Delete my data. It takes effect at once; see `docs/features/settings.md`. Backups expire within 3 days.
+- **A whole university** (you, on request):
+  ```sh
+  docker compose run --rm --no-deps -v eqms_evidence-files:/data/files migrate \
+    python -m app.cli delete-university <slug> --confirm <slug>
+  ```
+  It deletes every row of that university and its files folder, and audits `universityDeleted` as a platform event.
+- **"Delete now, backups included"**: after either of the above, run `bash backup/backup.sh --purge-all`. It deletes every backup and takes a fresh one without the data.
+- Proof: `CURL_OPTS= bash scripts/deletion-check.sh`. It needs `NOTIFIER=outbox`, so run it before switching email to SMTP.
+  - a throwaway synthetic user uploads a sample, then deletes their data
+  - it checks rows, text, vectors, the file and the name are gone
+  - it checks an old backup is dropped by the next run and a fresh backup holds nothing of them
+  - it uses its own temporary backup folder, never `/srv/zr/backups`
+
+## 5. Monitoring
+`monitor/monitor.sh` runs every 5 minutes and writes one line per run to the journal: `journalctl -u eqms-monitor.service --since today`. It fails when:
+- `https://<EQMS_HOST>/api/health` is not 200 with the database ok
+- a container is not running, not healthy, was killed for lack of memory, or restarted since the last run
+- the disk is over 85% full, or less than 10% of memory is available
+- the last successful backup is more than 26 hours old
+- a job has waited more than 15 minutes, or more than 5 jobs failed in the last hour
+
+It emails `ALERT_EMAIL` when the set of failing checks changes: one alert when something breaks, one when it recovers. Thresholds: `MONITOR_*` variables at the top of the script. Test the alert path with `bash monitor/monitor.sh --test`.
+
+It runs on the VM, so it cannot report the VM itself being down. For that, add a Cloud Monitoring uptime check on `https://<EQMS_HOST>/api/health` every 5 minutes, with an email alert policy. It is a new cloud service, so it needs your approval (rule 3.2.7); its free allowance covers one check (verify on the pricing page).
+
+## 6. Logs
+Containers use Docker's `json-file` driver, 10 MB × 3 files each. The app never logs document text, prompts, answers, quotes, email addresses or tokens. Postgres never logs statement text. `bash scripts/check-logs.sh` scans every container log for sample-document text, the planted identifiers, email addresses and sign-in tokens.
+
+## 7. Releases and rollback (rule 3.6)
+```sh
+git tag v0.6.0 && git push origin v0.6.0       # on your workstation
+bash scripts/release.sh v0.6.0                  # on the VM, from deploy/vm
+```
+`release.sh`:
+- refuses a checkout with local changes
+- takes a backup
+- checks out the tag
+- builds `eqms-{web,api,worker}:v0.6.0`
+- sets `EQMS_VERSION` in `.env`
+- starts the stack (migrations run first) and waits until `monitor.sh` passes
+
+Each release is recorded in `.release-history`, with the backup taken just before it. A release took 1 min 49 s on the workstation.
+
+`bash scripts/rollback.sh` starts the previous images again, which are still on the VM. If the release ran a migration, use `bash scripts/rollback.sh --restore`, which also restores the pre-release backup. Data written since the release is lost. The backup is kept only 3 days, so roll back within 3 days or not at all.
+
+## 8. Acceptance (phase 6 exit test)
+```sh
+bash scripts/acceptance.sh                   # everything that is safe on a live stack
+bash scripts/acceptance.sh --with-restore    # plus a real restore round trip (stops the app for about a minute)
+```
+It prints one table row per demo acceptance item. On the VM, Node and the browser checks are not installed, so two items are partly manual:
+- **Verified quotes**: sign in, upload `samples/evidence/en-policy.pdf` and `ar-minutes.pdf`, accept the AI tags, choose Evaluate all criteria with AI on HEC, and check that every quote shows "Quote verified in the source".
+- **Sign-in email**: with `NOTIFIER=smtp`, set `ACCEPTANCE_EMAIL=<your inbox>`. The script sends a test message; confirm it arrived, then sign in from a real invitation.
+
+Workstation result, 2026-12-04, demo AI provider, outbox email, `--with-restore`: all seven items passed, in both layouts.
+
+| Item | Evidence |
+|---|---|
+| HTTPS works and unknown hosts are refused | health 200 over HTTPS; an unknown host is dropped over HTTP (an empty 404 on the shared platform) and fails the TLS handshake over HTTPS |
+| Synthetic documents are evaluated with verified quotes | `stack-ai-check`: two uploads analysed; every HEC criterion evaluated; every quote re-checked in the browser against its stored passage |
+| 10 parallel AI requests handled | evaluation set: 30 calls with 10 in parallel, 0 errors |
+| No out-of-memory stops | no container killed or restarted; API 70, web 62, worker 53, database 59, Caddy 21 MiB after the run |
+| Sign-in email arrives | outbox locally: link emailed, used once, session works. SMTP is proven on the VM (section 2). |
+| Restore and full deletion proven | test-restore PASS; `deletion-check.sh` and the deletion screen check passed; `restore.sh` replaced live data with the backup and the stack came back |
+| No document text in logs | log scan: none of 18 patterns (sample text, identifiers, addresses, tokens) found |
+
+Still to do on the VM: the same run with real SMTP and HTTPS on the real host name, and with Gemini once Vertex AI is set up (`docs/features/ai-evaluation.md`).

@@ -1,0 +1,85 @@
+""" "Delete my data" (EVD-3, rule 3.4 "deletion must cover files, text, embeddings and backups").
+
+Carried out at once, in one transaction, by the erase_user() database function (migration 0005):
+- documents the person created, with every version, extracted text chunk, vector, link and verdict quoting them
+- their name wherever it was copied (audit log, reviews, version uploader), replaced by "Deleted user"
+- the account itself, with its sign-in links and sessions
+
+The API removes the files after commit. Backups are kept BACKUP_RETENTION_DAYS (3), so the data has left every
+backup by backups_clear_by, inside the 7-day promise.
+"""
+
+from datetime import datetime, timedelta
+
+from sqlalchemy import func, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.errors import ApiError
+from app.core.permissions import RIGHTS, Right
+from app.core.principal import Principal
+from app.models import DeletionRequest, Document, User
+from app.schemas.privacy import DeletionOut
+from app.services import audit
+
+ADMIN_ROLES = sorted(role.value for role in RIGHTS[Right.ADMINISTER])
+
+
+async def _is_last_administrator(session: AsyncSession, actor: Principal) -> bool:
+    if actor.role.value not in ADMIN_ROLES:
+        return False
+    others = await session.scalar(
+        select(func.count())
+        .select_from(User)
+        .where(User.id != actor.user_id, User.role.in_(ADMIN_ROLES), User.status != "suspended")
+    )
+    return not others
+
+
+async def erase_me(
+    session: AsyncSession, actor: Principal, current: datetime, retention_days: int
+) -> tuple[DeletionOut, list[str]]:
+    """Returns the result and the file keys to remove once the transaction has committed."""
+    if await _is_last_administrator(session, actor):
+        # Someone must be able to manage the university; invite another administrator first.
+        raise ApiError(409, "last_administrator")
+    documents = await session.scalar(
+        select(func.count()).select_from(Document).where(Document.created_by == actor.user_id)
+    )
+    rows = await session.execute(text("SELECT storage_key FROM erase_user(:id)"), {"id": actor.user_id})
+    keys = [key for (key,) in rows]
+    # Carried out within the request, so requested and completed share the request time.
+    result = DeletionOut(
+        requested_at=current,
+        completed_at=current,
+        backups_clear_by=current + timedelta(days=retention_days),
+        documents_deleted=documents or 0,
+        files_deleted=len(keys),
+    )
+    session.add(
+        DeletionRequest(
+            university_id=actor.university_id,
+            user_id=actor.user_id,
+            role=actor.role.value,
+            documents_deleted=result.documents_deleted,
+            files_deleted=result.files_deleted,
+            requested_at=result.requested_at,
+            completed_at=result.completed_at,
+            backups_clear_by=result.backups_clear_by,
+        )
+    )
+    # The actor is gone: the entry names no one, only the pseudonymous id and the counts.
+    await audit.record(
+        session,
+        "deletionRequested",
+        university_id=actor.university_id,
+        actor_id=None,
+        actor_label="Deleted user",
+        target_type="user",
+        target_id=str(actor.user_id),
+        details={
+            "documents": result.documents_deleted,
+            "files": result.files_deleted,
+            "backupsClearBy": result.backups_clear_by.date().isoformat(),
+        },
+    )
+    return result, keys

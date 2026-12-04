@@ -26,6 +26,7 @@ export const enCommon = {
   errorBody: 'The data request failed. Try again in a moment.',
   retry: 'Try again',
   emptyTitle: 'Nothing here yet',
+  notConnected: 'This module is not connected to a data source yet. Its records will appear here once it is.',
   back: 'Back',
   save: 'Save',
   saved: 'Changes saved',

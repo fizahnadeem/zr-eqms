@@ -1,9 +1,7 @@
 import { expect, test } from '@playwright/test'
-import { FRAMEWORKS } from '@/features/accreditation/data'
 import { buildReviewFindings, countBySeverity } from '@/features/accreditation/review'
 import type { Criterion, VerdictSuggestion } from '@/features/accreditation/types'
 import { applyReviews, checkSuggestion, readinessScore, splitAroundQuote, verifyQuote } from '@/features/accreditation/utils'
-import { VERDICT_SUGGESTIONS } from '@/features/accreditation/verdicts'
 
 const criterion = (id: string, status: Criterion['status'], weight: number): Criterion => ({
   id,
@@ -43,13 +41,31 @@ test.describe('quote verification (AI-2, rule 3.5)', () => {
   })
 
   test('"missing" with no quote is allowed because it claims no evidence exists', () => {
-    const suggestion = VERDICT_SUGGESTIONS.find((item) => item.criterionId === 'HEC-4.1')
-    expect(suggestion && checkSuggestion(suggestion)).toMatchObject({ verified: true, status: 'missing' })
+    const suggestion: VerdictSuggestion = {
+      criterionId: 'X-2',
+      suggested: 'missing',
+      evidenceId: null,
+      page: null,
+      quote: '',
+      sourceText: '',
+      rationale: 'No evidence found.',
+      confidence: 0.7,
+    }
+    expect(checkSuggestion(suggestion)).toMatchObject({ verified: true, status: 'missing' })
   })
 
-  test('every sample suggestion except the deliberate paraphrase verifies', () => {
-    const failing = VERDICT_SUGGESTIONS.filter((item) => !checkSuggestion(item).verified).map((item) => item.criterionId)
-    expect(failing).toEqual(['NCAAA-5.1'])
+  test('an exact quote keeps the suggested status', () => {
+    const suggestion: VerdictSuggestion = {
+      criterionId: 'X-3',
+      suggested: 'met',
+      evidenceId: 'EV-001',
+      page: 2,
+      quote: 'the Board approved the plan for 2025 to 2030',
+      sourceText: 'In June 2025 the Board approved the plan for 2025 to 2030.',
+      rationale: '',
+      confidence: 0.9,
+    }
+    expect(checkSuggestion(suggestion)).toMatchObject({ verified: true, status: 'met' })
   })
 
   test('splitAroundQuote returns the highlighted segment', () => {
@@ -78,16 +94,9 @@ test.describe('readiness and reviews (ACC-2, AI-3)', () => {
   })
 
   test('mock review findings come from actual weaknesses only (ACC-4)', () => {
-    const hec = FRAMEWORKS[0]
-    const findings = buildReviewFindings(hec.criteria)
-    expect(findings.every((finding) => hec.criteria.find((item) => item.id === finding.criterionId)?.status !== 'met')).toBe(true)
-    expect(countBySeverity(findings)).toEqual({ major: 1, minor: 3, observation: 0 })
-  })
-
-  test('HEC PSG-2023 and NCAAA are versioned (ACC-1)', () => {
-    for (const framework of FRAMEWORKS) {
-      expect(framework.version).toMatch(/\S/)
-      expect(framework.importedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/)
-    }
+    const criteria = [criterion('a', 'met', 1), criterion('b', 'missing', 1), criterion('c', 'partial', 1), criterion('d', 'unclear', 1)]
+    const findings = buildReviewFindings(criteria)
+    expect(findings.map((finding) => finding.criterionId)).toEqual(['b', 'c', 'd'])
+    expect(countBySeverity(findings)).toEqual({ major: 1, minor: 1, observation: 1 })
   })
 })

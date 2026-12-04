@@ -4,13 +4,8 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import {
-  ACADEMIC_YEAR_OPTIONS,
-  DEFAULT_INSTITUTION,
-  type InstitutionSettings,
-  PROGRAM_OPTIONS,
-  TIMEZONE_OPTIONS,
-} from '@/features/settings/data'
+import { useSession } from '@/features/auth/session-context'
+import { ACADEMIC_YEAR_OPTIONS, type InstitutionSettings, TIMEZONE_OPTIONS } from '@/features/settings/options'
 import { useI18n } from '@/lib/i18n/i18n-context'
 
 const SELECT_CLASS =
@@ -19,7 +14,14 @@ const SELECT_CLASS =
 export function InstitutionForm() {
   const { dict } = useI18n()
   const copy = dict.settings.institution
-  const [values, setValues] = useState<InstitutionSettings>(DEFAULT_INSTITUTION)
+  const session = useSession()
+  // Signed in: the university from the session. Demo mode: empty. Programmes are typed until phase 7 stores them.
+  const [values, setValues] = useState<InstitutionSettings>({
+    institutionName: session?.universityName ?? '',
+    program: '',
+    academicYear: ACADEMIC_YEAR_OPTIONS[1],
+    timezone: TIMEZONE_OPTIONS[0],
+  })
   const [saved, setSaved] = useState(false)
 
   function updateField<K extends keyof InstitutionSettings>(key: K, value: InstitutionSettings[K]) {
@@ -50,18 +52,11 @@ export function InstitutionForm() {
         </div>
         <div className="space-y-2">
           <Label htmlFor="institution-program">{copy.program}</Label>
-          <select
+          <Input
             id="institution-program"
             value={values.program}
             onChange={(event) => updateField('program', event.target.value)}
-            className={SELECT_CLASS}
-          >
-            {PROGRAM_OPTIONS.map((program) => (
-              <option key={program} value={program}>
-                {program}
-              </option>
-            ))}
-          </select>
+          />
         </div>
         <div className="space-y-2">
           <Label htmlFor="institution-year">{copy.academicYear}</Label>

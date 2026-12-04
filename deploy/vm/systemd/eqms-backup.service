@@ -1,0 +1,8 @@
+[Unit]
+Description=EQMS backup (database and evidence files, encrypted, kept 3 days)
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /srv/zr/agents/eqms/deploy/vm/backup/backup.sh

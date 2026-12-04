@@ -3,7 +3,6 @@
 'use client'
 
 import { useSyncExternalStore } from 'react'
-import { DEMO_ACTOR_BY_ROLE } from '@/features/admin/data'
 import type { AuditAction, AuditEntry } from '@/features/admin/types'
 import { nowIso } from '@/lib/clock'
 import { STORE_STORAGE_KEY } from '@/lib/constants'
@@ -55,7 +54,8 @@ export function updateAudited(action: AuditAction, target: string, update: (curr
     const entry: AuditEntry = {
       id: `aud-local-${Date.now()}-${auditCounter}`,
       at: nowIso(),
-      actor: DEMO_ACTOR_BY_ROLE[current.role],
+      // Demo mode has no real person behind the role switcher.
+      actor: `Demo user (${current.role})`,
       action,
       target,
     }

@@ -1,5 +1,5 @@
 import { PageHeader } from '@/components/shared/page-header'
-import { SampleNotice } from '@/components/shared/sample-notice'
+import { EmptyState } from '@/components/shared/empty-state'
 import { SurveysView } from '@/features/surveys/components/surveys-view'
 import { getServerDictionary } from '@/lib/i18n/server'
 import { getDistributionStats, getSurveyResponses, getSurveys, getThemeInsights } from '@/lib/services/surveys'
@@ -18,13 +18,16 @@ export default async function SurveysPage() {
   return (
     <div className="space-y-6">
       <PageHeader title={dict.surveys.title} description={dict.surveys.description} />
-      <SampleNotice>{dict.surveys.sampleNotice}</SampleNotice>
-      <SurveysView
-        surveys={surveys}
-        responses={perSurvey.flatMap((item) => item.responses)}
-        themes={perSurvey.flatMap((item) => item.themes)}
-        distributions={perSurvey.flatMap((item) => item.distributions)}
-      />
+      {surveys.length ? (
+        <SurveysView
+          surveys={surveys}
+          responses={perSurvey.flatMap((item) => item.responses)}
+          themes={perSurvey.flatMap((item) => item.themes)}
+          distributions={perSurvey.flatMap((item) => item.distributions)}
+        />
+      ) : (
+        <EmptyState title={dict.common.emptyTitle} description={dict.common.notConnected} />
+      )}
     </div>
   )
 }

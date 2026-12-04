@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { CourseDetail } from '@/features/course-files/components/course-detail'
 import { CourseList } from '@/features/course-files/components/course-list'
+import { EmptyState } from '@/components/shared/empty-state'
 import { ReadOnlyNotice } from '@/components/shared/read-only-notice'
 import { usePermissions } from '@/lib/hooks/use-permissions'
 import { useI18n } from '@/lib/i18n/i18n-context'
@@ -17,7 +18,8 @@ export function CourseFilesView() {
   const selected = courses.find((course) => course.id === selectedId) ?? null
 
   if (courses.length === 0) {
-    return <p className="text-sm text-muted-foreground">{dict.courseFiles.emptyCourses}</p>
+    // Course files come with phase 7 (CRS-1); demo mode has none.
+    return <EmptyState title={dict.courseFiles.emptyCourses} description={dict.common.notConnected} />
   }
 
   if (selected) {

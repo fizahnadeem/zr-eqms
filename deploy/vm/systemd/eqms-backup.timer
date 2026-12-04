@@ -1,0 +1,10 @@
+[Unit]
+Description=EQMS nightly backup at 02:45 (after the recruitment agent's 02:30 backup, before updates)
+
+[Timer]
+OnCalendar=*-*-* 02:45:00
+Persistent=true
+RandomizedDelaySec=5m
+
+[Install]
+WantedBy=timers.target

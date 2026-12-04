@@ -1,0 +1,11 @@
+# EQMS (agents/eqms) on the shared zr-platform Caddy. Copy to /srv/zr/platform/sites/eqms.caddy, add
+# EQMS_HOST to the platform's .env and to the caddy service's environment in its compose.yaml, then reload
+# Caddy (deploy/vm/OPERATIONS.md, Shared platform). Its web container joins zr-edge as "eqms-web".
+{$EQMS_HOST} {
+	import security
+	# 20 MB uploads (NFR) plus form overhead.
+	request_body {
+		max_size 25MB
+	}
+	reverse_proxy eqms-web:3000
+}

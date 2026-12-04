@@ -6,12 +6,12 @@ A feature's file is written when its frontend is built and completed when its ba
 
 | Feature | File | Requirement IDs | Frontend | Backend |
 |---|---|---|---|---|
-| Platform foundation | [platform.md](platform.md) | NFR security, audit | Health route | Built (phase 2) |
+| Platform foundation | [platform.md](platform.md) | NFR security, audit, backups, monitoring | Health route | Built (phases 2 and 6) |
 | Sign-in and roles | [auth-and-roles.md](auth-and-roles.md) | AUTH-1, AUTH-2 | Built | Built (phase 3) |
 | App shell and i18n | [app-shell.md](app-shell.md) | NFR 1.5 | Built | n/a |
 | Dashboard | [dashboard.md](dashboard.md) | KPI-1 (part) | Built | Phase 2+ |
 | Accreditation and criterion review | [accreditation.md](accreditation.md) | ACC-1 to ACC-4, AI-2, AI-3 | Built | Import (phase 4), AI evaluation and review (phase 5) built; self-study phase 8 |
-| Evidence library | [evidence.md](evidence.md) | EVD-1, EVD-2, AI-1, AI-3 | Built | Built (phases 4 and 5) |
+| Evidence library | [evidence.md](evidence.md) | EVD-1, EVD-2, EVD-3, AI-1, AI-3 | Built | Built (phases 4 to 6) |
 | AI evaluation pipeline | [ai-evaluation.md](ai-evaluation.md) | AI-1, AI-2, AI-3, rule 3.5 | In accreditation and evidence | Built (phase 5); Gemini awaiting a Vertex AI project |
 | Outcomes (OBE) | [outcomes.md](outcomes.md) | OBE-1, OBE-2 | Built | Phase 7 |
 | Course files | [course-files.md](course-files.md) | CRS-1 | Built | Phase 7 |
@@ -22,5 +22,5 @@ A feature's file is written when its frontend is built and completed when its ba
 | Governance and transparency | [governance.md](governance.md) | GOV-1 | Built (sample) | Phase 10 |
 | Vendors | [vendors.md](vendors.md) | GOV-1 (part) | Built (sample) | Phase 10 |
 | Administration and audit log | [admin.md](admin.md) | AUTH-2, NFR audit | Built | Built (phase 3) |
-| Settings and data deletion | [settings.md](settings.md) | EVD-3 | Built | Phase 6 |
+| Settings and data deletion | [settings.md](settings.md) | EVD-3 | Built | Built (phase 6) |
 | AI assistant | [assistant.md](assistant.md) | AI-4 | Built (canned answers) | Phase 5+ |

@@ -1,8 +1,6 @@
 export const enAcademics = {
   title: 'Academics',
   description: 'Manage curriculum approvals, the question bank, rubrics, faculty workload and student early warnings.',
-  sampleNotice:
-    'Curriculum, questions, faculty and student indicators are sample data. Students are shown by code only. Edits stay in this session until the backend is connected.',
   tabs: {
     curriculum: 'Curriculum',
     questionBank: 'Question bank',

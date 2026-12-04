@@ -27,6 +27,7 @@ export const arCommon: typeof enCommon = {
   errorTitle: 'تعذر تحميل هذا القسم',
   errorBody: 'فشل طلب البيانات. حاول مرة أخرى بعد قليل.',
   retry: 'حاول مرة أخرى',
+  notConnected: 'هذه الوحدة غير مرتبطة بمصدر بيانات بعد. ستظهر سجلاتها هنا عند ربطها.',
   emptyTitle: 'لا يوجد شيء هنا بعد',
   back: 'رجوع',
   save: 'حفظ',

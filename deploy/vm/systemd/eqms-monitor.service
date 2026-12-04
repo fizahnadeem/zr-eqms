@@ -1,0 +1,8 @@
+[Unit]
+Description=EQMS health and resource probe (alerts by email on change)
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /srv/zr/agents/eqms/deploy/vm/monitor/monitor.sh

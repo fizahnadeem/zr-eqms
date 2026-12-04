@@ -1,4 +1,4 @@
-import { APP_ROUTES, PUBLIC_ROUTES, expect, test, useArabic } from './fixtures'
+import { APP_ROUTES, NOT_CONNECTED, NOT_CONNECTED_ROUTES, PUBLIC_ROUTES, expect, test, useArabic } from './fixtures'
 
 test.describe('every route renders (phase 1 exit: all routes reviewed)', () => {
   for (const route of [...APP_ROUTES, ...PUBLIC_ROUTES]) {
@@ -33,10 +33,21 @@ test.describe('every route renders (phase 1 exit: all routes reviewed)', () => {
     await expect(page).toHaveURL(/\/dashboard$/)
   })
 
-  test('sample data is labelled on every app screen (rule 3.2.9, design 5.9)', async ({ page }) => {
+  test('no sample records ship: modules without a data source say so (rule 3.2.1, 3.2.9)', async ({ page }) => {
+    for (const route of NOT_CONNECTED_ROUTES) {
+      await page.goto(route)
+      await expect(page.getByText(NOT_CONNECTED), route).toBeVisible()
+    }
     for (const route of APP_ROUTES) {
       await page.goto(route)
-      await expect(page.getByRole('note').first(), route).toBeVisible()
+      await expect(page.getByText(/sample data/i), route).toHaveCount(0)
+    }
+  })
+
+  test('sample framework and survey links no longer exist', async ({ page }) => {
+    for (const route of ['/accreditation/hec-psg-2023', '/accreditation/hec-psg-2023/HEC-1.1', '/respond/grad-exit-2026']) {
+      await page.goto(route)
+      await expect(page.getByRole('heading', { name: 'Page not found' }), route).toBeVisible()
     }
   })
 })

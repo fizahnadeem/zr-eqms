@@ -1,0 +1,8 @@
+[Unit]
+Description=EQMS evidence expiry reminders (one email per uploader, once per expiry date)
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /srv/zr/agents/eqms/deploy/vm/scripts/reminders.sh

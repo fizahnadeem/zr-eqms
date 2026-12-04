@@ -11,7 +11,6 @@ import { EvidenceFilterBar } from '@/features/evidence/components/evidence-filte
 import { EvidenceTable } from '@/features/evidence/components/evidence-table'
 import { UploadEvidenceDialog } from '@/features/evidence/components/upload-evidence-dialog'
 import { DEFAULT_EVIDENCE_QUERY, filterEvidence, sortEvidence, type EvidenceQuery } from '@/features/evidence/filter'
-import { SUGGESTED_CRITERIA_BY_TYPE } from '@/features/evidence/data'
 import type { CriterionTag, EvidenceInput, TagStatus } from '@/features/evidence/types'
 import { useEvidenceData } from '@/features/evidence/use-evidence-data'
 import { usePermissions } from '@/lib/hooks/use-permissions'
@@ -33,15 +32,15 @@ export function EvidenceView() {
   const data = useEvidenceData()
   const evidence = data.items
   // Sample program names seed the upload form's choices, so a new university has options from the start.
-  const samplePrograms = useEqmsStore((state) => state.evidence)
+  const storeEvidence = useEqmsStore((state) => state.evidence)
   const [query, setQuery] = useState<EvidenceQuery>(DEFAULT_EVIDENCE_QUERY)
   const [selectedId, setSelectedId] = useState<string | null>(() => searchParams.get('id'))
   const [page, setPage] = useState(1)
   const [dialog, setDialog] = useState<DialogState>(null)
 
   const programs = useMemo(
-    () => [...new Set([...evidence, ...samplePrograms].map((item) => item.program))].sort(),
-    [evidence, samplePrograms],
+    () => [...new Set([...evidence, ...storeEvidence].map((item) => item.program).filter(Boolean))].sort(),
+    [evidence, storeEvidence],
   )
   const filtered = useMemo(() => sortEvidence(filterEvidence(evidence, query), { key: 'id', direction: 'asc' }), [evidence, query])
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
@@ -95,7 +94,7 @@ export function EvidenceView() {
     toast.info(format(copy.upload.processingNotice, { code: id }))
     window.setTimeout(() => {
       finishProcessing(id)
-      toast.success(format(copy.upload.processed, { code: id, count: SUGGESTED_CRITERIA_BY_TYPE[input.type].length }))
+      toast.success(format(copy.upload.processed, { code: id }))
     }, PROCESSING_DELAY_MS)
   }
 

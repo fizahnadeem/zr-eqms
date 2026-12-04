@@ -106,14 +106,21 @@ export function UploadEvidenceDialog({ programs, existing, onSubmit, onOpenChang
                 ))}
               </NativeSelect>
             </FormField>
-            <FormField id="evidence-program" label={copy.program}>
-              <NativeSelect id="evidence-program" value={values.program} disabled={isNewVersion} onChange={(event) => update('program', event.target.value)}>
+            <FormField id="evidence-program" label={copy.program} error={message('program')}>
+              {/* Typed, with the programmes already used as suggestions: no programme list ships with the app. */}
+              <Input
+                id="evidence-program"
+                list="evidence-program-options"
+                value={values.program}
+                disabled={isNewVersion}
+                aria-invalid={errors.program ? true : undefined}
+                onChange={(event) => update('program', event.target.value)}
+              />
+              <datalist id="evidence-program-options">
                 {programs.map((program) => (
-                  <option key={program} value={program}>
-                    {program}
-                  </option>
+                  <option key={program} value={program} />
                 ))}
-              </NativeSelect>
+              </datalist>
             </FormField>
             <FormField id="evidence-expires" label={copy.expiresOn} error={message('expiresOn')}>
               <Input id="evidence-expires" type="date" value={values.expiresOn} aria-invalid={errors.expiresOn ? true : undefined} onChange={(event) => update('expiresOn', event.target.value)} />

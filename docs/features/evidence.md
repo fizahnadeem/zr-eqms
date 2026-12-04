@@ -31,7 +31,7 @@ One place for every document that proves a criterion. Each file is uploaded once
 8. **New version** (EVD-2): uploading a new file keeps the full history and processes the new file.
 9. **Delete**: needs confirmation. It removes the file, every version, the extracted text, its vectors and AI summary, the links, and every AI verdict quoting it. It is audited.
 
-In demo mode (no session) the same screen runs on the client store with sample records and a simulated 1.5 s processing step.
+In demo mode (no session) the same screen runs on the client store. It starts empty, with a simulated 1.5 s processing step and no AI suggestions. Programme is typed, with programmes already used offered as suggestions.
 
 ## Frontend
 - Route: `app/(app)/evidence/page.tsx`. The view is wrapped in `Suspense` because it reads search params.
@@ -94,7 +94,14 @@ In demo mode (no session) the same screen runs on the client store with sample r
   - The API runs in `tenant_session()`; the worker connection is scoped to the job's university.
   - Another university's document, tag or criterion returns 404.
 - **Audit**: `evidenceUploaded`, `evidenceVersioned`, `evidenceDeleted`, `evidenceLinked`, `tagAccepted`, `tagRejected`. Details carry the version number and file kind, never text.
-- **Deletion** (EVD-3): one `DELETE` statement cascades to versions, chunks and links; the files are removed after commit. Backups expire within 3 days (phase 6).
+- **Deletion** (EVD-3): one `DELETE` statement cascades to versions, chunks and links; the files are removed after commit. Backups expire within 3 days (phase 6, `deploy/vm/OPERATIONS.md`). "Delete my data" also deletes every document the person created ([settings.md](settings.md)).
+
+## Expiry reminders (phase 6)
+- Every day at 07:00 (`eqms-reminders.timer`, `deploy/vm/scripts/reminders.sh`), `python -m app.cli send-expiry-reminders` emails each active uploader whose documents expire within 30 days (`REMINDER_DAYS`). It sends one email per person listing code, title and date, in English and Arabic, with a link to Evidence.
+- Each document is reminded once per expiry date (`documents.expiry_reminded_for`, migration 0006). A new version with a new date gets a new reminder. Expired documents and suspended or deleted uploaders get none.
+- It runs as `eqms_app` one university at a time, so row-level security applies. Output and logs are counts only.
+- Test: `api/tests/test_reminders.py`.
+- Limit: the "Evidence expiry" switch in Settings, Notifications is not stored on the server yet, so every uploader gets reminders.
 
 ## Data and privacy
 - Held: the file, its display name, uploader name, and the redacted text chunks.
@@ -145,4 +152,4 @@ Worker memory peak with 20 scans across 10 threads (OCR concurrency 2) was 196 M
 - **Images inside DOCX** are not OCR'd.
 - **AI suggestions** use the document's first 24,000 characters and the 12 nearest criteria.
 - **Planned work**:
-  - Expiry reminder emails, backup expiry and full deletion proof: phase 6.
+  - Done in phase 6: expiry reminder emails (below), backup expiry and the full deletion proof ([settings.md](settings.md)).

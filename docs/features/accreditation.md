@@ -11,12 +11,12 @@
 Shows how ready each accreditation framework is, criterion by criterion. Each AI verdict is backed by a verified quote, and a person decides before the verdict counts.
 
 ## User flows
-Signed in, the screens show the university's imported frameworks. In demo mode (no session) they show the labelled sample frameworks and keep reviews in the browser.
+Frameworks are the university's own records, so every screen needs a session. Without one, the list asks you to sign in; no sample frameworks ship.
 
 1. **Framework list** (`/accreditation`):
    - **Signed in:** the imported framework versions, each with criteria count, import date and **readiness**, and an **Open** link.
    - QA Directors and University Admins can **Import framework** from a JSON file (format below). Importing the same code and version again is refused; each new version is kept alongside the old.
-   - **Demo mode:** the sample framework cards, labelled as sample data.
+   - **No session:** an empty state asking you to sign in.
 2. **Framework page** (`/accreditation/<framework id>`):
    - Readiness, how many criteria are reviewed and how many AI verdicts are waiting.
    - **Evaluate all criteria with AI** (Review right): queues one evaluation per criterion; the page refreshes until all are done.
@@ -28,18 +28,17 @@ Signed in, the screens show the university's imported frameworks. In demo mode (
    3. The reviewer accepts, changes (choosing a verdict) or rejects. Changing or rejecting needs a note. If a newer verdict arrived meanwhile, the decision is refused until the reviewer has read it.
    4. Without an AI verdict, the reviewer can still record a verdict with **Change verdict**, or ask for an evaluation.
    5. Each decision is a new entry in **Decision history**, sets the criterion's status, updates readiness and writes an audit entry.
-4. **Self-study** (ACC-3, demo mode only until phase 8): one narrative per criterion; `EV-001` codes become citation links.
+4. **Self-study** (ACC-3): the editor (`self-study-editor.tsx`) is built but not mounted until the self-study backend (phase 8).
 
 Readiness weights met as 1 and partly met as 0.5, by criterion weight. A criterion's status comes only from its latest human review and is **Unclear** until someone decides: an AI verdict alone never counts (rule 3.2.8).
 
 ## Frontend
-- Routes: `app/(app)/accreditation/page.tsx`, `[frameworkId]/page.tsx`, `[frameworkId]/[criterionId]/page.tsx`. A UUID that is not a sample framework renders the live screens when signed in.
+- Routes: `app/(app)/accreditation/page.tsx`, `[frameworkId]/page.tsx`, `[frameworkId]/[criterionId]/page.tsx`. Framework and criterion pages accept only UUIDs and need a session; anything else is not found.
 - Live components (`features/accreditation/components/`): imported-frameworks, import-framework-dialog, live-framework-detail, live-standards-tree, live-criterion-review, review-history
-- Shared with demo mode: verdict-suggestion-panel, verdict-review-form (calls the API through `onSubmit` when live), criterion-status-badge, mock-review
-- Demo components: framework-cards, framework-detail, standards-tree, criterion-review, self-study-editor, self-study-section-list
+- Shared: verdict-suggestion-panel, verdict-review-form (calls the API through `onSubmit`), criterion-status-badge, mock-review
+- Not mounted until phase 8: self-study-editor, self-study-section-list
 - Data: `use-imported-frameworks.ts`, `use-live-framework.ts`, `use-live-criterion.ts` (both refresh every 3 s while an evaluation runs); types in `live-types.ts`; `live-utils.ts` maps live records onto the shapes the readiness score, mock reviewer and suggestion panel already use
 - Logic: `utils.ts` (`readinessScore`, `verifyQuote`, `checkSuggestion`, `applyReviews`, `splitAroundQuote`)
-- Demo data: `data.ts` (frameworks), `verdicts.ts` (AI suggestions). NCAAA-5.1 is a deliberate paraphrase, so the failed-verification path is visible in the demo. Reviews live in the client store (`lib/store/actions/accreditation.ts`).
 - Permissions: `canReview` (evaluate and decide), `canAdminister` (import), `canEdit`, `canApprove`
 - States: loading (`aria-busy`), not found, error with retry, evaluating, evaluation failed with code, no verdict, outdated verdict, read-only
 - i18n: `lib/i18n/{en,ar}/accreditation.ts` (`imported`, `live`, `verdict` blocks)
@@ -64,7 +63,7 @@ Readiness weights met as 1 and partly met as 0.5, by criterion weight. A criteri
   - `weight` is 0 to 100 and defaults to 1.
   - The same `code` and `version` imported twice gives `409 framework_version_exists`.
 - **Tables** (migration `0003`): `frameworks` and `criteria`, with row-level security. A criterion belongs to its framework by `(university_id, framework_id)`.
-- **Seed**: `seed-demo` imports the five sample frameworks from `api/app/seed/frameworks.json`, the same data as `features/accreditation/data.ts`, into the demo university.
+- **Seed**: `seed-demo` imports the five sample frameworks from `api/app/seed/frameworks.json`, into the demo university.
 - **Frontend**:
   - `features/accreditation/components/imported-frameworks.tsx` and `import-framework-dialog.tsx`
   - `features/accreditation/use-imported-frameworks.ts`
@@ -112,4 +111,3 @@ Retrieve, evaluate, verify, review (2-architecture.md 2.5); full detail in [ai-e
 - Evaluation runs only when a reviewer asks for it. New evidence does not re-evaluate criteria by itself; **Evaluate again** does.
 - Reasoning is written in English, also for Arabic evidence. Quotes stay in the original language.
 - The self-study tab and its approval workflow come with the self-study backend (phase 8).
-- Gaps (`gap` text) exist only in the sample data; live criteria show the verdict rationale instead.

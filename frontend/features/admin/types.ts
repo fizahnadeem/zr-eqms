@@ -35,6 +35,7 @@ export const AUDIT_ACTIONS = [
   'recordsExported',
   'accountSuspended',
   'deletionRequested',
+  'universityDeleted',
   // Sign-in and user administration (phase 3, written by the API).
   'signedIn',
   'signedOut',

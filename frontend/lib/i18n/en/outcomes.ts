@@ -72,5 +72,4 @@ export const enOutcomes = {
     attainmentRow: '{course} {clo}: {percent}% ({attained} of {students} students at or above {threshold}%)',
   },
   program: 'Program',
-  sampleNotice: 'Outcome statements and attainment values are sample data.',
 }

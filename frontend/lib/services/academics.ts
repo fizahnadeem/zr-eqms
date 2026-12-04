@@ -1,29 +1,23 @@
-// Service functions return sample data. Replace their bodies with API calls when the backend exists.
-import { BANK_QUESTIONS, CURRICULUM_VERSIONS, EARLY_WARNINGS, FACULTY_PROFILES, RUBRICS } from '@/features/academics/data'
-import type {
-  BankQuestion,
-  CurriculumVersion,
-  EarlyWarning,
-  FacultyProfile,
-  Rubric,
-} from '@/features/academics/types'
+// Academics (ACD-1, phase 10) has no backend yet: every list is empty until it does. Replace these bodies with API
+// calls then; the screens already handle empty lists.
+import type { BankQuestion, CurriculumVersion, EarlyWarning, FacultyProfile, Rubric } from '@/features/academics/types'
 
 export async function getCurriculumVersions(): Promise<CurriculumVersion[]> {
-  return CURRICULUM_VERSIONS
+  return []
 }
 
 export async function getBankQuestions(): Promise<BankQuestion[]> {
-  return BANK_QUESTIONS
+  return []
 }
 
 export async function getRubrics(): Promise<Rubric[]> {
-  return RUBRICS
+  return []
 }
 
 export async function getFacultyProfiles(): Promise<FacultyProfile[]> {
-  return FACULTY_PROFILES
+  return []
 }
 
 export async function getEarlyWarnings(): Promise<EarlyWarning[]> {
-  return EARLY_WARNINGS
+  return []
 }

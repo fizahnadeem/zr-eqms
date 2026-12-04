@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
-import { EVIDENCE_SEED } from '@/features/evidence/data'
+import type { EvidenceItem } from '@/features/evidence/types'
 import { expiryStateOf } from '@/features/evidence/utils'
+import { addDays, today } from '@/lib/clock'
 import { hasAcceptedExtension, validateUpload, type UploadFormValues } from '@/features/evidence/validation'
 import { MAX_UPLOAD_MB } from '@/lib/constants'
 
@@ -22,15 +23,16 @@ test.describe('upload validation (EVD-1, rule 3.4)', () => {
 })
 
 test.describe('expiry (EVD-2)', () => {
-  test('derives expiry state from the demo date (2026-12-03)', () => {
-    const byId = Object.fromEntries(EVIDENCE_SEED.map((item) => [item.id, expiryStateOf(item)]))
-    expect(byId['EV-001']).toBe('none')
-    expect(byId['EV-003']).toBe('expired')
-    expect(byId['EV-007']).toBe('expiring')
-    expect(byId['EV-009']).toBe('expired')
+  // Built in the test: the app ships no sample records.
+  const item = (expiresOn: string | null): EvidenceItem => ({
+    id: 'EV-001', title: 'T', type: 'policy', program: 'P', fileName: 'f.pdf', sizeKb: 1, owner: 'O', expiresOn,
+    uploadedAt: '2026-01-01', processing: 'ready', language: 'en', scanned: false, tags: [], versions: [],
   })
 
-  test('one file can link to many criteria', () => {
-    expect(EVIDENCE_SEED.some((item) => item.tags.length > 1)).toBe(true)
+  test('derives expiry state from today (30-day window)', () => {
+    expect(expiryStateOf(item(null))).toBe('none')
+    expect(expiryStateOf(item(addDays(today(), 200)))).toBe('valid')
+    expect(expiryStateOf(item(addDays(today(), 17)))).toBe('expiring')
+    expect(expiryStateOf(item(addDays(today(), -3)))).toBe('expired')
   })
 })

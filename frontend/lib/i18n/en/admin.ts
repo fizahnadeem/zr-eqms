@@ -1,8 +1,6 @@
 export const enAdmin = {
   title: 'Administration',
   description: 'Manage users and their roles, review the audit trail and export records.',
-  sampleNotice:
-    'Users and audit entries are sample data. Role changes and exports stay in this session until the backend is connected.',
   restricted: 'Administration is limited to QA Directors and University Admins. Switch the role in the top bar to continue.',
   restrictedSignedIn: 'Administration is limited to QA Directors and University Admins.',
   liveNotice: 'Users and the audit log come from your university’s live records. Every change is audited.',
@@ -85,6 +83,7 @@ export const enAdmin = {
       recordsExported: 'Exported records',
       accountSuspended: 'Suspended account',
       deletionRequested: 'Requested data deletion',
+      universityDeleted: 'Deleted a university',
       signedIn: 'Signed in',
       signedOut: 'Signed out',
       userInvited: 'Invited user',

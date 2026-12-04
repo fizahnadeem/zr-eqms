@@ -3,8 +3,6 @@ import type { enDashboard } from '../en/dashboard'
 export const arDashboard: typeof enDashboard = {
   title: 'لوحة المعلومات',
   description: 'الجاهزية والمخاطر المفتوحة والمواعيد النهائية لدورة الاعتماد الحالية.',
-  context: '{university} · {campus} · {cycle}',
-  sampleNotice: 'الدرجات والرؤى والاتجاهات والمواعيد بيانات تجريبية للعرض.',
   readiness: {
     title: 'جاهزية الاعتماد',
     description: 'درجة مرجحة عبر جميع معايير الإطار المختار.',

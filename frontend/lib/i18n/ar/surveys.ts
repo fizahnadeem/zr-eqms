@@ -3,8 +3,6 @@ import type { enSurveys } from '../en/surveys'
 export const arSurveys: typeof enSurveys = {
   title: 'الاستبيانات',
   description: 'أنشئ الاستبيانات وأرسلها عبر البريد الإلكتروني أو واتساب أو رابط، وراجع الردود مع المحاور الذكية والمشاعر.',
-  sampleNotice:
-    'الأسئلة والردود وأعداد الإرسال بيانات تجريبية. تبقى التعديلات في هذه الجلسة حتى يتم ربط الخادم.',
   tabs: {
     builder: 'المنشئ',
     distribution: 'الإرسال',

@@ -31,6 +31,8 @@ AuditAction = Literal[
     "frameworkImported",
     "evaluationRequested",
     "verdictReviewed",
+    "deletionRequested",
+    "universityDeleted",
 ]
 
 

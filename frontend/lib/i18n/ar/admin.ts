@@ -3,8 +3,6 @@ import type { enAdmin } from '../en/admin'
 export const arAdmin: typeof enAdmin = {
   title: 'الإدارة',
   description: 'إدارة المستخدمين وأدوارهم ومراجعة سجل التدقيق وتصدير السجلات.',
-  sampleNotice:
-    'المستخدمون وإدخالات التدقيق بيانات تجريبية. تبقى تغييرات الأدوار والتصدير في هذه الجلسة حتى يتم ربط الخادم الخلفي.',
   restricted: 'الإدارة مقصورة على مديري ضمان الجودة ومسؤولي الجامعة. غيّر الدور من الشريط العلوي للمتابعة.',
   restrictedSignedIn: 'الإدارة مقصورة على مديري ضمان الجودة ومسؤولي الجامعة.',
   liveNotice: 'المستخدمون وسجل التدقيق من السجلات الفعلية لجامعتك. يُسجَّل كل تغيير.',
@@ -87,6 +85,7 @@ export const arAdmin: typeof enAdmin = {
       recordsExported: 'صدّر سجلات',
       accountSuspended: 'علّق حساباً',
       deletionRequested: 'طلب حذف البيانات',
+      universityDeleted: 'حذف جامعة',
       signedIn: 'سجّل الدخول',
       signedOut: 'سجّل الخروج',
       userInvited: 'دعا مستخدماً',

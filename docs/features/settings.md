@@ -2,19 +2,74 @@
 
 | | |
 |---|---|
-| Requirement IDs | EVD-3 |
-| Phase | Frontend: 1 · Backend: 6 |
-| Status | Frontend: built · Backend: not built |
+| Requirement IDs | EVD-3, rule 3.4 ("deletion must cover files, text, embeddings and backups"), NFR "deletion promise 7 days" |
+| Phase | Frontend: 1 and 6 · Backend: 6 |
+| Status | Frontend: built · Backend: built ("Delete my data", operator deletion of a university, backup expiry) |
+| Owner roles | Every signed-in person deletes their own data. Whole universities: the operator, on the VM. |
+
+## Purpose
+A person can remove themselves and what they put into EQMS, and see when the last backup copy expires. The demo promise is "gone everywhere, backups included, within 7 days".
 
 ## User flows
-1. Profile, institution defaults, notification preferences, and a roles matrix showing all six roles and four rights.
-2. **Privacy and data** (EVD-3):
-   1. "Request deletion" asks for confirmation.
-   2. Once confirmed, it shows the request date and the due date, 7 days later. The request is audited.
-3. **Reset demo data** restores the sample records in this browser.
+1. Profile, institution defaults, notification preferences, and a roles matrix showing all six roles and four rights. Evidence expiry reminders are emailed by the server ([evidence.md](evidence.md)). The other notification switches are kept in the browser only for now.
+2. **Privacy and data**, signed in (EVD-3):
+   1. The panel says what will be deleted and that backup copies expire within 3 days.
+   2. **Request deletion** opens a confirmation. **Yes, delete my data** deletes at once. The person is signed out and lands on the sign-in page with "Your account and data have been deleted. Backup copies expire by {date}." A confirmation email goes to the deleted address.
+   3. The only active administrator of a university is refused, with a message to invite another QA Director or University Admin first. Nothing is deleted.
+   4. On failure nothing is deleted, and the panel says so.
+3. **Privacy and data**, demo mode: the request is recorded in the browser store with a due date 7 days later, and audited locally. **Reset demo data** clears this browser's demo records back to empty.
 
-## Backend (not built)
-`POST /api/me/deletion` queues deletion of the user's files, extracted text, embeddings and personal records. Backups expire within 3 days, so the 7-day promise holds. Required test: deletion (rule 3.6).
+## What is deleted
+| Data | What happens |
+|---|---|
+| Documents the person created | Deleted with every version, extracted text chunk, vector, criterion link and AI verdict quoting them. Files are removed from disk after commit. |
+| Versions they uploaded to someone else's document | The document stays. Their name on the version becomes "Deleted user". |
+| Their name in the audit log and on review decisions | Replaced by "Deleted user". The entries stay, so the history of decisions stands. |
+| Account, sign-in links, sessions | Deleted. The email address can be invited again. |
+| Backups | Kept 3 days (`BACKUP_RETENTION_DAYS`), so no backup holds the data after `backupsClearBy`, inside the 7-day promise. For an immediate request the operator runs `backup.sh --purge-all` (`deploy/vm/OPERATIONS.md`). |
+
+Kept: a `deletion_requests` row (pseudonymous user id, role, counts, dates) and a `deletionRequested` audit entry with counts and the backup expiry date, so the university can show the request was carried out.
+
+## Frontend
+- `features/settings/components/privacy-settings.tsx`: live and demo modes, confirmation dialog, error states
+- `features/settings/use-delete-my-data.ts`: `POST /v1/me/deletion`, then `/sign-in?deleted=<date>`
+- `app/sign-in/page.tsx`: the deletion notice (the date is checked against `YYYY-MM-DD`)
+- Copy: `lib/i18n/{en,ar}/settings.ts` (`privacy.live`), `lib/i18n/{en,ar}/auth.ts` (`deleted`)
+- `BACKUP_RETENTION_DAYS` and `DELETION_WINDOW_DAYS` in `lib/constants.ts`
+
+## Backend
+- Endpoint: `POST /v1/me/deletion` (`api/app/routers/me.py`; any signed-in user, CSRF header). See `docs/API_CONTRACT.md`.
+- Service: `api/app/services/privacy.py`, which checks for the last administrator and calls `erase_user()`.
+- Migration `0005_data_deletion.py`:
+  - `erase_user(uuid)`, `SECURITY DEFINER`, owned by `eqms_owner`, executable by `eqms_app`. It works only inside the caller's university. The service roles still cannot update the audit log or delete users directly.
+  - `deletion_requests` table (row-level security)
+- Email: `emails.deletion_confirmed` (English and Arabic), kind `deletion_confirmed`. The log line carries the kind and outcome only.
+- Operator, whole university: `python -m app.cli delete-university SLUG --confirm SLUG`. It deletes every tenant row by cascade and the university's files folder, and audits `universityDeleted` as a platform event with counts.
+- Audit entries: `deletionRequested`, `universityDeleted`.
+
+## Data and privacy
+- The deletion record names no one. The confirmation email is sent once to the address being deleted, and is not stored outside the outbox or the mail server.
+- Logs carry counts and codes only. `scripts/check-logs.sh` scans every container log for document text, identifiers, addresses and tokens.
 
 ## Tests
-`frontend/tests/e2e/auth-settings-admin.spec.ts`
+- `api/tests/test_privacy.py` (database):
+  - deletion reaches files, text, vectors and the account
+  - the name is gone from the audit log and the version uploader
+  - another person's document stays
+  - the session ends; the deletion is recorded; a confirmation email is sent
+  - the last administrator is refused, and CSRF is required
+  - `erase_user()` does not cross universities
+  - `eqms_app` cannot rewrite the audit log or delete users itself
+  - the operator deletes a whole university, rows and files, and university A is untouched
+- `deploy/vm/scripts/deletion-check.sh` (stack, over the public URL):
+  - upload, then text and vectors are stored
+  - a backup holds the data
+  - delete; the live system is clear
+  - a backup older than the retention is removed by the next run, and a fresh backup holds nothing of the person
+- `frontend/scripts/stack-deletion-check.mjs` (stack, browser): deletion from Settings, the sign-in notice, the session ends, and the email is sent
+- `frontend/tests/e2e/auth-settings-admin.spec.ts` (demo mode)
+
+## Known limits and next steps
+- An administrator cannot yet delete another person's data from Administration. Today that is the person's own action, or the operator's for a whole university.
+- `documents.owner_name` is free text ("QA Office"). If someone typed a person's name there, it is not changed.
+- Access expiry with automatic deletion 7 days later comes in phase 9 (pilot readiness).

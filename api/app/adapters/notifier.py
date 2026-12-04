@@ -20,7 +20,7 @@ class Message:
     to: str
     subject: str
     body: str
-    kind: str  # "login_link" or "invitation"
+    kind: str  # "login_link", "invitation", "deletion_confirmed" or "alert"
     html: str | None = None
 
 

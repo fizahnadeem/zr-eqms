@@ -3,7 +3,6 @@ import type { enCourseFiles } from '../en/course-files'
 export const arCourseFiles: typeof enCourseFiles = {
   title: 'ملفات المقررات',
   description: 'اكتمال قائمة المراجعة وتغطية المخرجات وتقارير المقررات المصوغة بالذكاء الاصطناعي.',
-  sampleNotice: 'المقررات وقوائم المراجعة ومسودات التقارير بيانات تجريبية. تبقى التغييرات في هذه الجلسة حتى يتم ربط الخادم.',
   list: {
     title: 'المقررات',
     description: 'افتح المقرر لاستكمال ملفه ومراجعة تقريره.',

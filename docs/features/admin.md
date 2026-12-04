@@ -44,6 +44,8 @@ When signed in, a notice says the data is live. Users and the audit log come fro
 - **Audit entries** (`services/audit.py`):
   - written: `userInvited`, `roleChanged`, `accountSuspended`, `accountReactivated`
   - `signedIn` and `signedOut` come from sign-in
+  - `deletionRequested` comes from "Delete my data" (actor "Deleted user", counts only; [settings.md](settings.md)); `universityDeleted` is an operator event with no university, so no university sees it
+  - after "Delete my data", that person's past entries show "Deleted user" as the actor
   - each entry records actor id and name, action, target and time, and never document text
 - **Table**: `audit_log` (append-only; no role has UPDATE or DELETE). `university_id` is nullable only for operator actions without a tenant.
 

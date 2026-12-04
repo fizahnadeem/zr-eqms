@@ -29,6 +29,8 @@ class Document(IdMixin, TenantMixin, CreatedAtMixin, Base):
     program: Mapped[str] = mapped_column(String(200))
     owner_name: Mapped[str] = mapped_column(String(200))
     expires_on: Mapped[date | None] = mapped_column(Date)
+    # The expiry date a reminder was sent for (migration 0006, services/reminders.py).
+    expiry_reminded_for: Mapped[date | None] = mapped_column(Date)
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

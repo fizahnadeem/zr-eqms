@@ -4,7 +4,7 @@
 |---|---|
 | Requirement IDs | OBE-1, OBE-2 |
 | Phase | Frontend: 0–1 · Backend: 7 |
-| Status | Frontend: built on sample data · Backend: not built |
+| Status | Frontend: built; with no data source yet the screen shows the shared empty state (no sample records ship) · Backend: not built |
 | Owner roles | Edit mapping and import marks: editor roles. Read only: External Reviewer, University Admin. |
 
 ## Purpose

@@ -78,6 +78,7 @@ USERS = {
     "a-admin": ("a", "qaDirector", "active"),
     "a-faculty": ("a", "faculty", "invited"),
     "a-suspended": ("a", "dean", "suspended"),
+    "a-coordinator": ("a", "programCoordinator", "active"),
     "b-admin": ("b", "universityAdmin", "active"),
     "b-faculty": ("b", "faculty", "active"),
     "b-qa": ("b", "qaDirector", "active"),
