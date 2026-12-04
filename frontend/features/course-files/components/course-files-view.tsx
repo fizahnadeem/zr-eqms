@@ -1,42 +1,52 @@
 'use client'
 
-import { useState } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { EmptyState } from '@/components/shared/empty-state'
+import { ErrorState } from '@/components/shared/error-state'
+import { useSession } from '@/features/auth/session-context'
 import { CourseDetail } from '@/features/course-files/components/course-detail'
 import { CourseList } from '@/features/course-files/components/course-list'
-import { EmptyState } from '@/components/shared/empty-state'
-import { ReadOnlyNotice } from '@/components/shared/read-only-notice'
-import { usePermissions } from '@/lib/hooks/use-permissions'
+import { useCourseFiles } from '@/features/course-files/use-course-files'
 import { useI18n } from '@/lib/i18n/i18n-context'
-import { updateCourseFile } from '@/lib/store/actions'
-import { useEqmsStore } from '@/lib/store/eqms-store'
 
+/** Course files are live-only (phase 7). The open file is in the address (?id=), so it can be linked and printed. */
 export function CourseFilesView() {
   const { dict } = useI18n()
-  const { canEdit, canApprove } = usePermissions()
-  const courses = useEqmsStore((state) => state.courseFiles)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  const selected = courses.find((course) => course.id === selectedId) ?? null
-
-  if (courses.length === 0) {
-    // Course files come with phase 7 (CRS-1); demo mode has none.
-    return <EmptyState title={dict.courseFiles.emptyCourses} description={dict.common.notConnected} />
+  const session = useSession()
+  if (!session) {
+    return <EmptyState title={dict.courseFiles.signedOut.title} description={dict.courseFiles.signedOut.description} />
   }
+  return <LiveCourseFiles />
+}
 
-  if (selected) {
+function LiveCourseFiles() {
+  const { dict } = useI18n()
+  const router = useRouter()
+  const pathname = usePathname()
+  const selectedId = useSearchParams().get('id')
+  const { files, state, reload } = useCourseFiles()
+  const open = (id: string | null) => router.push(id ? `${pathname}?id=${encodeURIComponent(id)}` : pathname)
+
+  if (selectedId) {
     return (
-      <div className="space-y-4">
-        {!canEdit && <ReadOnlyNotice message={dict.courseFiles.detail.readOnly} />}
-        <CourseDetail
-          key={selected.id}
-          course={selected}
-          canEdit={canEdit}
-          canApprove={canApprove}
-          onChange={updateCourseFile}
-          onBack={() => setSelectedId(null)}
-        />
-      </div>
+      <CourseDetail
+        key={selectedId}
+        courseId={selectedId}
+        onBack={() => {
+          open(null)
+          void reload()
+        }}
+      />
     )
   }
-
-  return <CourseList courses={courses} onOpen={setSelectedId} />
+  if (state === 'error') return <ErrorState onRetry={() => void reload()} />
+  if (state === 'loading') {
+    return (
+      <p aria-busy="true" className="text-sm text-muted-foreground">
+        {dict.common.loading}
+      </p>
+    )
+  }
+  if (files.length === 0) return <EmptyState title={dict.common.emptyTitle} description={dict.courseFiles.emptyCourses} />
+  return <CourseList files={files} onOpen={open} />
 }

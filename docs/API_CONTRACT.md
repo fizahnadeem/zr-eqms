@@ -9,7 +9,7 @@ Built in phase 2 (`api/`). The API is never public: Caddy routes to web, and web
 | Method | Path | Response | Notes |
 | --- | --- | --- | --- |
 | `GET` | `/health` | `200 {"status":"ok"}` | Docker liveness. No secret needed and no database call. |
-| `GET` | `/v1/status` | `200 {"status":"ok"\|"unavailable","database":"ok"\|"unavailable","migration":"0005"\|null}` | Readiness. |
+| `GET` | `/v1/status` | `200 {"status":"ok"\|"unavailable","database":"ok"\|"unavailable","migration":"0007"\|null}` | Readiness. |
 
 ### Sign-in (`/v1/auth`, phase 3)
 
@@ -105,6 +105,31 @@ Any signed-in user, for themselves only (EVD-3). See `docs/features/settings.md`
 | --- | --- | --- | --- | --- |
 | `POST` | `/v1/me/deletion` | none (CSRF header) | `200 {"requestedAt","completedAt","backupsClearBy","documentsDeleted","filesDeleted"}`. Carried out at once: the documents the caller created (with versions, text, vectors, links and verdicts) and their files are deleted, their name is replaced by "Deleted user" in the audit log, reviews and version uploader, and the account and its sessions are deleted. The session cookie is cleared, a confirmation email is sent, and `deletionRequested` is audited with counts only. `backupsClearBy` is the time plus `BACKUP_RETENTION_DAYS` (3). | `409 last_administrator` (the only active QA Director or University Admin), `403 csrf_invalid`, `401` |
 
+### Outcomes (`/v1`, phase 7)
+
+Everyone in the university can read these. Mapping and marks need the Edit right. Importing a programme needs the Administer right. Attainment figures are exact fractions rounded half up to one decimal; `null` means no marks yet. Method and import formats: `docs/features/outcomes.md`.
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/programs` | none | `200 [{"id","code","name","courseCount"}]` | |
+| `GET` | `/v1/programs/{id}` | none | `200 ProgramDetail`: `{"id","code","name","passThreshold","peos":[{"code","statement"}],"plos":[PloOut],"courses":[CourseOut],"trend":[{"term","attainment","plos"}]}`. `PloOut` is `{"id","code","statement","bloom","target","peos","attainment","attained"}`. `CourseOut` is `{"id","code","title","term","instructor","clos":[CloOut],"ploAttainment","lastImport","marksRows","students"}`. `CloOut` is `{"id","code","statement","target","contributions","students","attainment","attained"}`. | `404 program_not_found` |
+| `POST` | `/v1/programs` | the programme import JSON (`docs/features/outcomes.md`) | `201 ProgramDetail`. Creates a course file for each course. Audits `programImported`. | `409 program_exists`, `422 invalid_request`, `403` |
+| `PUT` | `/v1/clos/{cloId}/plos/{ploId}` | `{"level":0..3}` (0 removes the link) | `204`. Audits `mappingChanged` with `from` and `to`. | `404 outcome_not_found` (also for a PLO of another programme), `403` |
+| `POST` | `/v1/courses/{id}/marks` | `{"csv"}` (2 MB at most) | `201 {"rows","students","course":CourseOut}`. Replaces the course's marks in one transaction. Audits `marksImported` with counts. | `422 invalid_marks` with `fields: ["row:<line>:<reason>"]`, `422 no_rows`, `422 too_many_rows`, `404 course_not_found`, `409 course_file_locked`, `403` |
+
+### Course files (`/v1/course-files`, phase 7)
+
+`{id}` is the course offering's id. Details: `docs/features/course-files.md`.
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/course-files` | none | `200 [{"id","code","title","term","program","instructor","itemsDone","itemsTotal","requiredRemaining","reportStatus"}]` | |
+| `GET` | `/v1/course-files/{id}` | none | `200` the summary plus `{"items":[{"key","required","done","doneBy","doneAt"}],"outcomes":CourseOut,"narrative","sources","approvedBy","approvedAt"}` | `404 course_file_not_found` |
+| `PATCH` | `/v1/course-files/{id}/items/{key}` | `{"done"}` | `204`. Audits `courseFileUpdated`. Needs Edit. | `404 checklist_item_not_found`, `409 course_file_locked`, `403` |
+| `PUT` | `/v1/course-files/{id}/report` | `{"narrative","sources"?}` | `204`. The status becomes `drafted`, or `empty` if the text is empty. Audits `courseReportSaved`. Needs Edit. | `409 course_file_locked`, `422`, `403` |
+| `POST` | `/v1/course-files/{id}/report/draft` | `{"locale":"en"\|"ar"}` | `200 {"narrative","sources"}`: fixed sentences filled with the course's figures. No AI is used, and nothing is stored. Needs Edit. | `404`, `403` |
+| `POST` | `/v1/course-files/{id}/report/approve` | none | `204`. Locks the checklist, the report and the course's marks. Audits `courseReportApproved`. Needs Approve. | `409 required_items_remaining`, `409 report_not_saved`, `409 course_file_locked`, `403` |
+
 ## Implemented endpoints (web)
 
 ### `/api/v1/*` (same-origin API proxy)
@@ -171,9 +196,10 @@ All internal pages sit under the `(app)` route group and read data through `lib/
 | `/accreditation/[frameworkId]` | Accreditation | `getFramework(id)`; self-study sections from the client store |
 | `/accreditation/[frameworkId]/[criterionId]` | Criterion review | `getFramework(id)`; AI suggestions from `features/accreditation/verdicts.ts`; reviews in the client store |
 | `/evidence` (`?id=EV-001` opens a record) | Evidence library | Signed in: `/api/v1/evidence`, `/api/v1/frameworks`. Demo: client store, starting empty |
-| `/outcomes` | Outcomes OBE | `lib/services/outcomes.ts`: empty until phase 7, so the empty state shows |
+| `/outcomes` | Outcomes OBE | Signed in: `/api/v1/programs`, `/api/v1/programs/{id}`, `/api/v1/clos/…`, `/api/v1/courses/{id}/marks`. Signed out: empty state |
 | `/academics` | Academics | `getCurriculumVersions()`, `getBankQuestions()`, `getRubrics()`, `getFacultyProfiles()`, `getEarlyWarnings()` |
-| `/course-files` | Course files | Client store, empty until phase 7 |
+| `/course-files` (`?id=` opens a file) | Course files | Signed in: `/api/v1/course-files…`. Signed out: empty state |
+| `/course-files/[id]/print` | Course file export | `/api/v1/course-files/{id}`; print or save as PDF |
 | `/audits` | Audits and actions | `getAudits()`, `getChecklists()`, `getFindings()`, `getRisks()` |
 | `/surveys` | Surveys | `getSurveys()`, `getSurveyResponses(id)`, `getThemeInsights(id)`, `getDistributionStats(id)` |
 | `/kpis` | KPIs | `getKpis()`, `getKpiQuestions()` |

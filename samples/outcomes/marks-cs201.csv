@@ -1,0 +1,12 @@
+student_id,course_code,assessment,clo_code,mark_percent
+S01,CS201,Assignment 1,CLO1,100
+S01,CS201,Final,CLO1,60
+S02,CS201,Assignment 1,CLO1,45
+S02,CS201,Final,CLO1,54
+S03,CS201,Assignment 1,CLO1,50
+S03,CS201,Final,CLO1,50
+S06,CS201,Assignment 1,CLO1,70
+S06,CS201,Final,CLO1,20
+S01,CS201,Project,CLO2,90
+S02,CS201,Project,CLO2,60
+S03,CS201,Project,CLO2,30

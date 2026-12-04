@@ -1,11 +1,10 @@
 // Initial state of the client store used in demo mode (no backend session). It starts empty: no sample records
-// are shipped. Signed in, screens with a backend read the API instead.
+// are shipped. Signed in, screens with a backend read the API instead. Outcomes and course files are live-only
+// (phase 7): they have no demo slice.
 import type { CriterionReview, SelfStudySection } from '@/features/accreditation/types'
 import type { AdminUser, AuditEntry } from '@/features/admin/types'
-import type { CourseFile } from '@/features/course-files/types'
 import type { InsightStatus } from '@/features/dashboard/types'
 import type { EvidenceItem } from '@/features/evidence/types'
-import type { CloOutcome, MarksImportRecord } from '@/features/outcomes/types'
 import type { RoleId } from '@/lib/permissions'
 
 export interface DeletionRequest {
@@ -23,9 +22,6 @@ export interface EqmsState {
   reviews: Record<string, CriterionReview>
   completedActions: string[]
   auditLog: AuditEntry[]
-  clos: CloOutcome[]
-  marksImports: MarksImportRecord[]
-  courseFiles: CourseFile[]
   users: AdminUser[]
   deletionRequest: DeletionRequest | null
   notificationsRead: boolean
@@ -39,9 +35,6 @@ export const seedState: EqmsState = {
   reviews: {},
   completedActions: [],
   auditLog: [],
-  clos: [],
-  marksImports: [],
-  courseFiles: [],
   users: [],
   deletionRequest: null,
   notificationsRead: false,

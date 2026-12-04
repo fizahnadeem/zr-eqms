@@ -12,6 +12,11 @@ including "Al Noor University (sample)" and its contact details, which exist to 
 | `evidence/mixed-syllabus.docx` | English and Arabic | DOCX paragraphs and table |
 | `evidence/kpi-dataset.xlsx` | English and Arabic | XLSX cells |
 
+| File | What it is |
+|---|---|
+| `outcomes/program.json` | A sample programme: 2 PEOs, 3 PLOs, 2 course offerings, 5 CLOs and their CLO-to-PLO weights (import format in `docs/features/outcomes.md`). `seed-demo` imports it. |
+| `outcomes/marks-cs101.csv`, `outcomes/marks-cs201.csv` | Marks for the two courses, invented student IDs. Imported, they reproduce the hand-checked numbers in `docs/evaluation/attainment-worked-example.md` (phase 7 exit test). |
+
 Regenerate with the worker dev image (fonts and shaping are installed there):
 
 ```sh

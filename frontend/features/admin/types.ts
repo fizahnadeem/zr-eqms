@@ -46,6 +46,9 @@ export const AUDIT_ACTIONS = [
   'frameworkImported',
   'evaluationRequested',
   'verdictReviewed',
+  // Outcomes and course files (phase 7, written by the API).
+  'programImported',
+  'courseReportSaved',
 ] as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]

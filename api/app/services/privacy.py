@@ -2,7 +2,8 @@
 
 Carried out at once, in one transaction, by the erase_user() database function (migration 0005):
 - documents the person created, with every version, extracted text chunk, vector, link and verdict quoting them
-- their name wherever it was copied (audit log, reviews, version uploader), replaced by "Deleted user"
+- their name wherever it was copied (audit log, reviews, version uploader, marks imports, course-file
+  checklist and approval), replaced by "Deleted user"
 - the account itself, with its sign-in links and sessions
 
 The API removes the files after commit. Backups are kept BACKUP_RETENTION_DAYS (3), so the data has left every
@@ -22,6 +23,9 @@ from app.schemas.privacy import DeletionOut
 from app.services import audit
 
 ADMIN_ROLES = sorted(role.value for role in RIGHTS[Right.ADMINISTER])
+
+# Matches erase_user() in migration 0005.
+DELETED_LABEL = "Deleted user"
 
 
 async def _is_last_administrator(session: AsyncSession, actor: Principal) -> bool:
@@ -45,6 +49,13 @@ async def erase_me(
     documents = await session.scalar(
         select(func.count()).select_from(Document).where(Document.created_by == actor.user_id)
     )
+    # Names copied into outcome and course-file records (migration 0007); the records themselves stay.
+    for statement in (
+        "UPDATE mark_imports SET imported_by_label = :label WHERE imported_by = :id",
+        "UPDATE course_file_items SET done_by_label = :label WHERE done_by = :id",
+        "UPDATE course_files SET approved_by_label = :label WHERE approved_by = :id",
+    ):
+        await session.execute(text(statement), {"label": DELETED_LABEL, "id": actor.user_id})
     rows = await session.execute(text("SELECT storage_key FROM erase_user(:id)"), {"id": actor.user_id})
     keys = [key for (key,) in rows]
     # Carried out within the request, so requested and completed share the request time.
@@ -73,7 +84,7 @@ async def erase_me(
         "deletionRequested",
         university_id=actor.university_id,
         actor_id=None,
-        actor_label="Deleted user",
+        actor_label=DELETED_LABEL,
         target_type="user",
         target_id=str(actor.user_id),
         details={

@@ -1,12 +1,7 @@
-import type { CloOutcome, MarkRow } from './types'
+import type { CloOutcome, MarkProblem, MarkRow } from './types'
 
 const CLO_CODE_PATTERN = /^CLO\d+$/i
 const CSV_HEADER_PREFIX = 'student_id'
-
-export function averageAttainment(values: number[]): number {
-  if (values.length === 0) return 0
-  return Math.round(values.reduce((sum, value) => sum + value, 0) / values.length)
-}
 
 export function linkedPloCodes(clo: CloOutcome): string[] {
   return Object.entries(clo.contributions).flatMap(([ploCode, level]) => (level && level > 0 ? [ploCode] : []))
@@ -51,7 +46,7 @@ function parseMarkLine(line: string): MarkRow | null {
   return isValid ? { studentId, courseCode, assessment, cloCode: cloCode.toUpperCase(), markPercent } : null
 }
 
-/** A student "attains" a CLO when their mark is at or above this percentage. */
+/** A student achieves a CLO when their average mark is at or above this percentage (the programme can change it). */
 export const ATTAINMENT_THRESHOLD_PERCENT = 50
 
 export interface CloAttainmentResult {
@@ -64,8 +59,9 @@ export interface CloAttainmentResult {
 }
 
 /**
- * OBE-2: CLO attainment = share of students whose average mark across that CLO's assessments meets the threshold.
- * A student's marks for one CLO are averaged first, so extra assessments do not count a student twice.
+ * OBE-2 preview while a CSV is pasted: CLO attainment = share of students whose average mark across that CLO's
+ * assessments meets the threshold. Rules R1-R3 of docs/evaluation/attainment-worked-example.md; the saved figures
+ * come from the server (api/app/services/attainment.py), which rounds to one decimal instead of whole numbers.
  */
 export function computeCloAttainment(rows: MarkRow[], threshold = ATTAINMENT_THRESHOLD_PERCENT): CloAttainmentResult[] {
   const byClo = new Map<string, Map<string, number[]>>()
@@ -83,4 +79,14 @@ export function computeCloAttainment(rows: MarkRow[], threshold = ATTAINMENT_THR
       return { courseCode, cloCode, students: averages.length, attained, percent: Math.round((attained / averages.length) * 100) }
     })
     .sort((a, b) => `${a.courseCode}${a.cloCode}`.localeCompare(`${b.courseCode}${b.cloCode}`))
+}
+
+const ROW_ERROR = /^row:(\d+):([a-z_]+)$/
+
+/** The server's refused rows ("row:4:clo_unknown") as line numbers and reasons, in file order. */
+export function parseRowErrors(fields: string[]): { line: number; problem: MarkProblem }[] {
+  return fields.flatMap((field) => {
+    const match = ROW_ERROR.exec(field)
+    return match ? [{ line: Number(match[1]), problem: match[2] as MarkProblem }] : []
+  })
 }

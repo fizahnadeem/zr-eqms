@@ -1,16 +1,19 @@
 """Operator commands. Run inside the migrate container, which connects as the schema owner.
 
-python -m app.cli seed-demo        create the synthetic demo university and its sample frameworks (idempotent)
+python -m app.cli seed-demo        create the synthetic demo university, its sample frameworks and programme
+                                   (idempotent)
 python -m app.cli enqueue-smoke N  queue N demo AI jobs to prove the worker and provider end to end
 python -m app.cli add-user EMAIL NAME ROLE [--university demo]
 python -m app.cli import-framework FILE.json [--university demo]   import one framework version (ACC-1)
+python -m app.cli import-program FILE.json [--university demo]     import a programme with its outcomes (OBE-1)
 python -m app.cli delete-university SLUG --confirm SLUG   erase a whole university: rows and files (EVD-3)
 python -m app.cli mail-test (--check | --to ADDRESS)       check the email settings, or send one test email
 python -m app.cli send-alert SUBJECT < body.txt           email the operator (ALERT_EMAIL); used by the monitor
 python -m app.cli send-expiry-reminders [--days 30]      email uploaders whose evidence expires soon (daily timer)
 
 delete-university needs the schema owner and the files volume: run it in the migrate container with
--v eqms_evidence-files:/data/files (the full volume name; deploy/vm/OPERATIONS.md). mail-test and send-alert need no database, and
+-v eqms_evidence-files:/data/files (the full volume name; deploy/vm/OPERATIONS.md). mail-test and send-alert need no
+database, and
 send-expiry-reminders works as eqms_app one university at a time: run those in the api container, which has the
 email settings.
 """
@@ -35,14 +38,18 @@ from app.core.security import normalize_email
 from app.db.session import dispose_engine, system_session
 from app.routers.deps import build_notifier
 from app.schemas.frameworks import FrameworkImport
+from app.schemas.outcomes import ProgramImport
 from app.services import audit, emails
 from app.services import frameworks as frameworks_service
+from app.services import outcomes as outcomes_service
 from app.services.reminders import send_expiry_reminders
 
 DEMO_SLUG = "demo"
 # Synthetic tenant, matching the frontend's sample data (rule 3.2.1).
 DEMO_NAME = "Al Noor University (sample)"
 SAMPLE_FRAMEWORKS = Path(__file__).parent / "seed" / "frameworks.json"
+# Same file as samples/outcomes/program.json (frontend/tests/unit/outcomes.spec.ts checks they match).
+SAMPLE_PROGRAM = Path(__file__).parent / "seed" / "sample-program.json"
 
 
 async def _university_id(slug: str) -> uuid.UUID:
@@ -75,7 +82,27 @@ async def seed_demo() -> None:
     samples = await asyncio.to_thread(SAMPLE_FRAMEWORKS.read_text, encoding="utf-8")
     for item in json.loads(samples)["frameworks"]:
         imported += await _import(university_id, FrameworkImport.model_validate(item))
-    print(json.dumps({"seeded": DEMO_SLUG, "frameworksImported": imported}))
+    program = await asyncio.to_thread(SAMPLE_PROGRAM.read_text, encoding="utf-8")
+    programs = await _import_program(university_id, ProgramImport.model_validate_json(program))
+    print(json.dumps({"seeded": DEMO_SLUG, "frameworksImported": imported, "programsImported": programs}))
+
+
+async def _import_program(university_id: uuid.UUID, body: ProgramImport) -> int:
+    try:
+        async with system_session() as session:
+            await outcomes_service.import_program(session, university_id, None, body)
+    except ApiError as error:
+        if error.code == "program_exists":
+            return 0
+        raise
+    return 1
+
+
+async def import_program_file(path: str, university: str) -> None:
+    content = await asyncio.to_thread(Path(path).read_text, encoding="utf-8")
+    body = ProgramImport.model_validate_json(content)
+    imported = await _import_program(await _university_id(university), body)
+    print(json.dumps({"imported": bool(imported), "code": body.code}))
 
 
 async def import_framework_file(path: str, university: str) -> None:
@@ -226,6 +253,9 @@ async def main() -> None:
     framework = commands.add_parser("import-framework")
     framework.add_argument("file")
     framework.add_argument("--university", default=DEMO_SLUG)
+    program = commands.add_parser("import-program")
+    program.add_argument("file")
+    program.add_argument("--university", default=DEMO_SLUG)
     erase = commands.add_parser("delete-university")
     erase.add_argument("slug")
     erase.add_argument("--confirm", required=True)
@@ -251,6 +281,8 @@ async def main() -> None:
             await add_user(args.email, args.name, args.role, args.university)
         elif args.command == "import-framework":
             await import_framework_file(args.file, args.university)
+        elif args.command == "import-program":
+            await import_program_file(args.file, args.university)
         elif args.command == "delete-university":
             await delete_university(args.slug, args.confirm)
         elif args.command == "send-expiry-reminders":

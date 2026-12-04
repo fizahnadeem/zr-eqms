@@ -32,8 +32,16 @@ Update after every session.
   - signed-in profile and university name are read-only (Save said "saved" and stored nothing); Arabic product name typo fixed; evidence empty state no longer mentions filters when there are none
   - new stack checks: `frontend/scripts/stack-crawl-check.mjs`, `frontend/scripts/stack-api-probe.mjs`
   - checks: 55 api and 63 worker tests, 135 frontend tests, all six stack checks, log scan clean
-- Feature backends built: platform and operations, sign-in and roles, administration, evidence (with expiry reminders), framework import, accreditation status and review, AI evaluation, data deletion. Others still use the client store.
-- Next: owner deploys to the VM (`deploy/vm/OPERATIONS.md`, section 1) and runs the acceptance there; Vertex AI set-up and the Gemini evaluation run; then phase 7 (outcomes and course files)
+- Phase 7 (outcomes and course files) built on branch `phase-7`:
+  - programmes with PEOs, PLOs, course offerings and CLOs (migration 0007, 10 tenant tables); mapping matrix with levels 1-3, audited; `import-program` command; the demo seed adds the BSCS sample programme
+  - marks CSV import per course: all or nothing, line-numbered errors, student IDs replaced by an HMAC (`student_ref`), replaces the course's marks, history kept
+  - attainment rules R1-R9 (`api/app/services/attainment.py`, exact fractions, round half up at display only), hand-worked in `docs/evaluation/attainment-worked-example.md`
+  - course files: 10-item checklist (8 required), report draft from fixed sentences (en, ar), save, approve (locks checklist, report and marks), print page for PDF
+  - live Outcomes and Course Files screens; old client-store slices removed
+  - checks: 70 api and 63 worker tests, 24 unit and 138 Playwright tests, `stack-outcomes-check.mjs` (every worked-example figure through the UI) and the crawl pass
+  - exit test not yet done (owner step): a QA expert signs the worked example and answers its questions
+- Feature backends built: platform and operations, sign-in and roles, administration, evidence (with expiry reminders), framework import, accreditation status and review, AI evaluation, data deletion, outcomes and course files. Others still use the client store.
+- Next: QA expert sign-off for phase 7; owner merges `phase-6`, `phase-6-fixes`, `phase-7`; deploys to the VM (`deploy/vm/OPERATIONS.md`, section 1); Vertex AI set-up and the Gemini evaluation run; then phase 8
 
 ## Decisions
 | Decision | Detail |
@@ -76,6 +84,8 @@ Update after every session.
 | Releases | `scripts/release.sh <tag>`: backup, build images tagged with the version, start, wait for the monitor; `rollback.sh [--restore]` |
 | Line endings | `.gitattributes` keeps LF; Python edits on Windows must write with `newline='
 '` (CRLF broke shell scripts in containers) |
+| Attainment | Equal assessment weights; student CLO score = mean of their marks; pass threshold per programme (default 50); programme PLO pools CLOs (not an average of courses); exact fractions, round half up for display only; open to QA expert review |
+| Student IDs | Never stored: HMAC-SHA256 of university id and student id, key derived from the proxy secret |
 | Dates | `frontend/lib/clock.ts` uses the real date (the fixed demo date went with the sample data); tests use dates relative to today |
 
 ## HR to education mapping
@@ -114,3 +124,4 @@ Update after every session.
 | 2026-12-04 | Phase 6: data deletion (person and university), backups and restore, monitor with alerts, expiry reminders, mail test, release and rollback, shared-platform layout, acceptance script; all 7 acceptance items pass locally in both layouts; phase 5 pushed to GitHub (SHA-256 repo) | Owner: deploy to the VM and run acceptance with real SMTP; Vertex AI; then phase 7 |
 | 2026-12-04 | Phase 6 fixes on branch `phase-6-fixes`: analytics 404s, admin 403s, stale-tab sessions, settings save that stored nothing, Arabic brand typo, evidence empty-state copy; new crawl and API probe checks. Rule from now on: never push to main; one branch per phase | Owner: review and merge `phase-6` and `phase-6-fixes`; deploy to the VM |
 | 2026-12-04 | Removed all frontend sample data: empty services and store, empty states, live-only accreditation, real clock, programme typed on upload; e2e reworked (135 tests) and stack checks pass | Owner: deploy to the VM; Vertex AI; then phase 7 |
+| 2026-12-04 | Phase 7 on branch `phase-7`: programmes, outcomes, mapping, marks import with pseudonymised IDs, attainment R1-R9 with a hand-worked example, course files with checklist, report, approval lock and print export; live screens; stack outcomes check and crawl pass | QA expert signs `docs/evaluation/attainment-worked-example.md`; owner merges branches; deploy to the VM |

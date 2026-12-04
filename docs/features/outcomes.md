@@ -3,38 +3,105 @@
 | | |
 |---|---|
 | Requirement IDs | OBE-1, OBE-2 |
-| Phase | Frontend: 0–1 · Backend: 7 |
-| Status | Frontend: built; with no data source yet the screen shows the shared empty state (no sample records ship) · Backend: not built |
-| Owner roles | Edit mapping and import marks: editor roles. Read only: External Reviewer, University Admin. |
+| Phase | Frontend: 0–1, 7 · Backend: 7 |
+| Status | Built (phase 7). Signed in, the screen reads and writes the database through the API. Signed out (demo mode) it shows an empty state; no sample records ship in the app. The sample programme is seeded on the server for the demo university. |
+| Owner roles | Read: everyone in the university. Change the mapping and import marks: Edit right (QA Director, Dean, Programme Coordinator, Faculty). Import a programme: Administer right (QA Director, University Admin). |
 
 ## Purpose
-Maintains PEO, PLO and CLO statements, the CLO-to-PLO mapping matrix with weights, and attainment calculated from marks.
+Keeps a programme's PEO, PLO and CLO statements and the CLO-to-PLO mapping with weights. It also calculates CLO and PLO attainment from imported marks, by a fixed, hand-checkable method.
 
 ## User flows
-1. PEOs, PLOs (target, attainment, Bloom level) and CLOs in separate tabs.
-2. **Mapping matrix** (OBE-1): set each CLO's contribution to each PLO (none, low, medium or high, weights 0 to 3). Changes persist and are audited.
-3. **Attainment** tab: course-by-PLO heatmap against target, plus a term trend.
-4. **Marks import** (OBE-2):
-   1. Paste CSV with columns `student_id, course_code, assessment, clo_code, mark_percent`.
-   2. Rows are validated; invalid ones are counted and skipped.
-   3. CLO attainment is computed live: the share of students whose average mark on that CLO is at least 50%.
+1. Choose a programme. Tabs: **PEOs**, **PLOs** (target, Bloom level, programme attainment with attained or not), **CLOs** (per course offering, with students and attainment), **Mapping**, **Attainment**, **Marks import**.
+2. **Mapping matrix** (OBE-1): set each CLO's contribution to each PLO: none, low (1), medium (2) or high (3). Each change is saved at once, confirmed by a toast, and audited as `mappingChanged` with the old and new level. PLO figures recalculate.
+3. **Attainment**: a course-by-PLO table against each PLO's target, programme PLO figures, and a term trend.
+4. **Marks import** (OBE-2), one course offering at a time:
+   1. Choose the course, then choose a CSV file (2 MB at most) or paste one.
+   2. The screen shows a local preview of CLO attainment, rounded to whole numbers. The server's figure is the official one.
+   3. Import. The import is all or nothing: if any row is wrong, nothing is stored and every refused row is listed with its line number and reason.
+   4. A new import replaces that course's marks. Import history (rows, students, who, when) is kept.
+   5. Imports are refused once the course file is approved (`course_file_locked`).
+
+## Import formats
+
+**Programme** (`POST /v1/programs` or `python -m app.cli import-program FILE.json`), sample `samples/outcomes/program.json`:
+```json
+{ "code": "BSCS", "name": "…", "passThreshold": 50,
+  "peos": [{ "code": "PEO1", "statement": "…" }],
+  "plos": [{ "code": "PLO1", "statement": "…", "bloom": "apply", "target": 70, "peos": ["PEO1"] }],
+  "courses": [{ "code": "CS101", "title": "…", "term": "2025-26 Fall", "instructor": "…",
+                "clos": [{ "code": "CLO1", "statement": "…", "target": 70, "plos": { "PLO1": 3 } }] }] }
+```
+Codes are unique within their list, and (course code, term) is unique. A PLO may name only PEOs in the file, and a CLO may map only to PLOs in the file. Each course row is one offering, so the same course in another term is another row. Terms appear in the trend in file order.
+
+**Marks CSV**, samples `samples/outcomes/marks-cs101.csv` and `marks-cs201.csv`:
+```
+student_id,course_code,assessment,clo_code,mark_percent
+S01,CS101,Quiz 1,CLO1,70
+```
+- `mark_percent` is 0 to 100, with at most 2 decimals.
+- Every row's `course_code` must be the chosen course.
+- Each (student, assessment, CLO) may appear only once.
+- At most 20,000 rows and 2 MB.
+- A refused row is reported as `row:<line>:<reason>`. The reasons are `columns`, `student_id`, `course_mismatch`, `assessment`, `clo_unknown`, `mark_invalid` and `duplicate`.
+
+**Student IDs are never stored.** Each is replaced by `student_ref`: the first 32 hex characters of HMAC-SHA256 over `<university id>:<student id>`. The key is derived from the server secret, so the same student keeps the same reference across imports.
+
+## Attainment method
+The rules are R1–R9 in `docs/evaluation/attainment-worked-example.md`, which also works through the sample by hand.
+1. **R1.** A student's CLO score is the mean of that student's marks on the CLO. A missing mark is left out, not counted as 0.
+2. **R2.** The student achieves the CLO when the score is at least the programme's pass threshold (default 50).
+3. **R3.** CLO attainment = achievers ÷ students with marks on that CLO.
+4. **R4.** The CLO is attained when its attainment is at least the CLO's target (default 70).
+5. **R5.** Course PLO attainment = the mean of the course's mapped CLO attainments, weighted by mapping level (1–3). CLOs with no marks are left out.
+6. **R6.** Programme PLO attainment pools every mapped CLO across courses the same way. It is not an average of course figures.
+7. **R7.** The PLO is attained when its attainment is at least the PLO's target.
+8. **R8.** The trend for each term is the mean of that term's course PLO figures.
+9. **R9.** All arithmetic is exact (fractions). Rounding (half up, one decimal) happens only for display, and targets compare the exact value.
+
+Step 1 runs in SQL as an exact sum and count per student and CLO. The rest is `api/app/services/attainment.py`, which has no database code.
 
 ## Frontend
-- Route: `app/(app)/outcomes/page.tsx`
-- Components: `features/outcomes/components/*`
-- Logic: `features/outcomes/utils.ts`: `parseMarksCsv`, `computeCloAttainment`, `ATTAINMENT_THRESHOLD_PERCENT`
-- State: `lib/store/actions/outcomes.ts`
+- Route: `app/(app)/outcomes/page.tsx` → `features/outcomes/components/outcomes-view.tsx`
+- Components:
+  - `outcome-tables.tsx`: PEO, PLO and CLO tables
+  - `mapping-matrix.tsx`
+  - `attainment-view.tsx`
+  - `marks-import.tsx`
+  - `attainment-badge.tsx`: the status is given in words as well as colour
+- Data: `features/outcomes/use-outcomes.ts`, which uses `/api/v1/programs…`
+- Logic: `features/outcomes/utils.ts`:
+  - `parseMarksCsv` and `computeCloAttainment` for the local preview
+  - `parseRowErrors` reads the server's refused rows
 
-## Backend (not built)
-- `GET/PUT /api/outcomes/mapping`
-- `POST /api/marks/import`: validates, stores Mark rows keyed by pseudonymised student id
-- `GET /api/attainment?course=`
-- Tables: Program, Course, Outcome, Mapping, Assessment, Mark
-- The attainment calculation must match `computeCloAttainment`, and a QA expert must confirm it (phase 7 exit test)
+## Backend
+- Routes:
+  - `api/app/routers/outcomes.py`: `GET/POST /v1/programs`, `GET /v1/programs/{id}`, `PUT /v1/clos/{clo}/plos/{plo}`, `POST /v1/courses/{id}/marks`. Full details in `docs/API_CONTRACT.md`.
+- Services:
+  - `services/outcomes.py`: import, read, mapping
+  - `services/marks.py`: CSV parsing, pseudonymising, all-or-nothing replace
+  - `services/attainment.py`: the pure calculation
+- Tables (migration 0007): `programs`, `peos`, `plos`, `courses`, `clos`, `clo_plo_links`, `mark_imports`, `marks`. Each has row-level security, and its foreign keys include the university.
+- Audit actions: `programImported`, `mappingChanged`, `marksImported`. Each records counts and codes only, never student IDs or marks.
+- Delete my data: the person's name in `mark_imports` is replaced by "Deleted user".
 
 ## Tests
-- Unit (hand-checked sample): `frontend/tests/unit/outcomes.spec.ts`
-- End to end: `frontend/tests/e2e/outcomes.spec.ts`
+- Calculation, no database: `api/tests/test_attainment.py`. It covers the worked example, the threshold boundary, weighting, pooling, the trend, rounding half up and exact comparison with targets.
+- API and database: `api/tests/test_outcomes.py`. It covers:
+  - the worked example end to end
+  - all-or-nothing import with line-numbered errors
+  - pseudonymised IDs
+  - mapping changes
+  - permissions
+  - tenant isolation
+  - locking after approval
+  - name removal on deletion
+- Frontend unit: `frontend/tests/unit/outcomes.spec.ts`. It checks that the preview matches the worked example, that the sample files equal the API's test data and seed, and that `parseRowErrors` reads the server's refused rows.
+- End to end: `frontend/tests/e2e/outcomes.spec.ts` covers the signed-out state.
+- Live stack: `frontend/scripts/stack-outcomes-check.mjs` imports a check programme, imports both CSVs through the UI and checks every figure in the worked example. It also checks the refused file, a mapping edit, Arabic, the audit log and roles, then deletes the check programme.
 
 ## Known limits and next steps
-Imported marks are not yet stored, and the heatmap still shows sample values. PLO attainment rolled up from CLO weights comes in phase 7.
+- **Exit test (owner step):** a QA expert reviews and signs `docs/evaluation/attainment-worked-example.md` and answers its open questions. These are assessment weighting, the 50% threshold, how students without marks are handled, pooled versus averaged PLOs, and the default targets.
+- Every assessment has equal weight. Weighted assessments would need a weight column and a rule change.
+- Statements, targets and courses cannot be edited in the app. Re-import under a new programme code, or ask the operator.
+- Rights are not yet limited to a person's own programme or courses: anyone with the Edit right can map and import for every programme in the university.
+- Terms are ordered by import order, not by date.

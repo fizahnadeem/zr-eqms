@@ -22,7 +22,7 @@ export const APP_ROUTES = [
 export const PUBLIC_ROUTES = ['/sign-in', '/transparency'] as const
 
 /** Screens whose module has no data source yet: they show the shared empty state (no sample records ship). */
-export const NOT_CONNECTED_ROUTES = ['/dashboard', '/outcomes', '/academics', '/course-files', '/surveys', '/kpis', '/audits', '/governance', '/vendors'] as const
+export const NOT_CONNECTED_ROUTES = ['/dashboard', '/academics', '/surveys', '/kpis', '/audits', '/governance', '/vendors'] as const
 export const NOT_CONNECTED = 'This module is not connected to a data source yet.'
 
 /** Fails the test on any uncaught page error or console error (hydration mismatches included). */

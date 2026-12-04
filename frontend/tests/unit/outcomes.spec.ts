@@ -1,5 +1,12 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { expect, test } from '@playwright/test'
-import { averageAttainment, computeCloAttainment, parseMarksCsv } from '@/features/outcomes/utils'
+import { checklistPercent } from '@/features/course-files/utils'
+import { computeCloAttainment, parseMarksCsv, parseRowErrors } from '@/features/outcomes/utils'
+
+// Tests run from frontend/ (pnpm test).
+const ROOT = path.resolve(process.cwd(), '..')
+const read = (file: string) => readFileSync(path.join(ROOT, file), 'utf8')
 
 // Hand-checked sample (OBE-2 acceptance: "matches a hand-checked sample").
 const SAMPLE = `student_id,course_code,assessment,clo_code,mark_percent
@@ -31,13 +38,38 @@ test.describe('marks import and attainment (OBE-2)', () => {
     ])
   })
 
+  test('the preview agrees with the phase 7 worked example (docs/evaluation/attainment-worked-example.md)', () => {
+    const rows = [...parseMarksCsv(read('samples/outcomes/marks-cs101.csv')).rows, ...parseMarksCsv(read('samples/outcomes/marks-cs201.csv')).rows]
+    // Same counts as the server; the preview rounds to whole numbers (66.7 shows as 67).
+    expect(computeCloAttainment(rows, 50).map((r) => [r.courseCode, r.cloCode, r.attained, r.students, r.percent])).toEqual([
+      ['CS101', 'CLO1', 3, 5, 60],
+      ['CS101', 'CLO2', 4, 5, 80],
+      ['CS201', 'CLO1', 2, 4, 50],
+      ['CS201', 'CLO2', 2, 3, 67],
+    ])
+  })
+
+  test('the sample files match the copies the API seeds and tests with', () => {
+    expect(read('samples/outcomes/program.json')).toBe(read('api/app/seed/sample-program.json'))
+    for (const name of ['marks-cs101.csv', 'marks-cs201.csv']) {
+      expect(read(`samples/outcomes/${name}`)).toBe(read(`api/tests/data/${name}`))
+    }
+  })
+
   test('respects a custom threshold and rounds percentages', () => {
     const rows = parseMarksCsv('A,C,X,CLO1,70\nB,C,X,CLO1,69\nD,C,X,CLO1,90').rows
     expect(computeCloAttainment(rows, 70)[0]).toMatchObject({ attained: 2, students: 3, percent: 67 })
   })
 
-  test('averageAttainment handles empty input', () => {
-    expect(averageAttainment([])).toBe(0)
-    expect(averageAttainment([70, 71])).toBe(71)
+  test('reads the server’s refused rows', () => {
+    expect(parseRowErrors(['row:3:course_mismatch', 'row:12:duplicate', 'file'])).toEqual([
+      { line: 3, problem: 'course_mismatch' },
+      { line: 12, problem: 'duplicate' },
+    ])
   })
+})
+
+test('course file checklist percent', () => {
+  expect(checklistPercent({ itemsDone: 0, itemsTotal: 0 })).toBe(0)
+  expect(checklistPercent({ itemsDone: 3, itemsTotal: 10 })).toBe(30)
 })
