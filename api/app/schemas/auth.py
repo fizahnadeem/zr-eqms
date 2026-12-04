@@ -18,6 +18,12 @@ class LinkRequested(CamelModel):
     link_minutes: int
 
 
+class DevUser(CamelModel):
+    email: str
+    name: str
+    role: str
+
+
 class VerifyRequest(CamelModel):
     token: str = Field(max_length=200)
 

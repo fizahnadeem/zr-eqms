@@ -57,3 +57,24 @@ def test_email_html_escapes_values_and_is_bilingual() -> None:
     assert 'dir="rtl"' in message.html and "تمت دعوتك" in message.body
     link = emails.login_link("x@example.test", "https://eqms.example/sign-in/verify#token=abc", 15)
     assert "15" in link.body and "#token=abc" in link.body
+
+
+def test_dev_sign_in_needs_the_flag_a_localhost_address_and_the_outbox() -> None:
+    from app.core.config import Settings
+
+    def enabled(**values: object) -> bool:
+        base: dict[str, object] = {
+            "database_url": "postgresql+psycopg://x:y@h/d",
+            "proxy_secret": "s" * 32,
+            "dev_sign_in": True,
+            "public_url": "https://eqms.localhost:8443",
+            "notifier": "outbox",
+        }
+        return Settings(**{**base, **values}).dev_sign_in_enabled  # type: ignore[arg-type]
+
+    assert enabled()
+    assert enabled(public_url="http://localhost:3000")
+    assert not enabled(dev_sign_in=False)
+    assert not enabled(public_url="https://eqms.zircomium.com")
+    assert not enabled(public_url="https://localhost.evil.example")
+    assert not enabled(notifier="smtp")

@@ -87,6 +87,8 @@ The API enforces these rights itself. The frontend checks only decide what to sh
 - **Audit**: `signedIn` and `signedOut` (`services/audit.py`).
 - **Operator CLI**: `python -m app.cli add-user EMAIL NAME ROLE [--university demo]` creates the first administrator. It is audited as `userInvited` by `operator`.
 
+- **Quick sign-in for local testing** (`DEV_SIGN_IN=true` in `deploy/vm/.env`): the sign-in page lists every user who can sign in, with one button each. `GET/POST /v1/auth/dev-sign-in` issues and redeems a sign-in link straight away, so the session, the activation of invited users and the `signedIn` audit entry are the real ones. The API serves it only when the flag is on, `PUBLIC_URL` is `localhost` or `*.localhost`, and `NOTIFIER=outbox`. Otherwise it answers 404 and the page shows nothing, so it cannot switch on for a real site (tests: `test_auth_units.py`, `test_auth_flow.py`). Set it back to `false`, or remove it, to test the emailed link.
+
 ## Data and privacy
 - Held per user: email, name, role, program, status, access expiry, last sign-in.
 - Logs contain a short hash of the email (`email_ref`), never the address, a token or a cookie.

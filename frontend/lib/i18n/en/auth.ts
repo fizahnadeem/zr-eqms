@@ -19,4 +19,7 @@ export const enAuth = {
   verifyFailedTitle: 'This link cannot be used',
   verifyFailed: 'The link is invalid, has expired or was already used. Request a new one.',
   requestNew: 'Request a new link',
+  devTitle: 'Quick sign-in (local testing)',
+  devNote: 'Shown only on this computer while DEV_SIGN_IN is on. No email is needed.',
+  devFailed: 'Could not sign in as that person. Their account may be suspended.',
 }

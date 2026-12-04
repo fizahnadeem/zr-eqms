@@ -3,6 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -51,6 +52,16 @@ class Settings(BaseSettings):
     # Days a backup is kept (deploy/vm/backup, BACKUP_RETENTION_DAYS). Erased data leaves every backup this many
     # days after deletion; the promise to users is 7 (EVD-3), so it must stay at 7 or less.
     backup_retention_days: int = Field(default=3, ge=1, le=7)
+
+    # Local testing only: one-click sign-in as any user, with no email (DEV_SIGN_IN=true in deploy/vm/.env).
+    dev_sign_in: bool = False
+
+    @property
+    def dev_sign_in_enabled(self) -> bool:
+        """Never on a real site: needs the flag, a *.localhost address and the email outbox."""
+        host = urlsplit(self.public_url).hostname or ""
+        local = host == "localhost" or host.endswith(".localhost")
+        return self.dev_sign_in and local and self.notifier == "outbox"
 
 
 @lru_cache

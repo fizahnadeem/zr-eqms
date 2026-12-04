@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { SampleNotice } from '@/components/shared/sample-notice'
+import { DevSignIn } from '@/features/auth/components/dev-sign-in'
 import { SignInForm } from '@/features/auth/components/sign-in-form'
 import { formatDate } from '@/lib/format'
 import { interpolate } from '@/lib/i18n/dictionaries'
@@ -43,6 +44,7 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
             <p className="text-sm leading-relaxed text-muted-foreground">{dict.auth.description}</p>
           </div>
           <SignInForm demoAvailable={!isAuthRequired()} />
+          {isAuthRequired() && <DevSignIn />}
         </div>
         <SampleNotice>{dict.auth.sampleNotice}</SampleNotice>
       </div>
