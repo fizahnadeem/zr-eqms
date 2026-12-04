@@ -90,6 +90,8 @@ export const enAdmin = {
       accountReactivated: 'Reactivated account',
       evidenceLinked: 'Linked evidence to a criterion',
       frameworkImported: 'Imported a framework',
+      programImported: 'Imported a program',
+      courseReportSaved: 'Saved course report',
       evaluationRequested: 'Asked the AI to evaluate criteria',
       verdictReviewed: 'Reviewed an AI verdict',
     },

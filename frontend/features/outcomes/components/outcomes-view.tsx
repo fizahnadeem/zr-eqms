@@ -1,60 +1,101 @@
 'use client'
 
+import { EmptyState } from '@/components/shared/empty-state'
+import { ErrorState } from '@/components/shared/error-state'
+import { NativeSelect } from '@/components/shared/native-select'
 import { ReadOnlyNotice } from '@/components/shared/read-only-notice'
+import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { AttainmentHeatmap } from '@/features/outcomes/components/attainment-heatmap'
+import { useSession } from '@/features/auth/session-context'
+import { AttainmentView } from '@/features/outcomes/components/attainment-view'
 import { MappingMatrix } from '@/features/outcomes/components/mapping-matrix'
 import { MarksImport } from '@/features/outcomes/components/marks-import'
 import { CloTable, PeoTable, PloTable } from '@/features/outcomes/components/outcome-tables'
-import type { MarkRow } from '@/features/outcomes/types'
+import { useOutcomes } from '@/features/outcomes/use-outcomes'
 import { usePermissions } from '@/lib/hooks/use-permissions'
 import { useI18n } from '@/lib/i18n/i18n-context'
-import { recordMarksImport, setContribution } from '@/lib/store/actions'
-import type { OutcomesData } from '@/lib/services/outcomes'
-import { useEqmsStore } from '@/lib/store/eqms-store'
 
-export function OutcomesView({ data }: { data: OutcomesData }) {
+/** Outcomes come only from the university's live records (phase 7); without a session there is nothing to show. */
+export function OutcomesView() {
   const { dict } = useI18n()
-  const tabs = dict.outcomes.tabs
-  const { canEdit } = usePermissions()
-  const clos = useEqmsStore((state) => state.clos)
-  const imports = useEqmsStore((state) => state.marksImports)
+  const session = useSession()
+  if (!session) return <EmptyState title={dict.outcomes.signedOut.title} description={dict.outcomes.signedOut.description} />
+  return <LiveOutcomes />
+}
 
-  function handleMarksImport(rows: MarkRow[]) {
-    recordMarksImport(rows.length)
+function LiveOutcomes() {
+  const { dict, format } = useI18n()
+  const copy = dict.outcomes
+  const { canEdit } = usePermissions()
+  const data = useOutcomes()
+  const { detail } = data
+
+  if (data.state === 'error') return <ErrorState onRetry={() => void data.reload()} />
+  if (data.state === 'ready' && data.programs.length === 0) {
+    return <EmptyState title={copy.empty.title} description={copy.empty.description} />
+  }
+  if (!detail) {
+    return (
+      <p aria-busy="true" className="text-sm text-muted-foreground">
+        {dict.common.loading}
+      </p>
+    )
   }
 
   return (
-    <div className="space-y-4">
-    {!canEdit && <ReadOnlyNotice />}
-    <Tabs defaultValue="peo">
-      <TabsList variant="line" className="flex-wrap">
-        <TabsTrigger value="peo">{tabs.peo}</TabsTrigger>
-        <TabsTrigger value="plo">{tabs.plo}</TabsTrigger>
-        <TabsTrigger value="clo">{tabs.clo}</TabsTrigger>
-        <TabsTrigger value="mapping">{tabs.mapping}</TabsTrigger>
-        <TabsTrigger value="attainment">{tabs.attainment}</TabsTrigger>
-        <TabsTrigger value="marks">{tabs.marks}</TabsTrigger>
-      </TabsList>
-      <TabsContent value="peo" className="pt-4">
-        <PeoTable peos={data.peos} />
-      </TabsContent>
-      <TabsContent value="plo" className="pt-4">
-        <PloTable plos={data.plos} />
-      </TabsContent>
-      <TabsContent value="clo" className="pt-4">
-        <CloTable clos={clos} />
-      </TabsContent>
-      <TabsContent value="mapping" className="pt-4">
-        <MappingMatrix clos={clos} plos={data.plos} disabled={!canEdit} onChange={setContribution} />
-      </TabsContent>
-      <TabsContent value="attainment" className="pt-4">
-        <AttainmentHeatmap courses={data.courseAttainment} plos={data.plos} trend={data.trend} />
-      </TabsContent>
-      <TabsContent value="marks" className="pt-4">
-        <MarksImport imports={imports} disabled={!canEdit} onImport={handleMarksImport} />
-      </TabsContent>
-    </Tabs>
+    <div className="space-y-4" aria-busy={data.state === 'loading' || undefined}>
+      {!canEdit && <ReadOnlyNotice />}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        {data.programs.length > 1 ? (
+          <div className="w-full max-w-sm space-y-2">
+            <Label htmlFor="outcomes-program">{copy.program}</Label>
+            <NativeSelect id="outcomes-program" value={data.programId ?? ''} onChange={(event) => void data.selectProgram(event.target.value)}>
+              {data.programs.map((program) => (
+                <option key={program.id} value={program.id}>
+                  {program.name}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+        ) : (
+          <p className="font-medium">{detail.name}</p>
+        )}
+        <p className="text-sm text-muted-foreground">{format(copy.passThreshold, { threshold: detail.passThreshold })}</p>
+      </div>
+      <Tabs defaultValue="plo">
+        <TabsList variant="line" className="flex-wrap">
+          <TabsTrigger value="peo">{copy.tabs.peo}</TabsTrigger>
+          <TabsTrigger value="plo">{copy.tabs.plo}</TabsTrigger>
+          <TabsTrigger value="clo">{copy.tabs.clo}</TabsTrigger>
+          <TabsTrigger value="mapping">{copy.tabs.mapping}</TabsTrigger>
+          <TabsTrigger value="attainment">{copy.tabs.attainment}</TabsTrigger>
+          <TabsTrigger value="marks">{copy.tabs.marks}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="peo" className="pt-4">
+          <PeoTable peos={detail.peos} />
+        </TabsContent>
+        <TabsContent value="plo" className="pt-4">
+          <PloTable plos={detail.plos} />
+        </TabsContent>
+        <TabsContent value="clo" className="pt-4">
+          <CloTable courses={detail.courses} />
+        </TabsContent>
+        <TabsContent value="mapping" className="pt-4">
+          <MappingMatrix courses={detail.courses} plos={detail.plos} disabled={!canEdit} onChange={data.setMapping} />
+        </TabsContent>
+        <TabsContent value="attainment" className="pt-4">
+          <AttainmentView courses={detail.courses} plos={detail.plos} trend={detail.trend} />
+        </TabsContent>
+        <TabsContent value="marks" className="pt-4">
+          <MarksImport
+            key={detail.id}
+            courses={detail.courses}
+            passThreshold={detail.passThreshold}
+            disabled={!canEdit}
+            onImport={data.importMarks}
+          />
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }

@@ -8,12 +8,18 @@ from app.models.evidence import Chunk, Document, DocumentVersion, EvidenceLink
 from app.models.framework import Criterion, Framework
 from app.models.job import Job, JobStatus
 from app.models.llm_usage import LlmUsage
+from app.models.outcomes import Clo, CloPloLink, Course, CourseFile, CourseFileItem, Mark, MarkImport, Peo, Plo, Program
 from app.models.university import University
 from app.models.user import User, UserStatus
 
 __all__ = [
     "AuditLog",
     "Chunk",
+    "Clo",
+    "CloPloLink",
+    "Course",
+    "CourseFile",
+    "CourseFileItem",
     "Criterion",
     "CriterionReview",
     "DeletionRequest",
@@ -25,6 +31,11 @@ __all__ = [
     "JobStatus",
     "LlmUsage",
     "LoginToken",
+    "Mark",
+    "MarkImport",
+    "Peo",
+    "Plo",
+    "Program",
     "University",
     "User",
     "UserSession",

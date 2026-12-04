@@ -32,10 +32,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         {dict.shell.skipToContent}
       </a>
-      <Sidebar collapsed={collapsed} onToggle={() => setCollapsed((value) => !value)} />
+      {/* Printing (course file export) shows the page content only. */}
+      <div className="contents print:hidden">
+        <Sidebar collapsed={collapsed} onToggle={() => setCollapsed((value) => !value)} />
+      </div>
       <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar onOpenPalette={() => setPaletteOpen(true)} onOpenAssistant={() => setAssistantOpen(true)} />
-        <main id="main-content" tabIndex={-1} className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <div className="contents print:hidden">
+          <Topbar onOpenPalette={() => setPaletteOpen(true)} onOpenAssistant={() => setAssistantOpen(true)} />
+        </div>
+        <main id="main-content" tabIndex={-1} className="flex-1 px-4 py-6 sm:px-6 lg:px-8 print:p-0">
           {children}
         </main>
       </div>

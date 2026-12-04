@@ -1,6 +1,6 @@
 # EQMS Data Model
 
-This document describes the entities used by the EQMS frontend (paths are relative to `frontend/`) and the database tables built so far. Users, sign-in and the audit log (phase 3), evidence, its extracted text and imported frameworks (phase 4), embeddings, AI verdicts and human reviews (phase 5), and records of carried-out data deletions (phase 6) are in the database. Every other module has no data source yet: its `lib/services/<module>.ts` returns empty lists, so the screen shows the empty state. No sample records ship in the app; the types below describe the shapes those modules will use. Per-feature details live in `docs/features/`.
+This document describes the entities used by the EQMS frontend (paths are relative to `frontend/`) and the database tables built so far. Users, sign-in and the audit log (phase 3), evidence, its extracted text and imported frameworks (phase 4), embeddings, AI verdicts and human reviews (phase 5), records of carried-out data deletions (phase 6), and programmes, outcomes, marks and course files (phase 7) are in the database. Every other module has no data source yet: its `lib/services/<module>.ts` returns empty lists, so the screen shows the empty state. No sample records ship in the app; the types below describe the shapes those modules will use. Per-feature details live in `docs/features/`.
 
 Conventions:
 - Dates are ISO strings (`YYYY-MM-DD`) unless noted. Timestamps are ISO 8601 strings.
@@ -8,7 +8,7 @@ Conventions:
 - Enumerations are string unions in each module's `types.ts`.
 - Bilingual text uses `LocalizedText` (`{ en, ar? }`). Module labels live in `lib/i18n/`.
 
-## Database (phases 2 to 6)
+## Database (phases 2 to 7)
 
 PostgreSQL 17 with pgvector. Migrations are in `api/migrations/` and are the only way the schema changes (rule 3.3). The full description is in `docs/features/platform.md`.
 
@@ -29,6 +29,16 @@ PostgreSQL 17 with pgvector. Migrations are in `api/migrations/` and are the onl
 | `verdicts` | yes | `criterion_id`, `status`, `suggested_status`, `verified`, `quote`, `rationale`, `confidence`, `document_id`, `chunk_id`, `page`, `passages`, `provider`, `model`, `job_id` | Phase 5. One row per evaluation (AI-2), written by the worker. Deleted with the document or chunk it cites. |
 | `criterion_reviews` | yes | `criterion_id`, `verdict_id`, `decision` (`accepted`, `changed`, `rejected`), `final_status`, `ai_status`, `note`, `reviewer_id`, `reviewer_label`, `reviewer_role` | Phase 5. Append-only human decisions (AI-3); the latest sets the criterion's status. `verdict_id` is set to null if the verdict is deleted. |
 | `deletion_requests` | yes | `user_id` (no foreign key: the user is gone), `role`, `documents_deleted`, `files_deleted`, `requested_at`, `completed_at`, `backups_clear_by` | Phase 6. One row per carried-out "Delete my data" (EVD-3). Identifiers and counts only, no name or email. |
+| `programs` | yes | `code` (unique per university), `name`, `pass_threshold` | Phase 7. One programme with its outcomes (OBE-1). |
+| `peos` | yes | `program_id`, `code`, `statement`, `position` | Phase 7. |
+| `plos` | yes | `program_id`, `code`, `statement`, `bloom`, `target`, `peo_codes`, `position` | Phase 7. |
+| `courses` | yes | `program_id`, `code`, `title`, `term`, `instructor`, `position` | Phase 7. One row per offering; (`program_id`, `code`, `term`) is unique. |
+| `clos` | yes | `course_id`, `code`, `statement`, `target`, `position` | Phase 7. |
+| `clo_plo_links` | yes | `clo_id`, `plo_id`, `level` (1–3) | Phase 7. The mapping matrix; no row means not mapped. |
+| `mark_imports` | yes | `course_id`, `row_count`, `student_count`, `imported_by`, `imported_by_label` | Phase 7. Import history, kept when marks are replaced. |
+| `marks` | yes | `course_id`, `import_id`, `clo_id`, `student_ref`, `assessment`, `mark_percent` (`numeric(5,2)`) | Phase 7. `student_ref` is an HMAC of the student ID; the ID itself is never stored. |
+| `course_files` | yes | `course_id` (unique), `report_status` (`empty`, `drafted`, `approved`), `narrative`, `sources`, `approved_by`, `approved_by_label`, `approved_at` | Phase 7 (CRS-1). Approval locks the file and the course's marks. |
+| `course_file_items` | yes | `course_file_id`, `item_key`, `required`, `done`, `done_by`, `done_by_label`, `done_at`, `position` | Phase 7. The 10-item checklist. |
 | `audit_log` | yes | `actor_id`, `actor_label`, `action`, `target_type`, `target_id`, `details` | Append-only for every service role. `action` uses the frontend's `AUDIT_ACTIONS` names. `university_id` may be null only for operator actions with no tenant (`universityDeleted`). Only `erase_user()` may rewrite `actor_label`, to "Deleted user". |
 
 `erase_user(user_id)` (migration 0005) is a `SECURITY DEFINER` function owned by `eqms_owner` and executable by `eqms_app`. Inside the caller's university only, it deletes the documents the person created (cascading to versions, chunks, vectors, links and verdicts), replaces their name in `audit_log`, `criterion_reviews` and `document_versions.uploaded_by_label`, deletes the user row (cascading to sign-in links and sessions) and returns the file keys to remove. A whole university is erased by the operator command `delete-university` (`ON DELETE CASCADE` from `universities`, then its files folder).
@@ -52,15 +62,20 @@ Roles are defined in `lib/permissions.ts` (`RoleId`): `qaDirector`, `dean`, `pro
 
 ## Outcomes OBE (`features/outcomes/types.ts`)
 
+Shapes of the phase 7 API (`api/app/schemas/outcomes.py`). Attainment is a percentage with one decimal, or `null` when there are no marks.
+
 | Entity | Key fields | Notes |
 | --- | --- | --- |
+| `ProgramSummary` | `id`, `code`, `name`, `courseCount` | |
+| `ProgramDetail` | `id`, `code`, `name`, `passThreshold`, `peos`, `plos`, `courses: CourseOffering[]`, `trend: TrendPoint[]` | |
 | `PeoStatement` | `code`, `statement` | Programme educational objective. |
-| `PloOutcome` | `code`, `statement`, `target`, `attainment`, `bloom` | Programme learning outcome. |
-| `CloOutcome` | `id`, `courseCode`, `code`, `statement`, `contributions: Partial<Record<PloCode, ContributionLevel>>` | Course learning outcome. `ContributionLevel` is `0` to `3`. |
-| `CourseAttainment` | `courseCode`, `values: Partial<Record<PloCode, number>>` | Attainment per course and PLO. |
-| `AttainmentTrendPoint` | `term`, `attainment` | Trend across terms. |
-| `MarkRow` | `studentId`, `courseCode`, `assessment`, `cloCode`, `markPercent` | Imported assessment marks. Student IDs are pseudonymised. |
-| `MarksImportRecord` | `id`, `rowCount`, `importedAt` | Import audit record. |
+| `PloOutcome` | `id`, `code`, `statement`, `bloom`, `target`, `peos`, `attainment`, `attained` | Programme learning outcome with programme attainment. |
+| `CloOutcome` | `id`, `code`, `statement`, `target`, `contributions: Partial<Record<string, ContributionLevel>>`, `students`, `attainment`, `attained` | Course learning outcome. `ContributionLevel` is `0` to `3`. |
+| `CourseOffering` | `id`, `code`, `title`, `term`, `instructor`, `clos`, `ploAttainment`, `lastImport`, `marksRows`, `students` | One course in one term. |
+| `TrendPoint` | `term`, `attainment`, `plos` | Mean of the term's course PLO figures. |
+| `MarkRow` | `studentId`, `courseCode`, `assessment`, `cloCode`, `markPercent` | A parsed CSV row, used for the local preview only. |
+| `MarksImportResult` | `rows`, `students`, `course` | |
+| `MarkProblem` | (union) | Reasons for a refused row: `columns`, `student_id`, `course_mismatch`, `assessment`, `clo_unknown`, `mark_invalid`, `duplicate`. |
 
 ## Academics (`features/academics/types.ts`)
 
@@ -78,10 +93,10 @@ Roles are defined in `lib/permissions.ts` (`RoleId`): `qaDirector`, `dean`, `pro
 
 | Entity | Key fields | Notes |
 | --- | --- | --- |
-| `CourseFile` | `id`, `code`, `title`, `program`, `instructor`, `checklist: ChecklistItem[]`, `outcomes: CourseOutcome[]`, `report: CourseReport` | One course file. |
-| `ChecklistItem` | `id`, `label`, `required`, `done` | |
-| `CourseOutcome` | `code`, `description`, `attainment` | |
-| `CourseReport` | `status: CourseReportStatus`, `narrative`, `sources: string[]` | `CourseReportStatus` is `empty`, `drafted` or `approved`. |
+| `CourseFileSummary` | `id` (the course offering's id), `code`, `title`, `term`, `program`, `instructor`, `itemsDone`, `itemsTotal`, `requiredRemaining`, `reportStatus` | `CourseReportStatus` is `empty`, `drafted` or `approved`. |
+| `CourseFileDetail` | the summary plus `items: ChecklistItem[]`, `outcomes: CourseOffering`, `narrative`, `sources`, `approvedBy`, `approvedAt` | |
+| `ChecklistItem` | `key: ChecklistKey`, `required`, `done`, `doneBy`, `doneAt` | 10 keys, 8 required. |
+| `ReportDraft` | `narrative`, `sources` | A draft built from fixed sentences, not stored until saved. |
 
 ## Evidence library (`features/evidence/types.ts`)
 
@@ -150,7 +165,7 @@ Roles are defined in `lib/permissions.ts` (`RoleId`): `qaDirector`, `dean`, `pro
 | Entity | Key fields | Notes |
 | --- | --- | --- |
 | `AdminUser` | `id`, `name`, `email`, `role: RoleId`, `program`, `status: AdminUserStatus`, `lastActive` | `AdminUserStatus` is `active`, `invited` or `suspended`. |
-| `AuditEntry` | `id`, `at`, `actor`, `action: AuditAction`, `target` | Append-only. `AuditAction` lists every audited write (31 types in `features/admin/types.ts`). |
+| `AuditEntry` | `id`, `at`, `actor`, `action: AuditAction`, `target` | Append-only. `AuditAction` lists every audited write (32 types in `features/admin/types.ts`). |
 
 ## Relationships
 
@@ -158,9 +173,9 @@ Roles are defined in `lib/permissions.ts` (`RoleId`): `qaDirector`, `dean`, `pro
 - `CriterionTag.criterionId` → `Criterion.id`
 - `Committee.id` ← `Meeting.committeeId` and `Decision.committeeId`
 - `Survey.id` ← `SurveyResponse.surveyId`, `ThemeInsight.surveyId`, `DistributionStat.surveyId`
-- `CloOutcome.courseCode` → `CourseFile.code`
-- `MarkRow.cloCode` → `CloOutcome.code`
+- `CourseOffering.clos` → `CloOutcome`; `CloOutcome.contributions` keys → `PloOutcome.code`
+- `CourseFileSummary.id` = `CourseOffering.id`
 
 ## Persistence status
 
-Signed in, users, the audit log, evidence, imported frameworks, AI verdicts and reviews come from the database through the API. Every other module, and the whole app in demo mode, keeps mutable state in the client store (`lib/store/eqms-store.ts`), saved in `localStorage` under `eqms.store.v2` so edits survive reloads in that browser. Every store write goes through `updateAudited`, which appends an `AuditEntry`. The store starts empty. Settings, Privacy and data, Reset demo data clears it.
+Signed in, users, the audit log, evidence, imported frameworks, AI verdicts and reviews, outcomes and course files come from the database through the API. Every other module, and the whole app in demo mode, keeps mutable state in the client store (`lib/store/eqms-store.ts`), saved in `localStorage` under `eqms.store.v2` so edits survive reloads in that browser. Every store write goes through `updateAudited`, which appends an `AuditEntry`. The store starts empty. Settings, Privacy and data, Reset demo data clears it.

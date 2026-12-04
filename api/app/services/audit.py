@@ -33,6 +33,12 @@ AuditAction = Literal[
     "verdictReviewed",
     "deletionRequested",
     "universityDeleted",
+    "programImported",
+    "mappingChanged",
+    "marksImported",
+    "courseFileUpdated",
+    "courseReportSaved",
+    "courseReportApproved",
 ]
 
 

@@ -13,8 +13,8 @@ A feature's file is written when its frontend is built and completed when its ba
 | Accreditation and criterion review | [accreditation.md](accreditation.md) | ACC-1 to ACC-4, AI-2, AI-3 | Built | Import (phase 4), AI evaluation and review (phase 5) built; self-study phase 8 |
 | Evidence library | [evidence.md](evidence.md) | EVD-1, EVD-2, EVD-3, AI-1, AI-3 | Built | Built (phases 4 to 6) |
 | AI evaluation pipeline | [ai-evaluation.md](ai-evaluation.md) | AI-1, AI-2, AI-3, rule 3.5 | In accreditation and evidence | Built (phase 5); Gemini awaiting a Vertex AI project |
-| Outcomes (OBE) | [outcomes.md](outcomes.md) | OBE-1, OBE-2 | Built | Phase 7 |
-| Course files | [course-files.md](course-files.md) | CRS-1 | Built | Phase 7 |
+| Outcomes (OBE) | [outcomes.md](outcomes.md) | OBE-1, OBE-2 | Built | Built (phase 7); QA expert sign-off pending |
+| Course files | [course-files.md](course-files.md) | CRS-1 | Built | Built (phase 7) |
 | Surveys | [surveys.md](surveys.md) | SUR-1 | Built | Phase 8 |
 | KPIs | [kpis.md](kpis.md) | KPI-1 | Built (sample) | Phase 8 |
 | Audits, actions and risks | [audits.md](audits.md) | AUD-1, RSK-1 | Built (sample) | Phase 8 |

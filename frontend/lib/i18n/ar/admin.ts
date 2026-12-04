@@ -92,6 +92,8 @@ export const arAdmin: typeof enAdmin = {
       accountReactivated: 'أعاد تفعيل حساب',
       evidenceLinked: 'ربط دليلاً بمعيار',
       frameworkImported: 'استورد إطاراً',
+      programImported: 'استورد برنامجاً',
+      courseReportSaved: 'حفظ تقرير مقرر',
       evaluationRequested: 'طلب تقييم المعايير بالذكاء الاصطناعي',
       verdictReviewed: 'راجع حكماً مقترحاً من الذكاء الاصطناعي',
     },

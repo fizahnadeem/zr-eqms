@@ -1,0 +1,37 @@
+{
+  "code": "BSCS",
+  "name": "BS Computer Science (sample)",
+  "passThreshold": 50,
+  "peos": [
+    { "code": "PEO1", "statement": "Graduates practise computing professionally and ethically in industry or research." },
+    { "code": "PEO2", "statement": "Graduates keep learning and take on leadership roles within five years." }
+  ],
+  "plos": [
+    { "code": "PLO1", "statement": "Apply knowledge of computing and mathematics to solve problems.", "bloom": "apply", "target": 70, "peos": ["PEO1"] },
+    { "code": "PLO2", "statement": "Design and evaluate software systems that meet stated needs.", "bloom": "create", "target": 70, "peos": ["PEO1"] },
+    { "code": "PLO3", "statement": "Communicate effectively and work in teams.", "bloom": "apply", "target": 60, "peos": ["PEO2"] }
+  ],
+  "courses": [
+    {
+      "code": "CS101",
+      "title": "Programming Fundamentals",
+      "term": "2025-26 Fall",
+      "instructor": "Dr. Sample Instructor",
+      "clos": [
+        { "code": "CLO1", "statement": "Write programs that use variables, conditions and loops.", "target": 70, "plos": { "PLO1": 3 } },
+        { "code": "CLO2", "statement": "Decompose a problem into functions and test them.", "target": 70, "plos": { "PLO1": 1, "PLO2": 2 } }
+      ]
+    },
+    {
+      "code": "CS201",
+      "title": "Software Engineering",
+      "term": "2025-26 Spring",
+      "instructor": "Dr. Sample Lecturer",
+      "clos": [
+        { "code": "CLO1", "statement": "Produce a design for a system from its requirements.", "target": 70, "plos": { "PLO2": 3 } },
+        { "code": "CLO2", "statement": "Present a team project clearly to an audience.", "target": 70, "plos": { "PLO3": 2 } },
+        { "code": "CLO3", "statement": "Write a peer review of another team's work.", "target": 70, "plos": { "PLO3": 1 } }
+      ]
+    }
+  ]
+}
