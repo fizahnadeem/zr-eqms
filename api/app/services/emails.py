@@ -111,3 +111,18 @@ def access_ending(to: str, last_day: str, university: str, sign_in_url: str) -> 
         kind="access_ending",
         html=_html("Your access ends soon", intro, intro_ar, "Sign in · تسجيل الدخول", sign_in_url, after),
     )
+
+
+def invoice(
+    to: str, university: str, number: str, amount: str, currency: str, period: str, due_on: str, view_url: str
+) -> Message:
+    intro = f"Invoice {number} for {university}: {currency} {amount} for {period}. Due {due_on}."
+    intro_ar = f"الفاتورة {number} لـ {university}: {amount} {currency} عن الفترة {period}. تاريخ الاستحقاق {due_on}."
+    after = "To pay or ask about this invoice, reply to info@zircomium.com. Your invoices are also in Administration."
+    return Message(
+        to=to,
+        subject=f"Invoice {number} · {BRAND}",
+        body=f"{intro}\n{intro_ar}\n\n{view_url}\n\n{after}\n\n{DEMO_NOTE}",
+        kind="invoice",
+        html=_html(f"Invoice {number}", intro, intro_ar, "View invoices · عرض الفواتير", view_url, after),
+    )

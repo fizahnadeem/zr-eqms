@@ -1,9 +1,11 @@
 // Phase 10 stack check (REG-1, regulators by region), through the Super Admin console of a running stack (outbox
 // notifier). A throwaway Super Admin signs in with the emailed link and an authenticator code (computed here from
 // the secret in the database, never printed); adds a regulator, uploads a rule document and imports a framework
-// version; creates a university with that regulator as primary. The university's first administrator then sees
-// only that regulator, downloads the document and has the framework; switching it off hides it; adding HEC as an
-// extra shows two. University sessions are refused by the console API. Run from frontend/:
+// version; creates a university on the Basic plan with that regulator as primary. The university's first
+// administrator then sees only that regulator, downloads the document and has the framework, and Basic's gates
+// hold. Switching the framework off hides it; HEC as an extra is refused on Basic and accepted after moving to Pro
+// (COM-1). An invoice goes from draft (console only) to sent (emailed, then shown in Administration) to paid.
+// University sessions are refused by the console API. Run from frontend/:
 // node scripts/stack-regulators-check.mjs. Everything it creates is deleted at the end.
 import { chromium } from '@playwright/test'
 import { createHmac } from 'node:crypto'
@@ -94,7 +96,7 @@ const call = (page, path, init = {}) =>
 function watch(page) {
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
-  page.on('console', (m) => m.type() === 'error' && !/status of (401|403|404|405|409|422)/.test(m.text()) && errors.push(m.text()))
+  page.on('console', (m) => m.type() === 'error' && !/status of (401|402|403|404|405|409|422)/.test(m.text()) && errors.push(m.text()))
   return errors
 }
 
@@ -227,22 +229,71 @@ const importAttempt = await call(uniPage, '/frameworks', {
 if (importAttempt.status !== 405) fail(`university import answered ${importAttempt.status}`)
 step('university sees only its regulator, downloads its document, has its framework; console API refused')
 
+// 4b. COM-1: a new university starts on Basic. Pro modules answer 402 and their pages say so.
+const me = (await call(uniPage, '/auth/me')).json
+if (me.plan !== 'basic' || me.features.length !== 0) fail(`new university plan ${me.plan} ${me.features}`)
+const kpis = await call(uniPage, '/kpis')
+if (kpis.status !== 402 || kpis.json?.error !== 'plan_required') fail(`kpis on basic answered ${kpis.status}`)
+await uniPage.goto(`${BASE}/kpis`)
+await uniPage.getByTestId('plan-gate').getByText('Not in your plan').waitFor()
+step('Basic plan: quality modules refused with plan_required and gated in the page')
+
 // 5. Switching the framework off hides it; adding HEC as an extra shows two regulators.
 await toggle.click()
 await page.getByText('Check Framework 2026 switched off.').waitFor()
 if ((await call(uniPage, '/frameworks')).json.length !== 0) fail('switched-off framework still visible')
 await page.getByRole('checkbox', { name: /Higher Education Commission \(HEC\)/ }).click()
 await page.getByRole('button', { name: 'Save regulators' }).click()
+await page.getByText('The Basic plan has one regulator.', { exact: false }).waitFor()
+await page.getByLabel('Plan', { exact: true }).selectOption('pro')
+await page.getByLabel('Renews on (optional)').fill('2027-08-31')
+await page.getByRole('button', { name: 'Save plan' }).click()
+await page.getByText('Plan saved.').waitFor()
+if ((await call(uniPage, '/kpis')).status !== 200) fail('kpis still refused on pro')
+await page.getByRole('button', { name: 'Save regulators' }).click()
 await page.getByText('Regulators saved.').waitFor()
 const both = (await call(uniPage, '/regulator')).json
 if (both.regulators.map((r) => r.code).sort().join() !== [CODE, 'pk-hec'].sort().join()) fail(`after extra: ${both.regulators.map((r) => r.code)}`)
-step('framework switched off disappears; extra regulator appears')
+step('framework switched off disappears; extras refused on Basic; on Pro the extra regulator appears')
+
+// 5b. COM-1 invoices: a draft stays in the console; sending emails the administrator; paid closes it.
+await page.getByRole('button', { name: 'New invoice' }).click()
+const invoiceForm = page.getByRole('dialog')
+await invoiceForm.getByLabel('Period from').fill('2027-01-01')
+await invoiceForm.getByLabel('Period to').fill('2027-12-31')
+await invoiceForm.getByLabel('Amount').fill('4800')
+await invoiceForm.getByLabel('Currency').selectOption('PKR')
+await invoiceForm.getByRole('button', { name: 'Save draft' }).click()
+const draftToast = await page.getByText(/^Invoice INV-\d{6} saved as a draft\.$/).textContent()
+const number = draftToast.match(/INV-\d{6}/)[0]
+if ((await call(uniPage, '/plan')).json.invoices.length !== 0) fail('the university sees a draft invoice')
+await page.getByRole('button', { name: 'Send', exact: true }).click()
+await page.getByText(`Invoice ${number} sent.`).waitFor()
+for (let i = 0; i < 20 && !mailFor(UNI_ADMIN, 'invoice'); i++) await page.waitForTimeout(250)
+if (!mailFor(UNI_ADMIN, 'invoice')?.subject.includes(number)) fail('no invoice email')
+await uniPage.goto(`${BASE}/admin?tab=plan`)
+await uniPage.getByRole('cell', { name: number }).waitFor()
+await page.getByRole('button', { name: 'Mark paid' }).click()
+await page.getByRole('dialog').getByRole('button', { name: 'Mark paid' }).click()
+await page.getByText(`Invoice ${number} marked paid.`).waitFor()
+const mine2 = (await call(uniPage, '/plan')).json
+if (mine2.plan !== 'pro' || mine2.invoices[0]?.status !== 'paid') fail(`plan page: ${mine2.plan} ${mine2.invoices[0]?.status}`)
+step(`invoice ${number}: draft hidden, sent by email, shown in Administration, marked paid`)
 
 // 6. The university's audit log and the console's activity record what happened.
 const audit = psql(
   `SELECT string_agg(DISTINCT action, ',' ORDER BY action) FROM audit_log a JOIN universities u ON u.id = a.university_id WHERE u.slug = '${SLUG}'`,
 )
-for (const action of ['frameworkActivated', 'frameworkDeactivated', 'regulatorAllocated', 'universityCreated']) {
+for (const action of [
+  'frameworkActivated',
+  'frameworkDeactivated',
+  'regulatorAllocated',
+  'universityCreated',
+  'planChanged',
+  'invoiceCreated',
+  'invoiceSent',
+  'invoicePaid',
+]) {
   if (!audit.split(',').includes(action)) fail(`audit lacks ${action}: ${audit}`)
 }
 await page.getByRole('link', { name: 'Activity' }).click()

@@ -28,11 +28,11 @@ async def owner() -> AsyncIterator[AsyncConnection[Any]]:
     await conn.close()
 
 
-async def _university(owner: AsyncConnection[Any]) -> uuid.UUID:
+async def _university(owner: AsyncConnection[Any], plan: str = "pro") -> uuid.UUID:
     row = await (
         await owner.execute(
-            "INSERT INTO universities (name, slug) VALUES ('Parse test', %s) RETURNING id",
-            (f"p-{uuid.uuid4().hex[:8]}",),
+            "INSERT INTO universities (name, slug, plan) VALUES ('Parse test', %s, %s) RETURNING id",
+            (f"p-{uuid.uuid4().hex[:8]}", plan),
         )
     ).fetchone()
     assert row
@@ -94,6 +94,29 @@ async def test_arabic_and_english_files_are_stored_as_chunks(owner: AsyncConnect
             assert "alnoor.example" not in text
     finally:
         await owner.execute("DELETE FROM universities WHERE id = %s", (university,))
+
+
+async def test_ai_analysis_is_queued_only_for_plans_with_ai(owner: AsyncConnection[Any], tmp_path: Path) -> None:
+    samples = build()
+    for plan, expected in (("basic", None), ("pro", "queued")):
+        university = await _university(owner, plan)
+        try:
+            version_id = await _version(owner, university, tmp_path, "en-policy.pdf", samples["en-policy.pdf"])
+            await _run(university, tmp_path, version_id)
+            row = await (
+                await owner.execute(
+                    "SELECT status, analysis_status FROM document_versions WHERE id = %s", (version_id,)
+                )
+            ).fetchone()
+            jobs = await (
+                await owner.execute(
+                    "SELECT count(*) FROM jobs WHERE university_id = %s AND kind = 'analyse_document'", (university,)
+                )
+            ).fetchone()
+            assert row is not None and row[0] == "ready" and row[1] == expected
+            assert jobs is not None and jobs[0] == (0 if expected is None else 1)
+        finally:
+            await owner.execute("DELETE FROM universities WHERE id = %s", (university,))
 
 
 async def test_unsupported_files_fail_with_a_code(owner: AsyncConnection[Any], tmp_path: Path) -> None:

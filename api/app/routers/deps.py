@@ -15,6 +15,7 @@ from app.core.clock import get_clock
 from app.core.config import Settings, get_settings
 from app.core.errors import ApiError
 from app.core.permissions import Right, Role, has_right
+from app.core.plans import Feature, has_feature
 from app.core.principal import Principal
 from app.core.ratelimit import RateLimiter
 from app.db.session import auth_session
@@ -102,6 +103,7 @@ def get_principal(signed_in: SignedInUser) -> Principal:
         name=user.name,
         access_expires_at=min(expiries) if expiries else None,
         data_mode=pilot_service.data_mode(get_settings(), university.real_data_since),
+        plan=university.plan,
     )
 
 
@@ -126,6 +128,17 @@ def require(right: Right) -> Callable[[Principal], Coroutine[Any, Any, Principal
 
 
 Administrator = Annotated[Principal, Depends(require(Right.ADMINISTER))]
+
+
+def require_feature(feature: Feature) -> Callable[[Principal], Coroutine[Any, Any, Principal]]:
+    """The university's plan must include the feature (app/core/plans.py); otherwise 402 plan_required."""
+
+    async def check(principal: CurrentPrincipal) -> Principal:
+        if not has_feature(principal.plan, feature):
+            raise ApiError(402, "plan_required")
+        return principal
+
+    return check
 
 
 # --- The Super Admin (REG-1): its own cookie and sessions, no university ---

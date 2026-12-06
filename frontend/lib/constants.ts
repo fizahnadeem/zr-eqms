@@ -20,3 +20,13 @@ export const ACCEPTED_UPLOAD_EXTENSIONS = ['pdf', 'docx', 'xlsx', 'jpg', 'jpeg',
 
 /** Shared mock store is persisted under this localStorage key. Bump the version when the state shape changes. */
 export const STORE_STORAGE_KEY = 'eqms.store.v3'
+
+/** Where universities ask for changes and about invoices (owner decision, phase 10). */
+export const SUPPORT_EMAIL = 'info@zircomium.com'
+
+/** Mirrors api/app/core/plans.py (COM-1); the API decides. */
+export const PLAN_LIMITS = {
+  basic: { maxUsers: 25, storageGb: 10, features: [] },
+  pro: { maxUsers: 150, storageGb: 100, features: ['ai', 'outcomes', 'quality', 'extraRegulators'] },
+  enterprise: { maxUsers: null, storageGb: 1000, features: ['ai', 'outcomes', 'quality', 'extraRegulators', 'sso'] },
+} as const

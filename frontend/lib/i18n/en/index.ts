@@ -13,6 +13,7 @@ import { enTransparency } from './transparency'
 import { enKpis } from './kpis'
 import { enOutcomes } from './outcomes'
 import { enPlatform } from './platform'
+import { enPlan } from './plan'
 import { enRegulator } from './regulator'
 import { enSettings } from './settings'
 import { enShell } from './shell'
@@ -25,6 +26,7 @@ export const en = {
   auth: enAuth,
   dashboard: enDashboard,
   accreditation: enAccreditation,
+  plan: enPlan,
   regulator: enRegulator,
   evidence: enEvidence,
   outcomes: enOutcomes,

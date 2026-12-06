@@ -20,6 +20,8 @@ from worker.parsing.text import Prepared, prepare
 
 MAX_FILE_BYTES = 20 * 1024 * 1024
 ANALYSE_JOB = "analyse_document"
+# Plans that include AI (api/app/core/plans.py, Feature.AI; api/tests/test_billing.py keeps the two in step).
+AI_PLANS = ("pro", "enterprise")
 
 
 def _process(path: Path) -> tuple[Prepared, int | None, bool]:
@@ -70,6 +72,10 @@ async def run(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
             await _set_status(ctx, version_id, "failed", "processing_failed")
         raise
 
+    plan_row = await (
+        await ctx.conn.execute("SELECT plan FROM universities WHERE id = %s", (ctx.university_id,))
+    ).fetchone()
+    ai = plan_row is not None and plan_row[0] in AI_PLANS
     async with ctx.conn.transaction():
         await ctx.conn.execute("DELETE FROM chunks WHERE version_id = %s", (version_id,))
         async with ctx.conn.cursor() as cursor:
@@ -80,15 +86,24 @@ async def run(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
         await ctx.conn.execute(
             "UPDATE document_versions SET status = 'ready', error_code = NULL, language = %s, scanned = %s, "
             "page_count = %s, char_count = %s, redaction_count = %s, processed_at = now(), "
-            "analysis_status = 'queued', analysis_error = NULL WHERE id = %s",
-            (prepared.language, scanned, page_count, prepared.char_count, prepared.redactions, version_id),
+            "analysis_status = %s, analysis_error = NULL WHERE id = %s",
+            (
+                prepared.language,
+                scanned,
+                page_count,
+                prepared.char_count,
+                prepared.redactions,
+                "queued" if ai else None,
+                version_id,
+            ),
         )
         # Phase 5: embeddings, extraction and criterion suggestions run as their own job, so a model outage never
-        # holds up text extraction. Identifiers only in the payload.
-        await ctx.conn.execute(
-            "INSERT INTO jobs (university_id, kind, payload) VALUES (%s, %s, %s)",
-            (ctx.university_id, ANALYSE_JOB, Jsonb({"version_id": str(version_id)})),
-        )
+        # holds up text extraction. Identifiers only in the payload. Only for plans with AI (phase 10).
+        if ai:
+            await ctx.conn.execute(
+                "INSERT INTO jobs (university_id, kind, payload) VALUES (%s, %s, %s)",
+                (ctx.university_id, ANALYSE_JOB, Jsonb({"version_id": str(version_id)})),
+            )
     return {
         "chunks": len(prepared.chunks),
         "pages": page_count,

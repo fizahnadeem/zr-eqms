@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import Field
 
 from app.schemas.auth import CamelModel
+from app.schemas.billing import InvoiceOut, PlanCode, Usage
 
 REGULATOR_CODE = r"^[a-z0-9][a-z0-9-]{1,39}$"
 SLUG = r"^[a-z0-9][a-z0-9-]{1,59}$"
@@ -87,14 +88,19 @@ class PlatformUniversityOut(CamelModel):
     slug: str
     status: str
     access_expires_on: date | None
+    plan: PlanCode = "basic"
+    plan_renews_on: date | None = None
     regulators: list[AllocatedRegulator]
     frameworks: list[UniversityFramework] = Field(default_factory=list)  # detail only
+    usage: Usage | None = None  # detail only
+    invoices: list[InvoiceOut] = Field(default_factory=list)  # detail only, drafts included
 
 
 class UniversityCreate(CamelModel):
     name: str = Field(min_length=1, max_length=200)
     slug: str = Field(pattern=SLUG)
     primary_regulator_id: str
+    plan: PlanCode = "basic"
     admin_email: str = Field(min_length=3, max_length=320)
     admin_name: str = Field(min_length=1, max_length=200)
 

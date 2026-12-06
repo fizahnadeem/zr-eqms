@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import type { CorrectiveAction, FindingSummary } from '@/features/audits/types'
 import { FINDING_STATUS_TONE } from '@/features/audits/utils'
 import { useSession } from '@/features/auth/session-context'
+import { usePlan } from '@/features/auth/use-plan'
 import { KpiStatusBadge } from '@/features/kpis/components/kpi-status-badge'
 import type { Kpi } from '@/features/kpis/types'
 import { useKpis } from '@/features/kpis/use-kpis'
@@ -23,7 +24,9 @@ import { useI18n } from '@/lib/i18n/i18n-context'
  */
 export function QualityCards({ fallback }: { fallback: ReactNode }) {
   const session = useSession()
-  if (!session) return fallback
+  const { has } = usePlan()
+  // KPIs, findings and actions come with plans that include quality operations (phase 10).
+  if (!session || !has('quality')) return fallback
   return <LiveQualityCards />
 }
 

@@ -51,6 +51,7 @@ export function InviteUserDialog({ onInvite, onOpenChange }: InviteUserDialogPro
       onOpenChange(false)
     } catch (error) {
       if (error instanceof ApiError && error.code === 'email_unavailable') setErrors({ email: copy.emailTaken })
+      else if (error instanceof ApiError && error.code === 'plan_user_limit') toast.error(dict.plan.userLimit)
       else if (error instanceof ApiError && error.code.startsWith('access_end')) setErrors({ access: dict.admin.accessEnd.problems.range })
       else toast.error(copy.failed)
     } finally {

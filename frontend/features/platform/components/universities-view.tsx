@@ -47,6 +47,7 @@ export function UniversitiesView() {
             <TableHeader>
               <TableRow>
                 <TableHead>{copy.columns.name}</TableHead>
+                <TableHead>{copy.columns.plan}</TableHead>
                 <TableHead>{copy.columns.regulators}</TableHead>
                 <TableHead>{copy.columns.status}</TableHead>
                 <TableHead>{copy.columns.accessEnds}</TableHead>
@@ -64,6 +65,7 @@ export function UniversitiesView() {
                       {university.slug}
                     </span>
                   </TableCell>
+                  <TableCell>{dict.plan.names[university.plan]}</TableCell>
                   <TableCell className="min-w-56 whitespace-normal">
                     {university.regulators.length === 0 ? (
                       <span className="text-muted-foreground">{copy.noRegulator}</span>

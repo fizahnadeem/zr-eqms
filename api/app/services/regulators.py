@@ -22,6 +22,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.errors import ApiError
 from app.core.permissions import Role
+from app.core.plans import Feature, has_feature
 from app.core.principal import Principal
 from app.models import (
     Criterion,
@@ -49,18 +50,11 @@ from app.schemas.regulators import (
     UniversityFramework,
 )
 from app.schemas.users import InviteUser
-from app.services import audit
+from app.services import audit, billing
 from app.services import users as users_service
 from app.services.access import last_day
+from app.services.actor import Actor
 from app.services.files import StoredFile
-
-
-class Actor:
-    """Who acts in the console: a Super Admin (actor_id and label), or the operator (app.cli, no id)."""
-
-    def __init__(self, actor_id: uuid.UUID | None, label: str) -> None:
-        self.id = actor_id
-        self.label = label
 
 
 def _uuid(value: str, code: str) -> uuid.UUID:
@@ -349,6 +343,8 @@ def _university_out(
         slug=university.slug,
         status=university.status,
         access_expires_on=last_day(university.access_expires_at) if university.access_expires_at else None,
+        plan=university.plan,
+        plan_renews_on=university.plan_renews_on,
         regulators=_allocated(allocated),
     )
 
@@ -393,6 +389,8 @@ async def university_detail(session: AsyncSession, university_id: uuid.UUID) -> 
         for regulator_id, items in templates.items()
         for template in items
     ]
+    out.usage = await billing.usage(session, university.id)
+    out.invoices = await billing.list_invoices(session, university.id)
     return out
 
 
@@ -420,13 +418,22 @@ async def create_university(
             ).scalar_one()
     except IntegrityError:
         raise ApiError(409, "slug_exists", ["slug"]) from None
+    # The plan goes through set_university_plan(), which only a Super Admin session may call (migration 0011).
+    await session.execute(text("SELECT set_university_plan(:u, :p, NULL)"), {"u": university_id, "p": body.plan})
     university = await get_university(session, university_id)
+    await session.refresh(university)
     # From here the transaction acts inside the new university, under its row-level security.
     await session.execute(text("SELECT set_config('app.university_id', :u, true)"), {"u": str(university.id)})
     session.add(UniversityRegulator(university_id=university.id, regulator_id=regulator.id, is_primary=True))
     await session.flush()
     await _record(
-        session, actor, "universityCreated", "university", university.slug, university.id, {"name": university.name}
+        session,
+        actor,
+        "universityCreated",
+        "university",
+        university.slug,
+        university.id,
+        {"name": university.name, "plan": university.plan},
     )
     await _record(session, actor, "regulatorAllocated", "regulator", regulator.code, university.id, {"primary": True})
     for template in _newest(await _templates(session, [regulator.id])):
@@ -465,6 +472,8 @@ async def set_allocation(session: AsyncSession, actor: Actor, university_id: uui
     university = await get_university(session, university_id)
     wanted_ids = [body.primary_regulator_id, *[i for i in body.extra_regulator_ids if i != body.primary_regulator_id]]
     wanted = await _regulators_by_id(session, wanted_ids)
+    if len(wanted) > 1 and not has_feature(university.plan, Feature.EXTRA_REGULATORS):
+        raise ApiError(402, "plan_required")
     primary = _uuid(body.primary_regulator_id, "regulator_not_found")
     current = {
         link.regulator_id: link

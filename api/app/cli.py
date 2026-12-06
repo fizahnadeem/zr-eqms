@@ -60,6 +60,7 @@ from app.services import outcomes as outcomes_service
 from app.services import pilot as pilot_service
 from app.services import regulators as regulators_service
 from app.services.access import default_reviewer_end, send_access_reminders
+from app.services.actor import Actor
 from app.services.reminders import send_expiry_reminders
 
 DEMO_SLUG = "demo"
@@ -68,7 +69,7 @@ DEMO_NAME = "Al Noor University (sample)"
 SAMPLE_FRAMEWORKS = Path(__file__).parent / "seed" / "frameworks.json"
 # The regulator catalogue, which sample framework belongs to which regulator, and the demo universities (REG-1).
 SEED_REGULATORS = Path(__file__).parent / "seed" / "regulators.json"
-OPERATOR = regulators_service.Actor(None, "operator")
+OPERATOR = Actor(None, "operator")
 # Same file as samples/outcomes/program.json (frontend/tests/unit/outcomes.spec.ts checks they match).
 SAMPLE_PROGRAM = Path(__file__).parent / "seed" / "sample-program.json"
 # Synthetic KPI library, survey and audit (phase 8).
@@ -109,9 +110,13 @@ async def seed_regulators() -> dict[str, object]:
     allocated = []
     for university in seed["universities"]:
         async with system_session() as session:
+            # The plan is set only when the seed creates the university, so console changes survive a restart.
             await session.execute(
-                text("INSERT INTO universities (name, slug) VALUES (:name, :slug) ON CONFLICT (slug) DO NOTHING"),
-                {"name": university["name"], "slug": university["slug"]},
+                text(
+                    "INSERT INTO universities (name, slug, plan) VALUES (:name, :slug, :plan) "
+                    "ON CONFLICT (slug) DO NOTHING"
+                ),
+                {"name": university["name"], "slug": university["slug"], "plan": university["plan"]},
             )
         university_id = await _university_id(university["slug"])
         async with system_session() as session:
@@ -124,8 +129,12 @@ async def seed_regulators() -> dict[str, object]:
 
 async def seed_demo() -> None:
     async with system_session() as session:
+        # Enterprise: the demo university shows every module (the other demo universities are on smaller plans).
         await session.execute(
-            text("INSERT INTO universities (name, slug) VALUES (:name, :slug) ON CONFLICT (slug) DO NOTHING"),
+            text(
+                "INSERT INTO universities (name, slug, plan) VALUES (:name, :slug, 'enterprise') "
+                "ON CONFLICT (slug) DO NOTHING"
+            ),
             {"name": DEMO_NAME, "slug": DEMO_SLUG},
         )
     regulators = await seed_regulators()

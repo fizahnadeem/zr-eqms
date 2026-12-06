@@ -9,12 +9,12 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { platformRequest } from '@/features/platform/api'
-import { SLUG_PATTERN, type PlatformUniversity, type Regulator, type UniversityInput } from '@/features/platform/types'
+import { PLAN_CODES, SLUG_PATTERN, type PlanCode, type PlatformUniversity, type Regulator, type UniversityInput } from '@/features/platform/types'
 import { ApiError } from '@/lib/api/browser-client'
 import { useI18n } from '@/lib/i18n/i18n-context'
 
 const emailSchema = z.email()
-const EMPTY: UniversityInput = { name: '', slug: '', primaryRegulatorId: '', adminEmail: '', adminName: '' }
+const EMPTY: UniversityInput = { name: '', slug: '', primaryRegulatorId: '', plan: 'basic', adminEmail: '', adminName: '' }
 
 interface CreateUniversityDialogProps {
   regulators: Regulator[]
@@ -29,7 +29,7 @@ export function CreateUniversityDialog({ regulators, onOpenChange, onCreated }: 
   const [values, setValues] = useState<UniversityInput>(EMPTY)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  const set = (key: keyof UniversityInput) => (event: { target: { value: string } }) =>
+  const set = (key: Exclude<keyof UniversityInput, 'plan'>) => (event: { target: { value: string } }) =>
     setValues((current) => ({ ...current, [key]: event.target.value }))
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -84,6 +84,19 @@ export function CreateUniversityDialog({ regulators, onOpenChange, onCreated }: 
               {regulators.map((regulator) => (
                 <option key={regulator.id} value={regulator.id}>
                   {`${regulator.name} (${regulator.region})`}
+                </option>
+              ))}
+            </NativeSelect>
+          </FormField>
+          <FormField id="university-plan" label={copy.plan}>
+            <NativeSelect
+              id="university-plan"
+              value={values.plan}
+              onChange={(event) => setValues((current) => ({ ...current, plan: event.target.value as PlanCode }))}
+            >
+              {PLAN_CODES.map((code) => (
+                <option key={code} value={code}>
+                  {dict.plan.names[code]}
                 </option>
               ))}
             </NativeSelect>

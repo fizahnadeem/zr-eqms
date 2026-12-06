@@ -1,7 +1,7 @@
 # 6. Memory
 Update after every session.
 
-## Status (2026-12-06)
+## Status (2026-12-07)
 - Phase 0 and phase 1 frontend complete in `frontend/` (Next.js 16, mock data, client store in localStorage).
 - Frontend checks pass: lint, typecheck, build, 20 unit tests, 135 Playwright tests (desktop 1440px, mobile 360px, WCAG 2.1 AA in en/light and ar/dark).
 - Phase 2 (backend foundation) complete: `api/` (FastAPI), `worker/` (queue + DemoProvider), `deploy/vm/` (Compose, Caddy, Postgres roles). Stack runs locally; memory measured (peak 418 MiB total, see deploy/vm/README.md). 14 api and 21 worker tests pass, including tenant isolation against Postgres.
@@ -63,9 +63,15 @@ Update after every session.
   - console at `/platform` (universities, university detail, regulators, regulator detail, activity) in English and Arabic; 11 new audit actions (59 in all)
   - checks: 97 api and 63 worker tests, 165 Playwright-run tests (35 unit), `stack-regulators-check.mjs` plus crawl, evidence, loop, pilot, outcomes and AI stack checks pass
   - stack scripts that call the API from Node import `frontend/scripts/localhost-dns.mjs`: Node 26 on Windows no longer resolves `*.localhost`
-  - next slices: plans and subscriptions (COM-1, no online payments), academics (ACD-1), governance (GOV-1), SSO (AUTH-3)
-- Feature backends built: platform and operations, sign-in and roles, administration, evidence (with expiry reminders), framework import, accreditation status, review and self-study, AI evaluation, data deletion, outcomes and course files, surveys, KPIs, audits and actions, access expiry and the real-data gate, regulators and the Super Admin console. Academics, governance and vendors still use the client store.
-- Next: owner merges `phase-6`, `phase-6-fixes`, `phase-7`, `phase-8`, `phase-9`, then `phase-10`; owner collects each regulator's official documents and framework files for the console; QA expert sign-off for phase 7; deploy to the VM (`deploy/vm/OPERATIONS.md`, section 1) with real SMTP; Vertex AI set-up and the Gemini evaluation run; before real data the owner steps in `docs/pilot/README.md` (legal and residency review, signed DPA, independent pentest, Arabic AI-label check, signed approval); then phase 10 slices 2 to 5
+- Phase 10 slice 2, plans and invoices (COM-1), built on `phase-10`:
+  - Basic (accreditation, self-study, evidence, Regulator page, administration; primary regulator only; 25 users, 10 GB), Pro (adds AI, outcomes and course files, surveys, KPIs, audits, extra regulators; 150 users, 100 GB), Enterprise (adds SSO; no user limit, 1 TB). Chosen by Claude at the owner's request; table in `api/app/core/plans.py`, repeated in `frontend/lib/constants.ts` and the worker's `AI_PLANS`
+  - enforced in the API (`402 plan_required`, `plan_user_limit`, `plan_storage_limit`) and the worker (no AI analysis on Basic); pages show a plan gate; public survey links of plans without quality answer 404
+  - Super Admin sets the plan (`set_university_plan()`, Super Admin sessions only) and writes invoices: draft, send (emails University Admins and QA Directors), mark paid or void; universities see sent invoices in Administration → Plan and billing; no online payment; public `/pricing` says "Ask for a quote", no prices
+  - migration 0011 (existing universities became Enterprise, new ones default to Basic); 5 new audit actions (64 in all); `docs/features/plans.md`
+  - checks: 102 api and 64 worker tests, 169 Playwright-run tests (35 unit), `stack-regulators-check.mjs` (now also plans and invoices) and crawl, evidence, loop, pilot, outcomes and AI stack checks pass
+  - next slices: academics (ACD-1), governance (GOV-1), SSO (AUTH-3)
+- Feature backends built: platform and operations, sign-in and roles, administration, evidence (with expiry reminders), framework import, accreditation status, review and self-study, AI evaluation, data deletion, outcomes and course files, surveys, KPIs, audits and actions, access expiry and the real-data gate, regulators and the Super Admin console, plans and invoices. Academics, governance and vendors still use the client store.
+- Next: owner merges `phase-6`, `phase-6-fixes`, `phase-7`, `phase-8`, `phase-9`, then `phase-10`; owner collects each regulator's official documents and framework files for the console; QA expert sign-off for phase 7; deploy to the VM (`deploy/vm/OPERATIONS.md`, section 1) with real SMTP; Vertex AI set-up and the Gemini evaluation run; before real data the owner steps in `docs/pilot/README.md` (legal and residency review, signed DPA, independent pentest, Arabic AI-label check, signed approval); owner sets real prices and decides whether the plan contents suit; then phase 10 slices 3 to 5
 
 ## Decisions
 | Decision | Detail |
@@ -156,3 +162,4 @@ Update after every session.
 | 2026-12-05 | Phase 8 on branch `phase-8`: self-study, surveys (en, ar, ur, public link), KPIs with targets and trends, role dashboard cards, audits, findings, corrective actions with evidence and verified closing; RSK-1 deferred; exit test passed (`stack-loop-check.mjs`) | Owner merges branches; deploy to the VM; Vertex AI; then phase 9 |
 | 2026-12-06 | Phase 9 on branch `phase-9`: reviewer and university access expiry with reminders and banners, real-data gate (installation flag, operator-recorded written approval, synthetic-data banners), security review with fixes (CSP, dependency, log redaction, route-security test), pilot checklist, approval form and legal questions; stack pilot check passed | Owner: legal and residency review, DPA, pentest, Arabic AI-label check, signed approval; merge branches; then phase 10 |
 | 2026-12-06 | Phase 10 slice 1 on branch `phase-10`: Super Admin console (link plus authenticator code), regulators by region with rule documents and framework versions, universities created and allocated in the console, frameworks switched on per university, university import removed, read-only Regulator page; migration 0010; stack regulators check and all earlier stack checks pass | Owner merges branches and uploads the regulators' official documents; phase 10 slice 2: plans and subscriptions |
+| 2026-12-07 | Phase 10 slice 2 on branch `phase-10`: Basic, Pro and Enterprise plans enforced in API and worker, plan gates in pages, user and storage limits, Super Admin plan changes and invoices (draft, email, paid, void), Plan and billing tab, public pricing page without prices; migration 0011; all stack checks pass | Owner reviews plan contents and quotes; phase 10 slice 3: academics |

@@ -23,7 +23,7 @@ from app.schemas.evidence import (
     VersionFields,
     VersionOut,
 )
-from app.services import audit
+from app.services import audit, billing
 from app.services.files import StoredFile
 
 PROCESS_JOB = "process_document"
@@ -144,6 +144,7 @@ def _enqueue(session: AsyncSession, university_id: uuid.UUID, version_id: uuid.U
 
 
 async def create(session: AsyncSession, actor: Principal, fields: UploadFields, stored: StoredFile) -> Document:
+    await billing.check_storage(session, actor.university_id, actor.plan, stored.size_bytes)
     document = Document(
         id=uuid.uuid4(),
         university_id=actor.university_id,
@@ -169,6 +170,7 @@ async def add_version(
     session: AsyncSession, actor: Principal, code: str, fields: VersionFields, stored: StoredFile
 ) -> Document:
     document = await get_document(session, code)
+    await billing.check_storage(session, actor.university_id, actor.plan, stored.size_bytes)
     number = document.versions[-1].version + 1
     version = _version(document.id, number, actor, stored, fields.note or "Replaced file")
     session.add(version)

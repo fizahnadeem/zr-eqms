@@ -71,6 +71,12 @@ AuditAction = Literal[
     "regulatorRemoved",
     "frameworkActivated",
     "frameworkDeactivated",
+    # Plans and invoices (phase 10, COM-1), written by the Super Admin console.
+    "planChanged",
+    "invoiceCreated",
+    "invoiceSent",
+    "invoicePaid",
+    "invoiceVoided",
 ]
 
 

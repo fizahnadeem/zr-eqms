@@ -1,3 +1,4 @@
+import type { PlanCode, PlanFeature } from '@/features/auth/types'
 import type { RoleId } from '@/lib/permissions'
 
 export type AdminUserStatus = 'active' | 'invited' | 'suspended'
@@ -82,6 +83,12 @@ export const AUDIT_ACTIONS = [
   'regulatorRemoved',
   'frameworkActivated',
   'frameworkDeactivated',
+  // Plans and invoices (phase 10, COM-1, written by the Super Admin console).
+  'planChanged',
+  'invoiceCreated',
+  'invoiceSent',
+  'invoicePaid',
+  'invoiceVoided',
 ] as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]
@@ -110,4 +117,31 @@ export interface PilotStatus {
     labelCheckRef: string
     recordedAt: string
   } | null
+}
+
+/** GET /v1/plan (phase 10, COM-1): the university's plan, usage and sent invoices. */
+export interface Invoice {
+  id: string
+  number: string
+  plan: PlanCode
+  periodStart: string
+  periodEnd: string
+  /** A decimal string, e.g. "1250.50". */
+  amount: string
+  currency: string
+  status: 'draft' | 'sent' | 'paid' | 'void'
+  dueOn: string | null
+  issuedOn: string | null
+  paidOn: string | null
+  notes: string
+}
+
+export interface MyPlan {
+  plan: PlanCode
+  renewsOn: string | null
+  features: PlanFeature[]
+  limits: { maxUsers: number | null; storageGb: number }
+  usage: { users: number; storageBytes: number }
+  invoices: Invoice[]
+  contactEmail: string
 }

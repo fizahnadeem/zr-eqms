@@ -50,7 +50,7 @@ Priority: P1 demo, P2 pilot, P3 later.
 | RSK-1 | Risk register | Heatmap and owners | P3 (deferred: not built in phase 8, see docs/features/audits.md) |
 | ACD-1 | Curriculum, question bank, faculty profiles, early warnings | Linked to outcomes and reports | P3 |
 | GOV-1 | Committees, policies, strategy, workflows, report builder | Actions tracked | P3 |
-| COM-1 | Landing, pricing, plans, invoices, super admin | Plans control features | P3 |
+| COM-1 | Landing, pricing, plans, invoices, super admin | Plans control features (built in phase 10: Basic, Pro, Enterprise; invoices by email, no online payment; `docs/features/plans.md`) | P3 |
 | REG-1 | Regulators by region: the Super Admin keeps a catalogue of regulators (Pakistan HEC, Saudi NCAAA, UAE CAA, UK OfS and QAA, Ofqual, US institutional accreditors, ABET, AACSB, Oman OAAAQA, Qatar NCQAA) with their frameworks and rule documents, and allocates each university one primary regulator plus optional extras; changes are requested by email to info@zircomium.com, not in the app | A university sees and uses only the frameworks and rule documents of the regulators allocated to it; it cannot import or switch frameworks itself; tested across universities | P3 (phase 10, built) |
 
 ## 1.5 Non-functional requirements

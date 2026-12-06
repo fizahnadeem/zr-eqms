@@ -14,8 +14,11 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { platformRequest } from '@/features/platform/api'
+import { InvoicesCard } from '@/features/platform/components/invoices-card'
+import { PlanCard } from '@/features/platform/components/plan-card'
 import type { PlatformUniversity, Regulator, UniversityFramework } from '@/features/platform/types'
 import { usePlatformData } from '@/features/platform/use-platform-data'
+import { ApiError } from '@/lib/api/browser-client'
 import { useI18n } from '@/lib/i18n/i18n-context'
 
 /** REG-1: which regulators one university follows, and which of their framework versions it uses. */
@@ -58,6 +61,12 @@ export function UniversityDetail({ id }: { id: string }) {
           onSaved={university.replace}
         />
         <FrameworksCard university={university.data} onSaved={university.replace} />
+        <PlanCard
+          key={`${university.data.plan}${university.data.planRenewsOn ?? ''}`}
+          university={university.data}
+          onSaved={university.replace}
+        />
+        <InvoicesCard university={university.data} onSaved={university.replace} />
       </div>
     </>
   )
@@ -96,8 +105,8 @@ function AllocationCard({ university, regulators, onSaved }: CardProps & { regul
       })
       toast.success(copy.saved)
       onSaved(saved)
-    } catch {
-      toast.error(copy.saveFailed)
+    } catch (failure) {
+      toast.error(failure instanceof ApiError && failure.code === 'plan_required' ? copy.extrasNeedPlan : copy.saveFailed)
     } finally {
       setSaving(false)
     }

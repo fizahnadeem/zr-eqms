@@ -2,6 +2,7 @@
 
 from app.models.audit_log import AuditLog
 from app.models.auth import LoginToken, UserSession
+from app.models.billing import Invoice
 from app.models.deletion import DeletionRequest
 from app.models.evaluation import CriterionReview, Verdict
 from app.models.evidence import Chunk, Document, DocumentVersion, EvidenceLink
@@ -52,6 +53,7 @@ __all__ = [
     "FindingEvent",
     "Framework",
     "FrameworkTemplate",
+    "Invoice",
     "Job",
     "JobStatus",
     "Kpi",

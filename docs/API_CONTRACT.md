@@ -9,7 +9,7 @@ Built in phase 2 (`api/`). The API is never public: Caddy routes to web, and web
 | Method | Path | Response | Notes |
 | --- | --- | --- | --- |
 | `GET` | `/health` | `200 {"status":"ok"}` | Docker liveness. No secret needed and no database call. |
-| `GET` | `/v1/status` | `200 {"status":"ok"\|"unavailable","database":"ok"\|"unavailable","migration":"0010"\|null}` | Readiness. |
+| `GET` | `/v1/status` | `200 {"status":"ok"\|"unavailable","database":"ok"\|"unavailable","migration":"0011"\|null}` | Readiness. |
 
 ### Sign-in (`/v1/auth`, phase 3)
 
@@ -23,7 +23,7 @@ JSON bodies use camelCase. The session is an HttpOnly cookie (`__Host-eqms_sessi
 | `POST` | `/v1/auth/csrf` | none | `200 Me` with a new `csrfToken`. The old token stops working. | `401 unauthenticated` |
 | `POST` | `/v1/auth/logout` | none (CSRF header) | `204`. The session ends and the cookie is deleted. | `401`, `403 csrf_invalid` |
 
-`Me` is `{"userId","email","name","role","universityId","universityName","accessExpiresAt","dataMode"}`. `accessExpiresAt` is the earlier of the user's and the university's end (phase 9). `dataMode` is `"synthetic"` unless the installation allows real data and the university has a written approval in force (phase 9). It matches `frontend/features/auth/types.ts` `SessionUser`.
+`Me` is `{"userId","email","name","role","universityId","universityName","accessExpiresAt","dataMode","plan","features"}`. `accessExpiresAt` is the earlier of the user's and the university's end (phase 9). `dataMode` is `"synthetic"` unless the installation allows real data and the university has a written approval in force (phase 9). `plan` is `basic`, `pro` or `enterprise` and `features` lists what it includes (`ai`, `outcomes`, `quality`, `extraRegulators`, `sso`; phase 10, `docs/features/plans.md`). It matches `frontend/features/auth/types.ts` `SessionUser`.
 
 ### Users and audit log (`/v1`, phase 3)
 
@@ -203,6 +203,16 @@ Since phase 10 (REG-1) the list holds only the framework versions the Super Admi
 
 `RegulatorDocumentOut` is `{"id","title","edition","language":"en"|"ar"|"both","fileName","kind","sizeBytes","uploadedAt","superseded"}`. `FrameworkTemplateOut` is `{"id","code","name","body","version","criteriaCount","importedOn"}`.
 
+### Plan (`/v1/plan`, phase 10)
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/plan` | none | `200 {"plan","renewsOn","features","limits":{"maxUsers"\|null,"storageGb"},"usage":{"users","storageBytes"},"invoices":[InvoiceOut],"contactEmail":"info@zircomium.com"}`. Only sent, paid and void invoices; drafts stay in the console. | `401`, `403 forbidden` (needs Administer) |
+
+`InvoiceOut` is `{"id","number","periodStart","periodEnd","amount"` (decimal string)`,"currency","plan","status":"draft"\|"sent"\|"paid"\|"void","issuedOn","dueOn","paidOn","notes","createdAt"}`.
+
+**Plan gates (COM-1).** A route outside the university's plan answers `402 {"error":"plan_required"}`: outcomes and course files need `outcomes`; surveys, KPIs, audits, findings and actions need `quality`; `POST …/evaluate` on frameworks and criteria needs `ai`. A public survey link of a university without `quality` answers `404`. Inviting or reactivating a user beyond the plan answers `402 plan_user_limit`; an upload beyond its storage `402 plan_storage_limit`.
+
 ### Pilot readiness (`/v1/pilot`, phase 9)
 
 | Method | Path | Request | Response | Errors |
@@ -228,11 +238,16 @@ The zircomium Super Admin's own sign-in and session, separate from every univers
 | `POST` | `/v1/platform/regulators/{id}/documents` | multipart: `file` (PDF or DOCX, 20 MB), `title`, `language`, `edition`?, `replaces`? (a current document's id) | `201 RegulatorDocumentOut`; audits `regulatorDocumentAdded` | `413 file_too_large`, `422 file_type_not_allowed` / `file_content_mismatch`, `404` |
 | `GET` | `/v1/platform/documents/{id}/file` | none | `200` the file | `404 document_not_found` |
 | `POST` | `/v1/platform/regulators/{id}/frameworks` | the framework import JSON (ACC-1) | `201 FrameworkTemplateOut`; audits `frameworkTemplateImported` | `409 framework_version_exists`, `422` |
-| `GET` | `/v1/platform/universities` | none | `200 PlatformUniversityOut[]`: `{"id","name","slug","status","accessExpiresOn","regulators":[{"regulatorId","code","name","region","isPrimary"}]}` | |
-| `POST` | `/v1/platform/universities` | `{"name","slug","primaryRegulatorId","adminEmail","adminName"}` | `201 PlatformUniversityOut` with `frameworks`; the primary regulator's newest versions are switched on and the administrator is invited. Audits `universityCreated`, `regulatorAllocated`, `frameworkActivated`, `userInvited`. | `409 slug_exists`, `409 email_unavailable`, `404 regulator_not_found`, `422` |
-| `GET` | `/v1/platform/universities/{id}` | none | `200 PlatformUniversityOut` with `frameworks: [{"templateId","regulatorCode","code","name","version","active"}]` | `404 university_not_found` |
-| `PUT` | `/v1/platform/universities/{id}/regulators` | `{"primaryRegulatorId","extraRegulatorIds":[]}` | `200 PlatformUniversityOut`. A removed regulator's framework copies are switched off. Audits `regulatorAllocated` / `regulatorRemoved`. | `404`, `422` |
+| `GET` | `/v1/platform/universities` | none | `200 PlatformUniversityOut[]`: `{"id","name","slug","status","accessExpiresOn","plan","planRenewsOn","regulators":[{"regulatorId","code","name","region","isPrimary"}]}` | |
+| `POST` | `/v1/platform/universities` | `{"name","slug","primaryRegulatorId","adminEmail","adminName","plan"?}` (default `basic`) | `201 PlatformUniversityOut` with `frameworks`; the primary regulator's newest versions are switched on and the administrator is invited. Audits `universityCreated`, `regulatorAllocated`, `frameworkActivated`, `userInvited`. | `409 slug_exists`, `409 email_unavailable`, `404 regulator_not_found`, `422` |
+| `GET` | `/v1/platform/universities/{id}` | none | `200 PlatformUniversityOut` with `frameworks: [{"templateId","regulatorCode","code","name","version","active"}]`, `usage: {"users","storageBytes"}` and `invoices: [InvoiceOut]` (newest first, drafts included) | `404 university_not_found` |
+| `PUT` | `/v1/platform/universities/{id}/regulators` | `{"primaryRegulatorId","extraRegulatorIds":[]}` | `200 PlatformUniversityOut`. A removed regulator's framework copies are switched off. Audits `regulatorAllocated` / `regulatorRemoved`. | `402 plan_required` (extras on Basic), `404`, `422` |
 | `PUT` | `/v1/platform/universities/{id}/frameworks/{templateId}` | `{"active":true\|false}` | `200 PlatformUniversityOut`. On: copied into the university (or its earlier copy restored); off: hidden, reviews kept. Audits `frameworkActivated` / `frameworkDeactivated`. | `404 framework_not_found`, `409 regulator_not_allocated` |
+| `PUT` | `/v1/platform/universities/{id}/plan` | `{"plan","renewsOn"?}` | `200 PlatformUniversityOut`; audits `planChanged` | `409 plan_extras_allocated` (Basic with extras), `404`, `422` |
+| `POST` | `/v1/platform/universities/{id}/invoices` | `{"periodStart","periodEnd","amount"` (more than 0, 2 decimals)`,"currency","dueOn"?,"notes"?}` | `201 PlatformUniversityOut` with the new draft first; audits `invoiceCreated` | `404`, `422` |
+| `POST` | `/v1/platform/invoices/{id}/send` | none | `200 PlatformUniversityOut`; emails the university's administrators (University Admin, QA Director) and audits `invoiceSent` | `409 invoice_not_draft`, `409 no_billing_contact`, `404 invoice_not_found` |
+| `POST` | `/v1/platform/invoices/{id}/paid` | `{"paidOn"}` | `200 PlatformUniversityOut`; audits `invoicePaid` | `409 invoice_not_sent`, `404` |
+| `POST` | `/v1/platform/invoices/{id}/void` | none | `200 PlatformUniversityOut`; audits `invoiceVoided` | `409 invoice_closed`, `404` |
 | `GET` | `/v1/platform/activity` | none | `200 [{"id","at","actor","action","target"}]`: the 200 newest audit entries with no university (Super Admin sign-ins, catalogue changes) | |
 
 ## Implemented endpoints (web)
@@ -255,6 +270,7 @@ Public health probe (architecture 2.9), served by web from `app/api/health/route
 | `/sign-in/verify` | Public. Redeems the link token from the URL fragment. | `POST /api/v1/auth/verify` |
 | `/respond/[token]` | Public. Survey respondents, no sign-in. | `GET /v1/public/surveys/{token}` (server-side); answers to `/api/v1/public/surveys/{token}/responses` |
 | `/platform/sign-in`, `/platform/sign-in/verify` | Public. Super Admin sign-in: link, then authenticator code (REG-1). | `POST /api/v1/platform/auth/link`, `…/verify` |
+| `/pricing` | Public. The three plans and "Ask for a quote" by email; no prices (COM-1). | `PLAN_LIMITS` in `lib/constants.ts` |
 | `/transparency` | Public. No login. Shows only accreditation status, approved policies, committees and the vendor contact. | `FRAMEWORKS`, `getPolicies`, `getCommittees` |
 
 ## Internal pages and their data functions
@@ -277,7 +293,7 @@ All internal pages sit under the `(app)` route group and read data through `lib/
 | `/kpis` | KPIs | Signed in: `/api/v1/kpis…`. Signed out: empty state |
 | `/governance` | Governance | `getCommittees()`, `getMeetings()`, `getPolicies(referenceDate?)`, `getDecisions()` |
 | `/vendors` | Vendors | `getVendors()` |
-| `/admin` | Administration (QA Director, University Admin) | Signed in: `/api/v1/users`, `/api/v1/audit-log`. Demo: client store (`users`, `auditLog`) |
+| `/admin` (`?tab=plan` opens Plan and billing) | Administration (QA Director, University Admin) | Signed in: `/api/v1/users`, `/api/v1/audit-log`, `/api/v1/plan`. Demo: client store (`users`, `auditLog`) |
 | `/settings` | Settings | Profile and university from the session; preferences in the browser |
 
 | `/regulator` | Regulator (every role, read-only) | Signed in: `/api/v1/regulator`, document downloads from `/api/v1/regulator/documents/{id}/file` |

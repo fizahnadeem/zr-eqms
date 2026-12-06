@@ -71,6 +71,7 @@ The console (REG-1) is the first part of the product that acts across universiti
 |---|---|---|---|
 | O-7 | Low | Authenticator keys are stored unencrypted in `platform_admins.totp_secret` (only `eqms_auth` can read the table; backups are encrypted). Someone with database and mailbox access could sign in. | Encrypt the column with a key from the environment when the console gets more than one Super Admin. |
 | O-8 | Info | There is no console screen to add or remove Super Admins; the operator does it (OPERATIONS.md section 10). | Enough for one owner. |
+| O-9 | Info | Plans (COM-1) are enforced in the API (`402`) and the worker, not only by hiding screens. A plan changes only through `set_university_plan()`, which refuses outside a Super Admin session; university sessions read only sent invoices. Invoices carry no card data: payment happens outside the app. | None needed. |
 
 ## How to repeat this review
 

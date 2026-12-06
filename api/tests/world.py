@@ -54,6 +54,16 @@ class World:
     def email(self, key: str) -> str:
         return f"{key}-{self.suffix}@example.test"
 
+    async def set_plan(self, university: str, plan: str) -> None:
+        """As the operator (the console's own path is tested in test_billing.py). Test universities start on
+        enterprise, so feature gates stay out of the way of other tests."""
+        owner = create_async_engine(OWNER_URL)
+        async with owner.begin() as conn:
+            await conn.execute(
+                text("UPDATE universities SET plan = :p WHERE id = :u"), {"p": plan, "u": self.universities[university]}
+            )
+        await owner.dispose()
+
     def client(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(
             transport=self.transport, base_url="http://api", headers={"x-proxy-secret": TEST_SECRET}
@@ -139,7 +149,7 @@ async def world() -> AsyncIterator[World]:
         for key in ("a", "b"):
             universities[key] = (
                 await conn.execute(
-                    text("INSERT INTO universities (name, slug) VALUES (:n, :s) RETURNING id"),
+                    text("INSERT INTO universities (name, slug, plan) VALUES (:n, :s, 'enterprise') RETURNING id"),
                     {"n": f"University {key.upper()}", "s": f"{key}-{suffix}"},
                 )
             ).scalar_one()

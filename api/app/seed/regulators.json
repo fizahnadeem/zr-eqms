@@ -25,10 +25,10 @@
     "aacsb": "aacsb"
   },
   "universities": [
-    { "slug": "demo", "name": "Al Noor University (sample)", "primary": "pk-hec", "extras": ["abet", "aacsb"] },
-    { "slug": "demo-uk", "name": "Britt's University (sample)", "primary": "uk-ofs", "extras": ["uk-qaa"] },
-    { "slug": "demo-us", "name": "Lakeside State University (sample)", "primary": "us-msche", "extras": ["abet"] },
-    { "slug": "demo-uae", "name": "Al Waha University (sample)", "primary": "ae-caa", "extras": [] },
-    { "slug": "demo-ksa", "name": "Al Rawdah University (sample)", "primary": "sa-ncaaa", "extras": [] }
+    { "slug": "demo", "plan": "enterprise", "name": "Al Noor University (sample)", "primary": "pk-hec", "extras": ["abet", "aacsb"] },
+    { "slug": "demo-uk", "plan": "pro", "name": "Britt's University (sample)", "primary": "uk-ofs", "extras": ["uk-qaa"] },
+    { "slug": "demo-us", "plan": "pro", "name": "Lakeside State University (sample)", "primary": "us-msche", "extras": ["abet"] },
+    { "slug": "demo-uae", "plan": "basic", "name": "Al Waha University (sample)", "primary": "ae-caa", "extras": [] },
+    { "slug": "demo-ksa", "plan": "basic", "name": "Al Rawdah University (sample)", "primary": "sa-ncaaa", "extras": [] }
   ]
 }

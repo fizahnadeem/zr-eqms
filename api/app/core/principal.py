@@ -18,3 +18,5 @@ class Principal:
     access_expires_at: datetime | None
     # "synthetic" until the university is approved for real data (services/pilot.py, phase 9).
     data_mode: str = "synthetic"
+    # The university's plan (app/core/plans.py, phase 10). The smallest plan unless the session says otherwise.
+    plan: str = "basic"

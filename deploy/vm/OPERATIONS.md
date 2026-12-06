@@ -198,5 +198,9 @@ Details: `docs/features/regulators.md`.
   and framework versions are added in the console. A framework version can also be imported from the command
   line: `docker compose run --rm --no-deps -v "$PWD/fw.json:/tmp/fw.json:ro" migrate python -m app.cli
   import-framework /tmp/fw.json --regulator pk-hec`, then switched on per university in the console.
+- **Plans and invoices** (COM-1, `docs/features/plans.md`). Change a university's plan and write invoices on its
+  console page. Sending an invoice emails its University Admins and QA Directors, so check SMTP first
+  (`mail-test`). Record payment with **Mark paid** when the money arrives; nothing is charged online. The plan can
+  also be set from the server as `eqms_owner`: `UPDATE universities SET plan = 'pro' WHERE slug = '…'`.
 - **Universities ask for changes by email** (info@zircomium.com). Make them in the console; the university sees
   each change in its audit log.

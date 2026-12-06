@@ -30,6 +30,7 @@ from app.routers.deps import (
     session_policy,
 )
 from app.schemas.auth import LinkRequest, LinkRequested
+from app.schemas.billing import InvoiceIn, InvoicePaid, PlanIn
 from app.schemas.frameworks import FrameworkImport
 from app.schemas.regulators import (
     ActivationIn,
@@ -46,8 +47,9 @@ from app.schemas.regulators import (
     RegulatorUpdate,
     UniversityCreate,
 )
-from app.services import emails, files, platform_auth
+from app.services import billing, emails, files, platform_auth
 from app.services import regulators as service
+from app.services.actor import Actor
 from app.services.platform_auth import PlatformSignedIn
 
 DOCUMENT_KINDS = frozenset({"pdf", "docx"})
@@ -61,8 +63,8 @@ router = APIRouter(prefix="/v1/platform", tags=["platform"], dependencies=[Depen
 Limiter = Annotated[RateLimiter, Depends(get_rate_limiter)]
 
 
-def _actor(signed_in: PlatformSignedIn) -> service.Actor:
-    return service.Actor(signed_in.admin.id, platform_auth.label(signed_in.admin))
+def _actor(signed_in: PlatformSignedIn) -> Actor:
+    return Actor(signed_in.admin.id, platform_auth.label(signed_in.admin))
 
 
 def _limit(limiter: RateLimiter, keys: list[tuple[str, int]]) -> None:
@@ -290,6 +292,84 @@ async def set_framework_active(
 ) -> PlatformUniversityOut:
     async with platform_session(university_id) as session:
         await service.set_framework_active(session, _actor(signed_in), university_id, template_id, body.active)
+        return await service.university_detail(session, university_id)
+
+
+# --- Plans and invoices (COM-1) ---
+
+
+@router.put("/universities/{university_id}/plan", response_model=PlatformUniversityOut, response_model_by_alias=True)
+async def set_plan(university_id: uuid.UUID, body: PlanIn, signed_in: PlatformSignedInAdmin) -> PlatformUniversityOut:
+    async with platform_session(university_id) as session:
+        await billing.set_plan(session, _actor(signed_in), university_id, body)
+        return await service.university_detail(session, university_id)
+
+
+@router.post(
+    "/universities/{university_id}/invoices",
+    status_code=201,
+    response_model=PlatformUniversityOut,
+    response_model_by_alias=True,
+)
+async def create_invoice(
+    university_id: uuid.UUID, body: InvoiceIn, signed_in: PlatformSignedInAdmin
+) -> PlatformUniversityOut:
+    async with platform_session(university_id) as session:
+        await service.get_university(session, university_id)
+        await billing.create_invoice(session, _actor(signed_in), university_id, body)
+        return await service.university_detail(session, university_id)
+
+
+async def _invoice_university(invoice_id: uuid.UUID) -> uuid.UUID:
+    async with platform_session() as session:
+        return (await billing.get_invoice(session, invoice_id)).university_id
+
+
+@router.post("/invoices/{invoice_id}/send", response_model=PlatformUniversityOut, response_model_by_alias=True)
+async def send_invoice(
+    invoice_id: uuid.UUID,
+    signed_in: PlatformSignedInAdmin,
+    current: Now,
+    background: BackgroundTasks,
+    notifier: Annotated[Notifier, Depends(get_notifier)],
+) -> PlatformUniversityOut:
+    university_id = await _invoice_university(invoice_id)
+    async with platform_session(university_id) as session:
+        invoice = await billing.get_invoice(session, invoice_id)
+        recipients = await billing.send_invoice(session, _actor(signed_in), invoice, current.date())
+        university = await service.get_university(session, university_id)
+        message = {
+            "university": university.name,
+            "number": invoice.number,
+            "amount": f"{invoice.amount:,.2f}",
+            "currency": invoice.currency,
+            "period": f"{invoice.period_start.isoformat()} to {invoice.period_end.isoformat()}",
+            "due_on": invoice.due_on.isoformat() if invoice.due_on else "on receipt",
+        }
+        result = await service.university_detail(session, university_id)
+    view = f"{get_settings().public_url}/admin?tab=plan"
+    for to in recipients:
+        background.add_task(deliver, notifier, emails.invoice(to, view_url=view, **message))
+    return result
+
+
+@router.post("/invoices/{invoice_id}/paid", response_model=PlatformUniversityOut, response_model_by_alias=True)
+async def mark_paid(
+    invoice_id: uuid.UUID, body: InvoicePaid, signed_in: PlatformSignedInAdmin
+) -> PlatformUniversityOut:
+    university_id = await _invoice_university(invoice_id)
+    async with platform_session(university_id) as session:
+        await billing.mark_paid(
+            session, _actor(signed_in), await billing.get_invoice(session, invoice_id), body.paid_on
+        )
+        return await service.university_detail(session, university_id)
+
+
+@router.post("/invoices/{invoice_id}/void", response_model=PlatformUniversityOut, response_model_by_alias=True)
+async def void_invoice(invoice_id: uuid.UUID, signed_in: PlatformSignedInAdmin) -> PlatformUniversityOut:
+    university_id = await _invoice_university(invoice_id)
+    async with platform_session(university_id) as session:
+        await billing.void_invoice(session, _actor(signed_in), await billing.get_invoice(session, invoice_id))
         return await service.university_detail(session, university_id)
 
 

@@ -14,6 +14,7 @@ import { arTransparency } from './transparency'
 import { arKpis } from './kpis'
 import { arOutcomes } from './outcomes'
 import { arPlatform } from './platform'
+import { arPlan } from './plan'
 import { arRegulator } from './regulator'
 import { arSettings } from './settings'
 import { arShell } from './shell'
@@ -25,6 +26,7 @@ export const ar: Dictionary = {
   auth: arAuth,
   dashboard: arDashboard,
   accreditation: arAccreditation,
+  plan: arPlan,
   regulator: arRegulator,
   evidence: arEvidence,
   outcomes: arOutcomes,

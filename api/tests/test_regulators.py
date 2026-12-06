@@ -220,6 +220,7 @@ async def test_universities_use_only_their_allocated_regulators(world: World) ->
                 "name": "Console University",
                 "slug": f"c-{world.suffix}",
                 "primaryRegulatorId": own["id"],
+                "plan": "pro",
                 "adminEmail": f"c-admin-{world.suffix}@example.test",
                 "adminName": "First Admin",
             },

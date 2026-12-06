@@ -1,5 +1,9 @@
 // The zircomium Super Admin console (REG-1): shapes of /v1/platform/*.
+import type { Invoice } from '@/features/admin/types'
+import type { PlanCode } from '@/features/auth/types'
 import type { FrameworkVersion, RegulatorDocument } from '@/features/regulator/types'
+
+export type { Invoice, PlanCode }
 
 export type { FrameworkVersion, RegulatorDocument }
 
@@ -56,14 +60,23 @@ export interface PlatformUniversity {
   slug: string
   status: 'active' | 'suspended'
   accessExpiresOn: string | null
+  plan: PlanCode
+  planRenewsOn: string | null
   regulators: AllocatedRegulator[]
   frameworks: UniversityFramework[]
+  /** Detail only. */
+  usage: { users: number; storageBytes: number } | null
+  invoices: Invoice[]
 }
+
+export const PLAN_CODES: PlanCode[] = ['basic', 'pro', 'enterprise']
+export const CURRENCIES = ['USD', 'PKR', 'SAR', 'AED', 'GBP', 'QAR', 'OMR', 'EUR'] as const
 
 export interface UniversityInput {
   name: string
   slug: string
   primaryRegulatorId: string
+  plan: PlanCode
   adminEmail: string
   adminName: string
 }
