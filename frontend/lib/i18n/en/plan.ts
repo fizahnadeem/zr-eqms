@@ -3,7 +3,7 @@ export const enPlan = {
   names: { basic: 'Basic', pro: 'Pro', enterprise: 'Enterprise' },
   features: {
     ai: 'AI evaluation and evidence tagging',
-    outcomes: 'Outcomes and course files',
+    outcomes: 'Outcomes, course files and academics',
     quality: 'Surveys, KPIs, audits and actions',
     extraRegulators: 'Programme accreditors beside the main regulator',
     sso: 'Single sign-on with your identity provider',

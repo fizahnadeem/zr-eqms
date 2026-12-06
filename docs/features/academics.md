@@ -2,15 +2,76 @@
 
 | | |
 |---|---|
-| Requirement IDs | ACD-1 |
-| Phase | Frontend: 1 (sample screen) · Backend: 10 |
-| Status | Frontend: curriculum versions, question bank, rubrics, faculty profiles and early warnings; with no data source yet the screen shows the shared empty state (no sample records ship) · Backend: not built |
+| Requirement IDs | ACD-1 (curriculum, question bank, faculty profiles, early warnings; linked to outcomes) |
+| Phase | Frontend: 1 (sample screen), rebuilt in 10 · Backend: 10 |
+| Status | Frontend: built · Backend: built. Attendance and LMS signals wait for the LMS. |
+| Owner roles | Edit right writes; Review right reviews questions and sees early warnings; Approve right approves curriculum steps and questions; every user keeps their own faculty profile; administrators set workload limits |
 
-## Notes
-Early warnings identify students by pseudonymous code only.
+## Purpose
+A QA office needs the academic records behind its outcomes: which curriculum version is in force and who approved it, exam questions mapped to course learning outcomes with a sensible Bloom spread, marking rubrics tied to those outcomes, faculty qualifications and workload, and students who may need help. Academics keeps them per programme, built on the programmes, courses and CLOs from [outcomes.md](outcomes.md).
 
-## Files
-`features/academics/*`, `lib/services/academics.ts`
+## User flows
+The screen has a programme selector and five tabs.
+
+1. **Curriculum**
+   1. **New version** (Edit right): version name (unique in the programme), date in force, what changes, and 1 to 6 approval steps. The form suggests "Department board, Faculty board, Academic council"; the university changes them as it needs.
+   2. A draft can be edited or deleted. **Submit for approval** sends it to the steps.
+   3. The Approve right (QA Director, Dean) completes the steps **in order**; each records who and when. The last step approves the version.
+   4. **Return for changes** (Approve right) sends a submitted version back to draft with a note and clears the steps.
+   5. An approved version is final; changes go in a new version. The approved version with the latest date not after today is marked **In force**.
+2. **Question bank** (not shown to External Reviewers: exam security)
+   1. **Add question** (Edit right): course, CLO of that course, text, Bloom level, marks (1-100). It starts as a draft.
+   2. **Mark reviewed**: someone with the Review right who is not the author. **Approve**: the Approve right, once reviewed.
+   3. The author, or anyone with the Review right, can edit; any edit returns the question to draft so it is reviewed again. The author deletes their own draft; the Approve right deletes any question.
+   4. A Bloom bar chart and the share of analyze, evaluate and create questions are shown for the selection, with a note when it is under 30%.
+3. **Rubrics** (Edit right writes): course, title and 1 to 12 criteria with whole-number weights that add up to 100; each criterion may point at a CLO of the course.
+4. **Faculty**
+   1. **Fill in my profile** (everyone except External Reviewers): rank, qualification, specialisation, teaching hours per week (0-80, one decimal), advisees, research outputs (title, year, type; up to 50).
+   2. The list shows everyone who has filled in a profile (suspended accounts are hidden). **Courses** are the course offerings whose instructor field matches the person's name.
+   3. Workload is teaching hours against the person's limit (12 h by default): within, near (90% or more) or over. Administrators (**Set limit**) change the limit.
+5. **Early warnings** (Review right: QA Director, Dean, Programme Coordinator)
+   1. Computed from imported marks each time; nothing is stored. Flags:
+      - **Below the pass mark in a course**: the student's average of all their marks in the course is under the programme's pass threshold.
+      - **Missed an assessment**: the course has an assessment the student has no mark for.
+      - **Average fell 10 points or more since last term**: average over the student's courses in their latest term against the term before (terms in course import order, as in the outcomes trend).
+   2. Level: one flag low, two medium, three high. Highest first.
+   3. Students appear only as **S-** and 8 characters of the pseudonymous reference made at marks import. **Check a student**: an adviser types a student ID; it is turned into the same reference, the student's row is shown, and the ID is not stored, logged or kept on screen.
+   4. Attendance and LMS activity will be added when the LMS (next sprint) provides them.
+
+## Frontend
+- Route: `app/(app)/academics/page.tsx`, inside `PlanGate feature="outcomes"`
+- Components (`features/academics/components/`): `academics-view.tsx`, `curriculum-panel.tsx`, `question-bank.tsx`, `rubrics-panel.tsx`, `faculty-panel.tsx`, `early-warnings-panel.tsx`
+- Data: `features/academics/use-academics.ts` (programmes, the selected programme's detail from `/v1/programs/{id}` for courses and CLOs, its curriculum, questions, rubrics and warnings, and the faculty list and own profile). It does not request the question bank for External Reviewers or warnings without the Review right.
+- Helpers: `features/academics/utils.ts` (Bloom counts, higher-order share, weight totals, workload state, hour validation)
+- States: signed out, no programmes, loading, error with retry, read-only notice; empty states per tab
+- i18n: `lib/i18n/{en,ar}/academics.ts`
+
+## Backend
+- Endpoints (`api/app/routers/academics.py`, all behind the `outcomes` plan feature; details in `docs/API_CONTRACT.md`):
+  - curriculum: `GET`/`POST /v1/programs/{id}/curriculum`, `PUT`/`DELETE /v1/curriculum/{id}`, `POST /v1/curriculum/{id}/submit`, `/approve-step`, `/return`
+  - questions: `GET /v1/programs/{id}/questions`, `POST /v1/courses/{id}/questions`, `PUT`/`DELETE /v1/questions/{id}`, `POST /v1/questions/{id}/review`, `/approve`
+  - rubrics: `GET /v1/programs/{id}/rubrics`, `POST /v1/courses/{id}/rubrics`, `PUT`/`DELETE /v1/rubrics/{id}`
+  - faculty: `GET /v1/faculty`, `GET`/`PUT /v1/faculty/me`, `PUT /v1/faculty/{userId}/workload-limit`
+  - early warnings: `GET /v1/programs/{id}/early-warnings`, `POST /v1/programs/{id}/early-warnings/lookup`
+- Rules: `api/app/services/academics.py`
+- Tables (migration 0012): `curriculum_versions`, `curriculum_steps`, `bank_questions`, `rubrics`, `faculty_profiles`; tenant tables with row-level security, children joined by (`university_id`, `id`). A question's CLO must belong to its course (composite foreign keys to `courses` and `clos`).
+- Demo seed: `api/app/seed/sample-academics.json` (two curriculum versions, four questions and a rubric for the BSCS sample, marked "Synthetic sample"); added once by `seed-demo`.
+- Audit entries: `curriculumCreated`, `curriculumUpdated`, `curriculumDeleted`, `curriculumSubmitted`, `curriculumStepApproved`, `curriculumApproved`, `curriculumReturned`, `questionAdded`, `questionUpdated`, `questionReviewed`, `questionApproved`, `questionDeleted`, `rubricSaved`, `rubricDeleted`, `facultyProfileUpdated`, `workloadLimitChanged`. Question entries carry the course and CLO codes, never the question text; a return note stays on the version, not in the log.
+
+## Data and privacy
+- Students: only the pseudonymous reference from marks import (keyed HMAC of the student ID); no name or ID is stored by academics. A lookup ID exists only for the request.
+- Faculty profiles are personal data about staff, visible to everyone in the university, written by the person. "Delete my data" deletes the profile with the account (`ON DELETE CASCADE`) and replaces the person's name in curriculum steps, versions, questions and rubrics with "Deleted user" (`services/privacy.py`).
+- Question text is exam content: kept out of logs and the audit log, and hidden from External Reviewers.
 
 ## Tests
-Route, accessibility and mobile coverage in `frontend/tests/e2e`.
+- Backend: `api/tests/test_academics.py`: curriculum steps in order, return clears them, approved is final and in force, duplicate names refused; question CLO must be the course's, the author cannot review, approval needs review, edits return to draft, External Reviewers get 403, no question text in the audit log; rubric weights and CLOs; profiles per account, courses by instructor name, workload limit by administrators, isolation, deletion with the account; early warnings matching the hand-checked sample (6 students, 5 flagged), lookup by ID in any case, Review right needed; Basic plan gets 402. Route security covers the new routes automatically.
+- Unit: `frontend/tests/unit/academics.spec.ts`
+- End to end: `/academics` in the route, accessibility and mobile runs (signed-out state)
+- Stack: `frontend/scripts/stack-academics-check.mjs`: faculty draft, submit, add a question and a profile; the QA Director approves the steps, reviews and approves the question, writes a rubric (refused at 90%), sees 5 of 6 students flagged by code, finds S03 by ID and raises a workload limit; faculty cannot see warnings; the audit log has all ten actions without question text.
+
+## Known limits and next steps
+- Attendance and LMS-inactivity flags come with the LMS.
+- Courses on a profile are matched by the instructor's name as typed in the programme import; a different spelling does not match.
+- No curriculum document upload or comparison between versions; the "changes" text describes them. Course lists per version are not tracked.
+- Questions cannot yet be assembled into an exam paper; rubric scores are not recorded per student.
+- Workload uses self-reported teaching hours, not timetables.

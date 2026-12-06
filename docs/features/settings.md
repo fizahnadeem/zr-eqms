@@ -25,6 +25,7 @@ A person can remove themselves and what they put into EQMS, and see when the las
 | Documents the person created | Deleted with every version, extracted text chunk, vector, criterion link and AI verdict quoting them. Files are removed from disk after commit. |
 | Versions they uploaded to someone else's document | The document stays. Their name on the version becomes "Deleted user". |
 | Their name in the audit log and on review decisions | Replaced by "Deleted user". The entries stay, so the history of decisions stands. |
+| Their faculty profile (phase 10) | Deleted with the account. Their name on curriculum approvals, questions and rubrics becomes "Deleted user"; the records stay. |
 | Account, sign-in links, sessions | Deleted. The email address can be invited again. |
 | Backups | Kept 3 days (`BACKUP_RETENTION_DAYS`), so no backup holds the data after `backupsClearBy`, inside the 7-day promise. For an immediate request the operator runs `backup.sh --purge-all` (`deploy/vm/OPERATIONS.md`). |
 

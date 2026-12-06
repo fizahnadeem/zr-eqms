@@ -1,8 +1,8 @@
 """Operator commands. Run inside the migrate container, which connects as the schema owner.
 
 python -m app.cli seed-demo        the regulator catalogue with the sample frameworks, the five synthetic demo
-                                   universities with their regulators, and the demo programme, KPIs, survey and
-                                   audit (idempotent)
+                                   universities with their regulators, and the demo programme, KPIs, survey,
+                                   audit, curriculum versions, questions and rubric (idempotent)
 python -m app.cli enqueue-smoke N  queue N demo AI jobs to prove the worker and provider end to end
 python -m app.cli add-user EMAIL NAME ROLE [--university demo]
 python -m app.cli import-framework FILE.json --regulator CODE      add one framework version to a regulator
@@ -37,7 +37,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from app.adapters.notifier import Message
 from app.adapters.smtp import SmtpConfigError
@@ -48,7 +48,19 @@ from app.core.errors import ApiError
 from app.core.permissions import Role
 from app.core.security import normalize_email
 from app.db.session import dispose_engine, system_session
-from app.models import Kpi, KpiValue, QualityAudit, Survey
+from app.models import (
+    BankQuestion,
+    Clo,
+    Course,
+    CurriculumStep,
+    CurriculumVersion,
+    Kpi,
+    KpiValue,
+    Program,
+    QualityAudit,
+    Rubric,
+    Survey,
+)
 from app.routers.deps import build_notifier
 from app.schemas.frameworks import FrameworkImport
 from app.schemas.outcomes import ProgramImport
@@ -74,6 +86,8 @@ OPERATOR = Actor(None, "operator")
 SAMPLE_PROGRAM = Path(__file__).parent / "seed" / "sample-program.json"
 # Synthetic KPI library, survey and audit (phase 8).
 SAMPLE_QUALITY = Path(__file__).parent / "seed" / "sample-quality.json"
+# Synthetic curriculum versions, questions and a rubric for the demo programme (phase 10, ACD-1).
+SAMPLE_ACADEMICS = Path(__file__).parent / "seed" / "sample-academics.json"
 
 
 async def _university_id(slug: str) -> uuid.UUID:
@@ -142,7 +156,106 @@ async def seed_demo() -> None:
     program = await asyncio.to_thread(SAMPLE_PROGRAM.read_text, encoding="utf-8")
     programs = await _import_program(university_id, ProgramImport.model_validate_json(program))
     quality = await _seed_quality(university_id)
-    print(json.dumps({"seeded": DEMO_SLUG, "regulators": regulators, "programsImported": programs, "quality": quality}))
+    academics = await _seed_academics(university_id)
+    print(
+        json.dumps(
+            {
+                "seeded": DEMO_SLUG,
+                "regulators": regulators,
+                "programsImported": programs,
+                "quality": quality,
+                "academics": academics,
+            }
+        )
+    )
+
+
+async def _seed_academics(university_id: uuid.UUID) -> bool:
+    """Adds the sample curriculum, questions and rubric once: skipped when the university has any curriculum."""
+    sample = json.loads(await asyncio.to_thread(SAMPLE_ACADEMICS.read_text, encoding="utf-8"))
+    now = utcnow()
+    label = "Sample data"
+    async with system_session() as session:
+        found = await session.execute(
+            text("SELECT 1 FROM curriculum_versions WHERE university_id = :u LIMIT 1"), {"u": university_id}
+        )
+        program = await session.scalar(
+            select(Program).where(Program.university_id == university_id, Program.code == sample["program"])
+        )
+        if found.first() or program is None:
+            return False
+        courses = {c.code: c for c in await session.scalars(select(Course).where(Course.program_id == program.id))}
+        clos = {
+            (course.code, clo.code): clo
+            for course in courses.values()
+            for clo in await session.scalars(select(Clo).where(Clo.course_id == course.id))
+        }
+        for item in sample["curriculum"]:
+            version = CurriculumVersion(
+                university_id=university_id,
+                program_id=program.id,
+                version=item["version"],
+                effective_from=date.fromisoformat(item["effectiveFrom"]),
+                changes=item["changes"],
+                status="approved" if item["approved"] else "draft",
+                created_by_label=label,
+                created_at=now,
+                submitted_at=now if item["approved"] else None,
+                approved_at=now if item["approved"] else None,
+            )
+            session.add(version)
+            await session.flush()
+            for position, name in enumerate(item["steps"]):
+                session.add(
+                    CurriculumStep(
+                        university_id=university_id,
+                        version_id=version.id,
+                        position=position,
+                        name=name,
+                        done_by_label=label if item["approved"] else None,
+                        done_at=now if item["approved"] else None,
+                    )
+                )
+        for item in sample["questions"]:
+            clo = clos[(item["course"], item["clo"])]
+            done = item["status"] in ("reviewed", "approved")
+            session.add(
+                BankQuestion(
+                    university_id=university_id,
+                    course_id=clo.course_id,
+                    clo_id=clo.id,
+                    text=item["text"],
+                    bloom=item["bloom"],
+                    marks=item["marks"],
+                    status=item["status"],
+                    author_label=label,
+                    reviewed_by_label=label if done else None,
+                    approved_by_label=label if item["status"] == "approved" else None,
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+        for item in sample["rubrics"]:
+            course = courses[item["course"]]
+            session.add(
+                Rubric(
+                    university_id=university_id,
+                    course_id=course.id,
+                    title=item["title"],
+                    criteria=[
+                        {
+                            "name": c["name"],
+                            "weight": c["weight"],
+                            "cloId": str(clos[(course.code, c["clo"])].id) if c["clo"] else None,
+                            "description": c["description"],
+                        }
+                        for c in item["criteria"]
+                    ],
+                    updated_by_label=label,
+                    updated_at=now,
+                )
+            )
+    return True
 
 
 async def _seed_quality(university_id: uuid.UUID) -> bool:

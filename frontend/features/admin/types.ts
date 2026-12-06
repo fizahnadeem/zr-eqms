@@ -89,6 +89,23 @@ export const AUDIT_ACTIONS = [
   'invoiceSent',
   'invoicePaid',
   'invoiceVoided',
+  // Academics (phase 10, ACD-1).
+  'curriculumCreated',
+  'curriculumUpdated',
+  'curriculumDeleted',
+  'curriculumSubmitted',
+  'curriculumStepApproved',
+  'curriculumApproved',
+  'curriculumReturned',
+  'questionAdded',
+  'questionUpdated',
+  'questionReviewed',
+  'questionApproved',
+  'questionDeleted',
+  'rubricSaved',
+  'rubricDeleted',
+  'facultyProfileUpdated',
+  'workloadLimitChanged',
 ] as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]

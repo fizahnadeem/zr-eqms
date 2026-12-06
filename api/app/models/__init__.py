@@ -1,5 +1,6 @@
 """Import every model so Alembic sees the full metadata."""
 
+from app.models.academics import BankQuestion, CurriculumStep, CurriculumVersion, FacultyProfile, Rubric
 from app.models.audit_log import AuditLog
 from app.models.auth import LoginToken, UserSession
 from app.models.billing import Invoice
@@ -35,6 +36,7 @@ from app.models.user import User, UserStatus
 
 __all__ = [
     "AuditLog",
+    "BankQuestion",
     "Chunk",
     "Clo",
     "CloPloLink",
@@ -45,10 +47,13 @@ __all__ = [
     "Criterion",
     "CriterionReview",
     "CriterionTemplate",
+    "CurriculumStep",
+    "CurriculumVersion",
     "DeletionRequest",
     "Document",
     "DocumentVersion",
     "EvidenceLink",
+    "FacultyProfile",
     "Finding",
     "FindingEvent",
     "Framework",
@@ -72,6 +77,7 @@ __all__ = [
     "RealDataApproval",
     "Regulator",
     "RegulatorDocument",
+    "Rubric",
     "SelfStudySection",
     "Survey",
     "SurveyResponse",

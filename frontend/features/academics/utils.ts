@@ -3,10 +3,7 @@ import type {
   BankQuestion,
   BloomLevel,
   CurriculumStatus,
-  FacultyProfile,
   QuestionStatus,
-  Rubric,
-  StudentFlag,
   WarningLevel,
 } from '@/features/academics/types'
 
@@ -30,7 +27,7 @@ const QUESTION_STATUS_TONE: Record<QuestionStatus, StatusTone> = {
 }
 
 const WARNING_LEVEL_TONE: Record<WarningLevel, StatusTone> = {
-  low: 'success',
+  low: 'neutral',
   medium: 'warning',
   high: 'danger',
 }
@@ -47,28 +44,25 @@ export function warningLevelTone(level: WarningLevel): StatusTone {
   return WARNING_LEVEL_TONE[level]
 }
 
-export function bloomCounts(questions: BankQuestion[]): Record<BloomLevel, number> {
+export function bloomCounts(questions: Pick<BankQuestion, 'bloom'>[]): Record<BloomLevel, number> {
   const counts = Object.fromEntries(BLOOM_LEVELS.map((level) => [level, 0])) as Record<BloomLevel, number>
-  for (const question of questions) {
-    counts[question.bloom] += 1
-  }
+  for (const question of questions) counts[question.bloom] += 1
   return counts
 }
 
 /** Returns a value from 0 to 1. Empty banks return 0. */
-export function higherOrderShare(questions: BankQuestion[]): number {
+export function higherOrderShare(questions: Pick<BankQuestion, 'bloom'>[]): number {
   if (questions.length === 0) return 0
-  const higherOrder = questions.filter((question) => HIGHER_ORDER_LEVELS.includes(question.bloom)).length
-  return higherOrder / questions.length
+  return questions.filter((question) => HIGHER_ORDER_LEVELS.includes(question.bloom)).length / questions.length
 }
 
-export function rubricTotal(rubric: Rubric): number {
-  return rubric.criteria.reduce((sum, criterion) => sum + criterion.weight, 0)
+export function weightTotal(criteria: { weight: number }[]): number {
+  return criteria.reduce((sum, criterion) => sum + (Number.isFinite(criterion.weight) ? criterion.weight : 0), 0)
 }
 
-/** Ratio of teaching hours to the policy limit. Above 1 means over the limit. */
-export function workloadRatio(profile: Pick<FacultyProfile, 'teachingHours' | 'policyHours'>): number {
-  return profile.policyHours === 0 ? 0 : profile.teachingHours / profile.policyHours
+/** Ratio of teaching hours to the workload limit. Above 1 means over the limit. */
+export function workloadRatio(teachingHours: number, limit: number): number {
+  return limit <= 0 ? 0 : teachingHours / limit
 }
 
 export type WorkloadState = 'ok' | 'near' | 'over'
@@ -79,33 +73,13 @@ export function workloadState(ratio: number): WorkloadState {
   return 'ok'
 }
 
-const WORKLOAD_TONE: Record<WorkloadState, StatusTone> = {
-  ok: 'success',
-  near: 'warning',
-  over: 'danger',
-}
+const WORKLOAD_TONE: Record<WorkloadState, StatusTone> = { ok: 'success', near: 'warning', over: 'danger' }
 
 export function workloadTone(state: WorkloadState): StatusTone {
   return WORKLOAD_TONE[state]
 }
 
-export function warningLevel(flags: StudentFlag[]): WarningLevel {
-  if (flags.length >= 3) return 'high'
-  if (flags.length === 2) return 'medium'
-  return 'low'
-}
-
-/** Takes a value from 0 to 100, as stored for attendance and workload. */
-export function formatPercent(value: number, locale: string): string {
-  return new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(value / 100)
-}
-
-/** Dates are stored as calendar dates, so they are formatted in UTC to match on server and client. */
-export function formatAcademicDate(isoDate: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${isoDate}T00:00:00Z`))
+/** Teaching hours as typed in the profile form: 0 to 80 in steps of 0.1. */
+export function validHours(value: string): boolean {
+  return /^\d{1,2}(\.\d)?$/.test(value.trim()) && Number(value) <= 80
 }

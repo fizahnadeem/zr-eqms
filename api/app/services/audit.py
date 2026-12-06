@@ -77,6 +77,23 @@ AuditAction = Literal[
     "invoiceSent",
     "invoicePaid",
     "invoiceVoided",
+    # Academics (phase 10, ACD-1).
+    "curriculumCreated",
+    "curriculumUpdated",
+    "curriculumDeleted",
+    "curriculumSubmitted",
+    "curriculumStepApproved",
+    "curriculumApproved",
+    "curriculumReturned",
+    "questionAdded",
+    "questionUpdated",
+    "questionReviewed",
+    "questionApproved",
+    "questionDeleted",
+    "rubricSaved",
+    "rubricDeleted",
+    "facultyProfileUpdated",
+    "workloadLimitChanged",
 ]
 
 

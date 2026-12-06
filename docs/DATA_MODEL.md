@@ -48,6 +48,11 @@ PostgreSQL 17 with pgvector. Migrations are in `api/migrations/` and are the onl
 | `findings` | yes | `code` (`F-001`, unique per university), `source` (`audit`, `kpi`, `survey`), `audit_id` / `kpi_id` / `survey_id`, `severity`, `statement`, `root_cause`, `status` (`open`, `actionPlanned`, `verifying`, `closed`), `verification_note`, `raised_by`, `raised_by_label`, `closed_by`, `closed_by_label`, `closed_at` | Phase 8. A check constraint requires the reference that matches `source`. Its sources are not deleted from the app, so those foreign keys do not cascade. The status is set by the service from the actions, never by hand. |
 | `corrective_actions` | yes | `finding_id`, `title`, `owner_name`, `due_on`, `status` (`todo`, `inProgress`, `done`), `evidence_code`, `completion_note`, `completed_by`, `completed_by_label`, `completed_at` | Phase 8. `done` needs an `evidence_code` that exists in `documents`. |
 | `finding_events` | yes | `finding_id`, `seq` (identity, the order), `kind`, `detail` (JSON), `actor_id`, `actor_label`, `at` | Phase 8. The closing-the-loop history. Kinds: `raised`, `rootCause`, `severity`, `actionAdded`, `actionUpdated`, `kpiMeasured`, `closed`, `reopened`. |
+| `curriculum_versions` | yes | `program_id`, `version` (unique per programme), `effective_from`, `changes`, `status` (`draft`, `submitted`, `approved`), `return_note`, `created_by`, `created_by_label`, `submitted_at`, `approved_at` | Phase 10 (ACD-1). Approved when its last step is done; approved versions are final. |
+| `curriculum_steps` | yes | `version_id`, `position` (unique per version), `name`, `done_by`, `done_by_label`, `done_at` | Phase 10. The approval chain, completed in order; returning a version clears it. |
+| `bank_questions` | yes | `course_id`, `clo_id` (a CLO of that course), `text` (4,000 characters at most), `bloom`, `marks` (1-100), `status` (`draft`, `reviewed`, `approved`), `author_id`, `author_label`, `reviewed_by`, `reviewed_by_label`, `approved_by`, `approved_by_label`, `updated_at` | Phase 10. Exam content: never in logs or the audit log, hidden from External Reviewers. |
+| `rubrics` | yes | `course_id`, `title`, `criteria` (JSON: `name`, `weight`, `cloId`, `description`; weights add up to 100), `updated_by`, `updated_by_label`, `updated_at` | Phase 10. |
+| `faculty_profiles` | yes | `user_id` (unique, `ON DELETE CASCADE`), `rank`, `qualification`, `specialisation`, `teaching_hours` (`numeric(4,1)`, 0-80), `workload_limit` (default 12, set by administrators), `advisees`, `research` (JSON: `title`, `year`, `kind`), `updated_at` | Phase 10. One per account, written by its owner. |
 | `real_data_approvals` | yes | `approved_by`, `approver_role`, `approved_on`, `agreement_ref`, `legal_review_ref`, `security_review_ref`, `label_check_ref`, `notes`, `recorded_at`, `revoked_at`, `revoked_reason` | Phase 9 (requirement 1.6). Written by the operator only (`approve-real-data`, `revoke-real-data`); `eqms_app` may only read it. At most one row with `revoked_at` null per university (unique partial index). Withdrawn rows are kept. |
 | `regulators` | no (catalogue) | `code` (unique), `name`, `region`, `scope`, `website`, `notes` | Phase 10 (REG-1). Kept by the Super Admin. A university session reads only its allocated regulators (`allocated_reads`). |
 | `regulator_documents` | no (catalogue) | `regulator_id`, `title`, `edition`, `language` (`en`, `ar`, `both`), `file_key`, `file_name`, `kind` (`pdf`, `docx`), `size_bytes`, `sha256`, `uploaded_by_label`, `created_at`, `superseded_at` | Phase 10. A rule document in the files volume (`regulators/<id>/…`). A replaced edition keeps its row with `superseded_at` set. |
@@ -103,15 +108,17 @@ Shapes of the phase 7 API (`api/app/schemas/outcomes.py`). Attainment is a perce
 
 ## Academics (`features/academics/types.ts`)
 
+Matches `api/app/schemas/academics.py` (phase 10, ACD-1). Early warnings are computed from `marks`, not stored.
+
 | Entity | Key fields | Notes |
 | --- | --- | --- |
-| `CurriculumVersion` | `id`, `program`, `version`, `status: CurriculumStatus`, `effectiveFrom`, `changes`, `approvals: CurriculumApproval[]` | `CurriculumStatus` is `draft`, `submitted` or `approved`. |
-| `CurriculumApproval` | `id`, `step`, `approver`, `date?`, `done` | Approval step. `date` is present once the step is done. |
-| `BankQuestion` | `id`, `course`, `text`, `bloom: BloomLevel`, `status: QuestionStatus`, `author` | Question bank item. `BloomLevel` is one of the six Bloom levels. |
-| `Rubric` | `id`, `course`, `title`, `criteria: RubricCriterion[]` | Criterion weights sum to 100 per rubric. |
-| `RubricCriterion` | `id`, `name`, `weight` | |
-| `FacultyProfile` | `id`, `name`, `rank`, `researchOutputs`, `teachingHours`, `policyHours`, `advisees` | Workload summary. |
-| `EarlyWarning` | `id`, `studentCode`, `program`, `flags: StudentFlag[]`, `gpaTrend`, `attendance`, `advisor` | Students are identified by `studentCode` only. Names are not shown in this view. |
+| `CurriculumVersion` | `id`, `programId`, `version`, `effectiveFrom`, `changes`, `status: CurriculumStatus`, `current`, `returnNote`, `createdBy`, `steps: CurriculumStep[]` | `current`: the approved version in force today. |
+| `CurriculumStep` | `name`, `done`, `doneBy`, `doneAt` | Done in order. |
+| `BankQuestion` | `id`, `courseId`, `courseCode`, `cloId`, `cloCode`, `text`, `bloom`, `marks`, `status: QuestionStatus`, `authorId`, `author`, `reviewedBy`, `approvedBy` | `QuestionStatus` is `draft`, `reviewed` or `approved`. |
+| `Rubric` | `id`, `courseId`, `courseCode`, `title`, `criteria: RubricCriterion[]` | Weights add up to 100. |
+| `RubricCriterion` | `name`, `weight`, `cloId`, `cloCode`, `description` | |
+| `FacultyProfile` | `userId`, `name`, `role`, `exists`, `rank`, `qualification`, `specialisation`, `teachingHours`, `workloadLimit`, `advisees`, `research`, `courses: TaughtCourse[]` | `courses`: offerings whose instructor is the person's name. |
+| `EarlyWarning` | `code` (`S-` and 8 characters), `flags: WarningFlag[]`, `level`, `courses`, `terms` | `WarningFlag` is `failedCourse`, `missedAssessment` or `fallingMarks`; never a student name or ID. |
 
 ## Course files (`features/course-files/types.ts`)
 
@@ -199,7 +206,7 @@ The API's shapes (phase 8); see `docs/API_CONTRACT.md`.
 | --- | --- | --- |
 | `AdminUser` | `id`, `name`, `email`, `role: RoleId`, `program`, `status: AdminUserStatus`, `lastActive`, `accessExpiresOn`, `accessExpired` | `AdminUserStatus` is `active`, `invited` or `suspended`. `accessExpiresOn` is the last day of access (phase 9). |
 | `PilotStatus` | `dataMode`, `installationAllowsRealData`, `universityAccessExpiresOn`, `approval` | Phase 9, from `GET /v1/pilot`. |
-| `AuditEntry` | `id`, `at`, `actor`, `action: AuditAction`, `target` | Append-only. `AuditAction` lists every audited write (64 types in `features/admin/types.ts`). |
+| `AuditEntry` | `id`, `at`, `actor`, `action: AuditAction`, `target` | Append-only. `AuditAction` lists every audited write (80 types in `features/admin/types.ts`). |
 
 ## Relationships
 
@@ -213,4 +220,4 @@ The API's shapes (phase 8); see `docs/API_CONTRACT.md`.
 
 ## Persistence status
 
-Signed in, users, the audit log, evidence, imported frameworks, AI verdicts and reviews, outcomes, course files, the self-study, surveys, KPIs, audits, findings and actions come from the database through the API. Every other module, and the whole app in demo mode, keeps mutable state in the client store (`lib/store/eqms-store.ts`), saved in `localStorage` under `eqms.store.v2` so edits survive reloads in that browser. Every store write goes through `updateAudited`, which appends an `AuditEntry`. The store starts empty. Settings, Privacy and data, Reset demo data clears it.
+Signed in, users, the audit log, evidence, imported frameworks, AI verdicts and reviews, outcomes, course files, academics (curriculum, questions, rubrics, faculty profiles), the self-study, surveys, KPIs, audits, findings and actions plus, since phase 10, plans and invoices come from the database through the API. Every other module, and the whole app in demo mode, keeps mutable state in the client store (`lib/store/eqms-store.ts`), saved in `localStorage` under `eqms.store.v2` so edits survive reloads in that browser. Every store write goes through `updateAudited`, which appends an `AuditEntry`. The store starts empty. Settings, Privacy and data, Reset demo data clears it.

@@ -9,7 +9,7 @@ Built in phase 2 (`api/`). The API is never public: Caddy routes to web, and web
 | Method | Path | Response | Notes |
 | --- | --- | --- | --- |
 | `GET` | `/health` | `200 {"status":"ok"}` | Docker liveness. No secret needed and no database call. |
-| `GET` | `/v1/status` | `200 {"status":"ok"\|"unavailable","database":"ok"\|"unavailable","migration":"0011"\|null}` | Readiness. |
+| `GET` | `/v1/status` | `200 {"status":"ok"\|"unavailable","database":"ok"\|"unavailable","migration":"0012"\|null}` | Readiness. |
 
 ### Sign-in (`/v1/auth`, phase 3)
 
@@ -128,6 +128,34 @@ Everyone in the university can read these. Mapping and marks need the Edit right
 | `PUT` | `/v1/course-files/{id}/report` | `{"narrative","sources"?}` | `204`. The status becomes `drafted`, or `empty` if the text is empty. Audits `courseReportSaved`. Needs Edit. | `409 course_file_locked`, `422`, `403` |
 | `POST` | `/v1/course-files/{id}/report/draft` | `{"locale":"en"\|"ar"}` | `200 {"narrative","sources"}`: fixed sentences filled with the course's figures. No AI is used, and nothing is stored. Needs Edit. | `404`, `403` |
 | `POST` | `/v1/course-files/{id}/report/approve` | none | `204`. Locks the checklist, the report and the course's marks. Audits `courseReportApproved`. Needs Approve. | `409 required_items_remaining`, `409 report_not_saved`, `409 course_file_locked`, `403` |
+
+### Academics (`/v1`, phase 10)
+
+ACD-1, `docs/features/academics.md`. Every route needs the `outcomes` plan feature (`402 plan_required` otherwise) and a session; writes need the CSRF header. Another university's records are `404`.
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/programs/{id}/curriculum` | none | `200 CurriculumOut[]`, latest date first | `404 program_not_found` |
+| `POST` | `/v1/programs/{id}/curriculum` | `{"version","effectiveFrom","changes"?,"steps":[1-6 names]}` (Edit) | `201 CurriculumOut` (draft); audits `curriculumCreated` | `409 curriculum_version_exists`, `422` |
+| `PUT`, `DELETE` | `/v1/curriculum/{id}` | `PUT`: as `POST` (Edit) | `200 CurriculumOut` / `204`; audits `curriculumUpdated` / `curriculumDeleted` | `409 curriculum_not_draft`, `404 curriculum_not_found` |
+| `POST` | `/v1/curriculum/{id}/submit` | none (Edit) | `200 CurriculumOut`; audits `curriculumSubmitted` | `409 curriculum_not_draft` |
+| `POST` | `/v1/curriculum/{id}/approve-step` | none (Approve) | `200 CurriculumOut`: the next step done; the last approves the version. Audits `curriculumStepApproved` (and `curriculumApproved`) | `409 curriculum_not_submitted` |
+| `POST` | `/v1/curriculum/{id}/return` | `{"note"}` (Approve) | `200 CurriculumOut` back in draft, steps cleared; audits `curriculumReturned` | `409 curriculum_not_submitted` |
+| `GET` | `/v1/programs/{id}/questions` | none | `200 QuestionOut[]` | `403 forbidden` (External Reviewer) |
+| `POST` | `/v1/courses/{id}/questions` | `{"cloId","text","bloom","marks"}` (Edit) | `201 QuestionOut` (draft); audits `questionAdded` | `404 clo_not_found` (not a CLO of the course), `422` |
+| `PUT` | `/v1/questions/{id}` | as `POST` (author or Review right) | `200 QuestionOut`, back in draft; audits `questionUpdated` | `403`, `404 question_not_found` |
+| `POST` | `/v1/questions/{id}/review` | none (Review right, not the author) | `200 QuestionOut` reviewed; audits `questionReviewed` | `409 own_question`, `409 question_not_draft` |
+| `POST` | `/v1/questions/{id}/approve` | none (Approve) | `200 QuestionOut` approved; audits `questionApproved` | `409 question_not_reviewed` |
+| `DELETE` | `/v1/questions/{id}` | none (author's draft, or Approve) | `204`; audits `questionDeleted` | `403` |
+| `GET` | `/v1/programs/{id}/rubrics` | none | `200 RubricOut[]` | `404` |
+| `POST`, `PUT`, `DELETE` | `/v1/courses/{id}/rubrics`, `/v1/rubrics/{id}` | `{"title","criteria":[{"name","weight","cloId"?,"description"?}]}` (1-12, weights add up to 100; Edit) | `201`/`200 RubricOut`, `204`; audits `rubricSaved` / `rubricDeleted` | `422 clo_not_in_course`, `422`, `404 rubric_not_found` |
+| `GET` | `/v1/faculty` | none | `200 FacultyProfileOut[]`: filled-in profiles of accounts that are not suspended | |
+| `GET`, `PUT` | `/v1/faculty/me` | `PUT`: `{"rank","qualification","specialisation","teachingHours"` (0-80, one decimal)`,"advisees","research":[{"title","year","kind"}]}` | `200 FacultyProfileOut` (`exists: false` before the first save); `PUT` audits `facultyProfileUpdated` | `403` (External Reviewer), `422` |
+| `PUT` | `/v1/faculty/{userId}/workload-limit` | `{"workloadLimit"}` (1-80; Administer) | `200 FacultyProfileOut`; audits `workloadLimitChanged` | `404 profile_not_found` |
+| `GET` | `/v1/programs/{id}/early-warnings` | none (Review right) | `200 {"programId","passThreshold","students","warnings":[EarlyWarningOut]}`, flagged students only | `403`, `404` |
+| `POST` | `/v1/programs/{id}/early-warnings/lookup` | `{"studentId"}` (Review right) | `200 EarlyWarningOut` (flags may be empty). The ID is hashed as at marks import and not stored or logged. | `404 student_not_found` |
+
+`CurriculumOut` is `{"id","programId","version","effectiveFrom","changes","status","current","returnNote","createdBy","createdAt","submittedAt","approvedAt","steps":[{"name","done","doneBy","doneAt"}]}`. `QuestionOut` is `{"id","courseId","courseCode","cloId","cloCode","text","bloom","marks","status","authorId","author","reviewedBy","approvedBy","updatedAt"}`. `RubricOut` is `{"id","courseId","courseCode","title","criteria":[{"name","weight","cloId","cloCode","description"}],"updatedBy","updatedAt"}`. `FacultyProfileOut` is `{"userId","name","role","exists","rank","qualification","specialisation","teachingHours","workloadLimit","advisees","research","courses":[{"code","title","term","programCode"}],"updatedAt"}`. `EarlyWarningOut` is `{"code","flags":["failedCourse"|"missedAssessment"|"fallingMarks"],"level":"low"|"medium"|"high"|null,"courses":[{"code","term","average","failed","missing"}],"terms":[{"term","average"}]}`.
 
 ### Self-study (`/v1`, phase 8)
 
@@ -285,7 +313,7 @@ All internal pages sit under the `(app)` route group and read data through `lib/
 | `/accreditation/[frameworkId]/[criterionId]` | Criterion review | `getFramework(id)`; AI suggestions from `features/accreditation/verdicts.ts`; reviews in the client store |
 | `/evidence` (`?id=EV-001` opens a record) | Evidence library | Signed in: `/api/v1/evidence`, `/api/v1/frameworks`. Demo: client store, starting empty |
 | `/outcomes` | Outcomes OBE | Signed in: `/api/v1/programs`, `/api/v1/programs/{id}`, `/api/v1/clos/…`, `/api/v1/courses/{id}/marks`. Signed out: empty state |
-| `/academics` | Academics | `getCurriculumVersions()`, `getBankQuestions()`, `getRubrics()`, `getFacultyProfiles()`, `getEarlyWarnings()` |
+| `/academics` | Academics | Signed in: `/api/v1/programs`, `/api/v1/programs/{id}` and its `curriculum`, `questions`, `rubrics`, `early-warnings`; `/api/v1/faculty`, `/api/v1/faculty/me`. Signed out: empty state |
 | `/course-files` (`?id=` opens a file) | Course files | Signed in: `/api/v1/course-files…`. Signed out: empty state |
 | `/course-files/[id]/print` | Course file export | `/api/v1/course-files/{id}`; print or save as PDF |
 | `/audits` (`?finding=<id>` opens a finding) | Audits and actions | Signed in: `/api/v1/audits`, `/api/v1/findings…`, `/api/v1/actions…`. Signed out: empty state |
