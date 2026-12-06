@@ -32,11 +32,9 @@ async def admin(world: World) -> AsyncIterator[tuple[httpx.AsyncClient, str]]:
         yield client, await world.sign_in(client, "a-admin")
 
 
-async def _framework(client: httpx.AsyncClient, csrf: str) -> dict[str, Any]:
-    response = await client.post("/v1/frameworks", json=FRAMEWORK, headers={"x-csrf-token": csrf})
-    assert response.status_code == 201, response.text
-    body: dict[str, Any] = response.json()
-    return body
+async def _framework(world: World, client: httpx.AsyncClient) -> dict[str, Any]:
+    """The Super Admin activates a test regulator's framework for university A (REG-1)."""
+    return await world.framework(client, "a", FRAMEWORK)
 
 
 async def _verdict(world: World, criterion_id: str, status: str = "partial", *, with_evidence: bool = True) -> str:
@@ -71,7 +69,7 @@ async def _verdict(world: World, criterion_id: str, status: str = "partial", *, 
 
 async def test_status_comes_only_from_human_reviews(world: World, admin: tuple[httpx.AsyncClient, str]) -> None:
     client, csrf = admin
-    framework = await _framework(client, csrf)
+    framework = await _framework(world, client)
     assert (await upload(client, csrf)).status_code == 201
     first, second = framework["criteria"]
     assert first["status"] == "unclear" and first["awaitingReview"] is False
@@ -137,7 +135,7 @@ async def test_evaluation_is_queued_once_with_identifiers_only(
     world: World, admin: tuple[httpx.AsyncClient, str]
 ) -> None:
     client, csrf = admin
-    framework = await _framework(client, csrf)
+    framework = await _framework(world, client)
     headers = {"x-csrf-token": csrf}
     first = await client.post(f"/v1/frameworks/{framework['id']}/evaluate", headers=headers)
     assert first.status_code == 202 and first.json() == {"queued": 2, "alreadyRunning": 0}
@@ -170,7 +168,7 @@ async def test_another_university_sees_no_criteria_verdicts_or_usage(
     world: World, admin: tuple[httpx.AsyncClient, str]
 ) -> None:
     client, csrf = admin
-    framework = await _framework(client, csrf)
+    framework = await _framework(world, client)
     assert (await upload(client, csrf)).status_code == 201
     criterion_id = framework["criteria"][0]["id"]
     await _verdict(world, criterion_id)
@@ -215,7 +213,7 @@ async def test_deleting_evidence_deletes_its_verdicts_but_keeps_decisions(
     world: World, admin: tuple[httpx.AsyncClient, str]
 ) -> None:
     client, csrf = admin
-    framework = await _framework(client, csrf)
+    framework = await _framework(world, client)
     assert (await upload(client, csrf)).status_code == 201
     criterion_id = framework["criteria"][0]["id"]
     verdict_id = await _verdict(world, criterion_id, "met")

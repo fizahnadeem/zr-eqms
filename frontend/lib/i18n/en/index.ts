@@ -12,6 +12,8 @@ import { enVendors } from './vendors'
 import { enTransparency } from './transparency'
 import { enKpis } from './kpis'
 import { enOutcomes } from './outcomes'
+import { enPlatform } from './platform'
+import { enRegulator } from './regulator'
 import { enSettings } from './settings'
 import { enShell } from './shell'
 import { enSurveys } from './surveys'
@@ -23,6 +25,7 @@ export const en = {
   auth: enAuth,
   dashboard: enDashboard,
   accreditation: enAccreditation,
+  regulator: enRegulator,
   evidence: enEvidence,
   outcomes: enOutcomes,
   courseFiles: enCourseFiles,
@@ -35,6 +38,7 @@ export const en = {
   vendors: enVendors,
   transparency: enTransparency,
   settings: enSettings,
+  platform: enPlatform,
 }
 
 export type Dictionary = typeof en

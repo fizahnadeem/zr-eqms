@@ -13,6 +13,8 @@ import { arVendors } from './vendors'
 import { arTransparency } from './transparency'
 import { arKpis } from './kpis'
 import { arOutcomes } from './outcomes'
+import { arPlatform } from './platform'
+import { arRegulator } from './regulator'
 import { arSettings } from './settings'
 import { arShell } from './shell'
 import { arSurveys } from './surveys'
@@ -23,6 +25,7 @@ export const ar: Dictionary = {
   auth: arAuth,
   dashboard: arDashboard,
   accreditation: arAccreditation,
+  regulator: arRegulator,
   evidence: arEvidence,
   outcomes: arOutcomes,
   courseFiles: arCourseFiles,
@@ -35,4 +38,5 @@ export const ar: Dictionary = {
   vendors: arVendors,
   transparency: arTransparency,
   settings: arSettings,
+  platform: arPlatform,
 }

@@ -46,10 +46,11 @@ When signed in, a notice says the data is live. Users and the audit log come fro
 - **Audit entries** (`services/audit.py`):
   - written: `userInvited`, `roleChanged`, `accountSuspended`, `accountReactivated`
   - `signedIn` and `signedOut` come from sign-in
+  - since phase 10 the Super Admin's changes to the university appear here too, by "{name} (zircomium)": `universityCreated`, `regulatorAllocated`, `regulatorRemoved`, `frameworkActivated`, `frameworkDeactivated` ([regulators.md](regulators.md)); University Admins no longer import frameworks
   - `deletionRequested` comes from "Delete my data" (actor "Deleted user", counts only; [settings.md](settings.md)); `universityDeleted` is an operator event with no university, so no university sees it
   - after "Delete my data", that person's past entries show "Deleted user" as the actor
   - each entry records actor id and name, action, target and time, and never document text
-- **Table**: `audit_log` (append-only; no role has UPDATE or DELETE). `university_id` is nullable only for operator actions without a tenant.
+- **Table**: `audit_log` (append-only; no role has UPDATE or DELETE). `university_id` is nullable only for actions without a tenant: operator events and, since phase 10, Super Admin sign-ins and catalogue changes (shown in the console's Activity page, never to a university).
 
 ## Tests
 - Backend: `api/tests/test_users_isolation.py`:

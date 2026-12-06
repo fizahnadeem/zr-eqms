@@ -59,6 +59,22 @@ async def system_session() -> AsyncIterator[AsyncSession]:
 
 
 @asynccontextmanager
+async def platform_session(university_id: uuid.UUID | None = None) -> AsyncIterator[AsyncSession]:
+    """Transaction for a verified Super Admin (REG-1): app.platform = 'on' opens the regulator catalogue and the
+    allocations (migration 0010). With university_id it also acts inside that one university, under its own
+    row-level security, to copy frameworks and invite its first administrator. Call only after the Super Admin
+    session was checked (routers/platform.py)."""
+    async with _maker("app")() as session, session.begin():
+        await session.execute(text("SELECT set_config('app.platform', 'on', true)"))
+        if university_id is not None:
+            await session.execute(
+                text("SELECT set_config('app.university_id', :university_id, true)"),
+                {"university_id": str(university_id)},
+            )
+        yield session
+
+
+@asynccontextmanager
 async def auth_session() -> AsyncIterator[AsyncSession]:
     """Transaction as eqms_auth: sign-in links, sessions and user lookup by email or session."""
     async with _maker("auth")() as session, session.begin():

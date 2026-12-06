@@ -12,6 +12,7 @@ Email, deletion, backups, monitoring, releases and the acceptance run. This page
 | Email uploaders whose evidence expires within 30 days, and people whose access ends within 7 days | `scripts/reminders.sh` | daily 07:00 (`eqms-reminders.timer`) |
 | Delete a whole university | `python -m app.cli delete-university` | on request |
 | End a university's access; record or withdraw the written approval for real data | `python -m app.cli set-access-end`, `approve-real-data`, `revoke-real-data`, `pilot-status` (section 9) | pilot start and end |
+| Add a zircomium Super Admin, or give one a new authenticator key; import a regulator's framework version | `python -m app.cli add-platform-admin`, `import-framework --regulator` (section 10) | when staff join; when a regulator publishes a version |
 | Demo acceptance (phase 6 exit test) | `scripts/acceptance.sh` | before inviting anyone, after each release |
 
 All scripts run from `deploy/vm` and read `deploy/vm/.env`.
@@ -180,3 +181,22 @@ the checklist and the owner steps are in `docs/pilot/README.md`; the approval fo
 - **Withdraw.** `revoke-real-data <slug> --reason "..."`. The banner returns at once. Then decide with the
   university whether to delete its data (section 4).
 - **Security checks after each release.** `docs/security/security-review-2026-12.md`, "How to repeat this review".
+
+## 10. Super Admin console and regulators (phase 10)
+The console is at `${PUBLIC_URL}/platform`. It is for zircomium staff only and is separate from every university.
+Details: `docs/features/regulators.md`.
+
+- **Add a Super Admin.** Run on the server, in a terminal nobody else can see:
+  `docker compose run --rm --no-deps migrate python -m app.cli add-platform-admin owner@zircomium.com "Owner Name"`.
+  It prints the authenticator key and an `otpauth://` link once, to that terminal only. Add it to the person's
+  authenticator app at once and clear the terminal; the key is not shown again. `--reset-code` gives an existing
+  Super Admin a new key (lost phone); the old key stops working.
+- **Sign in.** `/platform/sign-in`, then the emailed link, then the 6-digit code. A wrong code uses up the link.
+- **Remove a Super Admin.** `UPDATE platform_admins SET status = 'suspended' WHERE email = '…'` as `eqms_owner`, then
+  `UPDATE platform_sessions SET revoked_at = now() WHERE admin_id = …` to end open sessions.
+- **Regulator catalogue.** `seed-demo` loads the 16 regulators of `api/app/seed/regulators.json`. Rule documents
+  and framework versions are added in the console. A framework version can also be imported from the command
+  line: `docker compose run --rm --no-deps -v "$PWD/fw.json:/tmp/fw.json:ro" migrate python -m app.cli
+  import-framework /tmp/fw.json --regulator pk-hec`, then switched on per university in the console.
+- **Universities ask for changes by email** (info@zircomium.com). Make them in the console; the university sees
+  each change in its audit log.

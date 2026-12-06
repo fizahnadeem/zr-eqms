@@ -70,6 +70,18 @@ export const AUDIT_ACTIONS = [
   'universityAccessChanged',
   'realDataApproved',
   'realDataRevoked',
+  // Regulators by region (phase 10, REG-1, written by the Super Admin console and operator commands).
+  'platformSignedIn',
+  'platformSignedOut',
+  'regulatorAdded',
+  'regulatorUpdated',
+  'regulatorDocumentAdded',
+  'frameworkTemplateImported',
+  'universityCreated',
+  'regulatorAllocated',
+  'regulatorRemoved',
+  'frameworkActivated',
+  'frameworkDeactivated',
 ] as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]

@@ -11,6 +11,7 @@ export const enShell = {
     label: 'Primary navigation',
     dashboard: 'Dashboard',
     accreditation: 'Accreditation',
+    regulator: 'Regulators',
     outcomes: 'Outcomes (OBE)',
     academics: 'Academics',
     courseFiles: 'Course Files',

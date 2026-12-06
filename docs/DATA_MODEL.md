@@ -8,7 +8,7 @@ Conventions:
 - Enumerations are string unions in each module's `types.ts`.
 - Bilingual text uses `LocalizedText` (`{ en, ar? }`). Module labels live in `lib/i18n/`.
 
-## Database (phases 2 to 9)
+## Database (phases 2 to 10)
 
 PostgreSQL 17 with pgvector. Migrations are in `api/migrations/` and are the only way the schema changes (rule 3.3). The full description is in `docs/features/platform.md`.
 
@@ -20,8 +20,8 @@ PostgreSQL 17 with pgvector. Migrations are in `api/migrations/` and are the onl
 | `user_sessions` | via user | `token_hash`, `csrf_hash`, `user_id`, `last_seen_at`, `expires_at`, `revoked_at` | Phase 3. Server-side sessions: idle limit 60 minutes, absolute limit 12 hours. |
 | `jobs` | yes | `kind`, `status` (`queued`, `running`, `done`, `failed`), `payload`, `result`, `attempts`, `max_attempts`, `run_after`, `error_code` | The worker's queue. Payloads carry identifiers only. |
 | `llm_usage` | yes | `job_id`, `provider`, `model`, `task`, `input_tokens`, `output_tokens`, `latency_ms`, `success`, `error_code` | One row per model call, whether it succeeds or fails. |
-| `frameworks` | yes | `code`, `name`, `body`, `version`, `imported_by` | Phase 4. One row per imported version; (`university_id`, `code`, `version`) is unique. |
-| `criteria` | yes | `framework_id`, `code`, `standard`, `title`, `weight`, `position`, `embedding`, `embedding_model` | Phase 4. Belongs to its framework by (`university_id`, `framework_id`). Vector added in phase 5. |
+| `frameworks` | yes | `code`, `name`, `body`, `version`, `imported_by`, `template_id`, `active` | Phase 4. One row per version the university uses; (`university_id`, `code`, `version`) is unique. Since phase 10 a copy of a regulator's `framework_templates` row (`template_id`, set null if the template is deleted), made when the Super Admin switches it on. `active = false` hides it and its criteria from the university (restrictive policy `in_use`); its reviews stay. |
+| `criteria` | yes | `framework_id`, `code`, `standard`, `title`, `weight`, `position`, `embedding`, `embedding_model`, `active` | Phase 4. Belongs to its framework by (`university_id`, `framework_id`). Vector added in phase 5. `active` follows its framework (phase 10). |
 | `documents` | yes | `code` (`EV-001`, unique per university), `title`, `type`, `program`, `owner_name`, `expires_on`, `expiry_reminded_for`, `created_by` | Phase 4. An evidence record. `expiry_reminded_for` (phase 6) is the expiry date a reminder email was sent for. |
 | `document_versions` | yes | `document_id`, `version`, `file_name`, `kind`, `size_bytes`, `sha256`, `storage_key`, `uploaded_by_label`, `note`, `status` (`queued`, `processing`, `ready`, `failed`), `error_code`, `language`, `scanned`, `page_count`, `char_count`, `redaction_count`, `processed_at`, `analysis_status`, `analysis_error`, `extraction`, `analysed_at` | Phase 4. `storage_key` is a random path in the files volume. Phase 5 adds the AI analysis state and its structured extraction (AI-1). |
 | `chunks` | yes | `version_id`, `ordinal`, `page`, `text`, `embedding` (`vector(768)`), `embedding_model` | Phase 4. Written by the worker: normalized text with personal identifiers removed. Vectors added in phase 5; only vectors from the current model are compared. |
@@ -49,11 +49,21 @@ PostgreSQL 17 with pgvector. Migrations are in `api/migrations/` and are the onl
 | `corrective_actions` | yes | `finding_id`, `title`, `owner_name`, `due_on`, `status` (`todo`, `inProgress`, `done`), `evidence_code`, `completion_note`, `completed_by`, `completed_by_label`, `completed_at` | Phase 8. `done` needs an `evidence_code` that exists in `documents`. |
 | `finding_events` | yes | `finding_id`, `seq` (identity, the order), `kind`, `detail` (JSON), `actor_id`, `actor_label`, `at` | Phase 8. The closing-the-loop history. Kinds: `raised`, `rootCause`, `severity`, `actionAdded`, `actionUpdated`, `kpiMeasured`, `closed`, `reopened`. |
 | `real_data_approvals` | yes | `approved_by`, `approver_role`, `approved_on`, `agreement_ref`, `legal_review_ref`, `security_review_ref`, `label_check_ref`, `notes`, `recorded_at`, `revoked_at`, `revoked_reason` | Phase 9 (requirement 1.6). Written by the operator only (`approve-real-data`, `revoke-real-data`); `eqms_app` may only read it. At most one row with `revoked_at` null per university (unique partial index). Withdrawn rows are kept. |
-| `audit_log` | yes | `actor_id`, `actor_label`, `action`, `target_type`, `target_id`, `details` | Append-only for every service role. `action` uses the frontend's `AUDIT_ACTIONS` names. `university_id` may be null only for operator actions with no tenant (`universityDeleted`). Only `erase_user()` may rewrite `actor_label`, to "Deleted user". |
+| `regulators` | no (catalogue) | `code` (unique), `name`, `region`, `scope`, `website`, `notes` | Phase 10 (REG-1). Kept by the Super Admin. A university session reads only its allocated regulators (`allocated_reads`). |
+| `regulator_documents` | no (catalogue) | `regulator_id`, `title`, `edition`, `language` (`en`, `ar`, `both`), `file_key`, `file_name`, `kind` (`pdf`, `docx`), `size_bytes`, `sha256`, `uploaded_by_label`, `created_at`, `superseded_at` | Phase 10. A rule document in the files volume (`regulators/<id>/…`). A replaced edition keeps its row with `superseded_at` set. |
+| `framework_templates` | no (catalogue) | `regulator_id` (`RESTRICT`), `code`, `name`, `body`, `version`, `created_at` | Phase 10. A regulator's framework version; (`code`, `version`) is unique. |
+| `criterion_templates` | no (catalogue) | `template_id`, `code`, `standard`, `title`, `weight`, `position` | Phase 10. |
+| `university_regulators` | yes | `regulator_id` (`RESTRICT`), `is_primary`, `allocated_at` | Phase 10. Primary key (`university_id`, `regulator_id`); one primary per university (unique partial index). Written only in Super Admin sessions. |
+| `platform_admins` | no | `email` (unique), `name`, `totp_secret`, `status`, `last_login_at`, `last_totp_step` | Phase 10. The zircomium Super Admins, created by the operator (`add-platform-admin`). Only `eqms_auth` can reach the three `platform_*` tables. `last_totp_step` stops a code being used twice. |
+| `platform_login_tokens` | no | `token_hash`, `admin_id`, `expires_at`, `used_at` | Phase 10. Single-use links; a wrong code uses the link up. |
+| `platform_sessions` | no | `token_hash`, `csrf_hash`, `admin_id`, `last_seen_at`, `expires_at`, `revoked_at` | Phase 10. Console sessions, same limits as university sessions. |
+| `audit_log` | yes | `actor_id`, `actor_label`, `action`, `target_type`, `target_id`, `details` | Append-only for every service role. `action` uses the frontend's `AUDIT_ACTIONS` names. `university_id` may be null only for actions with no tenant: `universityDeleted` (operator), and since phase 10 Super Admin sign-ins and catalogue changes, which the console's Activity page reads (`platform_reads`). Only `erase_user()` may rewrite `actor_label`, to "Deleted user". |
 
 `erase_user(user_id)` (migration 0005) is a `SECURITY DEFINER` function owned by `eqms_owner` and executable by `eqms_app`. Inside the caller's university only, it deletes the documents the person created (cascading to versions, chunks, vectors, links and verdicts), replaces their name in `audit_log`, `criterion_reviews` and `document_versions.uploaded_by_label`, deletes the user row (cascading to sign-in links and sessions) and returns the file keys to remove. Since phases 7 and 8, `services/privacy.py` also replaces the person's name in `mark_imports`, `self_study_sections`, `kpi_values`, `findings`, `corrective_actions` and `finding_events`, in the same transaction. A whole university is erased by the operator command `delete-university` (`ON DELETE CASCADE` from `universities`, then its files folder).
 
 Tenant tables carry `university_id` (FK, `ON DELETE CASCADE`) and a row-level security policy that matches `current_setting('app.university_id')`. The API (`eqms_app`), sign-in (`eqms_auth`) and worker (`eqms_worker`) roles own no tables, so the policy always applies to them. `eqms_auth` alone may read `users` across universities, to find an address at sign-in. `login_tokens` and `user_sessions` are reachable only by `eqms_auth`. Phase 4 to 8 tables reference their parent by (`university_id`, `id`), so even a foreign key, which bypasses row-level security, cannot join two universities' rows.
+
+Super Admin requests (phase 10) run as `eqms_app` with `app.platform = 'on'` and, for one university's page, its `app.university_id`. Catalogue tables and `university_regulators` allow everything to such sessions (`platform_all`); university sessions only read. `eqms_app` gained column-level `INSERT (name, slug)` on `universities` and `UPDATE (active)` on `frameworks` and `criteria` for this.
 
 `survey_university(token)` (migration 0008) is a `SECURITY DEFINER` function executable by `eqms_app`. It returns the university of a survey that is not a draft, and nothing else. The public response page has no session, so it learns the university this way and then works under row-level security like any other request.
 
@@ -186,7 +196,7 @@ The API's shapes (phase 8); see `docs/API_CONTRACT.md`.
 | --- | --- | --- |
 | `AdminUser` | `id`, `name`, `email`, `role: RoleId`, `program`, `status: AdminUserStatus`, `lastActive`, `accessExpiresOn`, `accessExpired` | `AdminUserStatus` is `active`, `invited` or `suspended`. `accessExpiresOn` is the last day of access (phase 9). |
 | `PilotStatus` | `dataMode`, `installationAllowsRealData`, `universityAccessExpiresOn`, `approval` | Phase 9, from `GET /v1/pilot`. |
-| `AuditEntry` | `id`, `at`, `actor`, `action: AuditAction`, `target` | Append-only. `AuditAction` lists every audited write (48 types in `features/admin/types.ts`). |
+| `AuditEntry` | `id`, `at`, `actor`, `action: AuditAction`, `target` | Append-only. `AuditAction` lists every audited write (59 types in `features/admin/types.ts`). |
 
 ## Relationships
 

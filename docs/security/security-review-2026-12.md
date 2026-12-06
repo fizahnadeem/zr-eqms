@@ -49,6 +49,29 @@ first real-data pilot (owner step, see "Open items").
 | O-5 | Low | The shared platform Caddy's `security` snippet is outside this repository. | The web app now sends its own headers (F-2). Check that the snippet sends HSTS. |
 | O-6 | Info | Dev-only peer warnings (eslint 10 against older eslint plugins). | No security effect; update when the plugins support eslint 10. |
 
+## Addendum: phase 10, Super Admin console (2026-12-06)
+
+The console (REG-1) is the first part of the product that acts across universities. It was checked like this:
+
+- **Separate identity.** Super Admins live in `platform_admins`, outside every university, reachable only by
+  `eqms_auth`. Their session is a separate cookie (`__Host-eqms_platform`, HttpOnly, SameSite=Strict) with its own
+  CSRF token. `test_route_security.py` fails if a console route lacks the console session and CSRF dependencies,
+  or uses a university session; university sessions get 401 there (also checked on the stack).
+- **Two factors.** An emailed single-use link plus an RFC 6238 code (checked against the RFC test vector). A wrong
+  code uses up the link, so guessing costs a new email; a code cannot be replayed (`last_totp_step`); sign-in is
+  rate-limited per IP and per address. The key is printed once, to the operator's terminal, and never logged.
+- **Least privilege in the database.** Console requests run as `eqms_app` with `app.platform = 'on'`, not as an
+  owner role. They can write the catalogue and allocation, insert only `name` and `slug` into `universities`, and
+  change only `active` on `frameworks` and `criteria`. University sessions read only their allocated regulators'
+  rows; a restrictive policy hides switched-off frameworks from every university session. The console API
+  exposes no evidence, reviews or people.
+- **Uploads.** Rule documents use the evidence upload path: PDF or DOCX checked by content, 20 MB, random keys.
+
+| ID | Severity | Item | Plan |
+|---|---|---|---|
+| O-7 | Low | Authenticator keys are stored unencrypted in `platform_admins.totp_secret` (only `eqms_auth` can read the table; backups are encrypted). Someone with database and mailbox access could sign in. | Encrypt the column with a key from the environment when the console gets more than one Super Admin. |
+| O-8 | Info | There is no console screen to add or remove Super Admins; the operator does it (OPERATIONS.md section 10). | Enough for one owner. |
+
 ## How to repeat this review
 
 ```sh

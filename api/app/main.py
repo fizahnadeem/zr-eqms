@@ -21,8 +21,10 @@ from app.routers import (
     me,
     outcomes,
     pilot,
+    platform,
     public_surveys,
     quality,
+    regulator,
     users,
 )
 
@@ -63,6 +65,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(course_files.router)
     app.include_router(quality.router)
     app.include_router(pilot.router)
+    app.include_router(regulator.router)
+    app.include_router(platform.auth_router)
+    app.include_router(platform.router)
     app.include_router(public_surveys.router)
 
     # Order: the request log wraps everything, so refused requests are logged too.

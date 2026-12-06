@@ -1,10 +1,13 @@
 """Operator commands. Run inside the migrate container, which connects as the schema owner.
 
-python -m app.cli seed-demo        create the synthetic demo university, its sample frameworks, programme, KPIs,
-                                   survey and audit (idempotent)
+python -m app.cli seed-demo        the regulator catalogue with the sample frameworks, the five synthetic demo
+                                   universities with their regulators, and the demo programme, KPIs, survey and
+                                   audit (idempotent)
 python -m app.cli enqueue-smoke N  queue N demo AI jobs to prove the worker and provider end to end
 python -m app.cli add-user EMAIL NAME ROLE [--university demo]
-python -m app.cli import-framework FILE.json [--university demo]   import one framework version (ACC-1)
+python -m app.cli import-framework FILE.json --regulator CODE      add one framework version to a regulator
+python -m app.cli add-platform-admin EMAIL NAME [--reset-code]      a zircomium Super Admin (prints the
+                                   authenticator set-up key once; REG-1)
 python -m app.cli import-program FILE.json [--university demo]     import a programme with its outcomes (OBE-1)
 python -m app.cli delete-university SLUG --confirm SLUG   erase a whole university: rows and files (EVD-3)
 python -m app.cli mail-test (--check | --to ADDRESS)       check the email settings, or send one test email
@@ -38,6 +41,7 @@ from sqlalchemy import text
 
 from app.adapters.notifier import Message
 from app.adapters.smtp import SmtpConfigError
+from app.core import totp
 from app.core.clock import utcnow
 from app.core.config import get_settings
 from app.core.errors import ApiError
@@ -50,10 +54,11 @@ from app.schemas.frameworks import FrameworkImport
 from app.schemas.outcomes import ProgramImport
 from app.schemas.pilot import ApprovalIn
 from app.schemas.quality import SurveyIn
+from app.schemas.regulators import RegulatorIn
 from app.services import audit, emails
-from app.services import frameworks as frameworks_service
 from app.services import outcomes as outcomes_service
 from app.services import pilot as pilot_service
+from app.services import regulators as regulators_service
 from app.services.access import default_reviewer_end, send_access_reminders
 from app.services.reminders import send_expiry_reminders
 
@@ -61,6 +66,9 @@ DEMO_SLUG = "demo"
 # Synthetic tenant, matching the frontend's sample data (rule 3.2.1).
 DEMO_NAME = "Al Noor University (sample)"
 SAMPLE_FRAMEWORKS = Path(__file__).parent / "seed" / "frameworks.json"
+# The regulator catalogue, which sample framework belongs to which regulator, and the demo universities (REG-1).
+SEED_REGULATORS = Path(__file__).parent / "seed" / "regulators.json"
+OPERATOR = regulators_service.Actor(None, "operator")
 # Same file as samples/outcomes/program.json (frontend/tests/unit/outcomes.spec.ts checks they match).
 SAMPLE_PROGRAM = Path(__file__).parent / "seed" / "sample-program.json"
 # Synthetic KPI library, survey and audit (phase 8).
@@ -75,15 +83,43 @@ async def _university_id(slug: str) -> uuid.UUID:
     return university_id
 
 
-async def _import(university_id: uuid.UUID, body: FrameworkImport) -> bool:
+async def _import_template(regulator_code: str, body: FrameworkImport) -> bool:
     try:
         async with system_session() as session:
-            await frameworks_service.import_framework(session, university_id, None, body)
+            regulator = await regulators_service.regulator_by_code(session, regulator_code)
+            await regulators_service.import_template(session, OPERATOR, regulator.id, body)
     except ApiError as error:
         if error.code == "framework_version_exists":
             return False
         raise
     return True
+
+
+async def seed_regulators() -> dict[str, object]:
+    """Catalogue, sample framework versions and the demo universities' first allocation (REG-1)."""
+    seed = json.loads(await asyncio.to_thread(SEED_REGULATORS.read_text, encoding="utf-8"))
+    async with system_session() as session:
+        added = await regulators_service.seed_catalogue(
+            session, [RegulatorIn.model_validate(item) for item in seed["regulators"]]
+        )
+    samples = json.loads(await asyncio.to_thread(SAMPLE_FRAMEWORKS.read_text, encoding="utf-8"))
+    imported = 0
+    for item in samples["frameworks"]:
+        imported += await _import_template(seed["sampleFrameworks"][item["code"]], FrameworkImport.model_validate(item))
+    allocated = []
+    for university in seed["universities"]:
+        async with system_session() as session:
+            await session.execute(
+                text("INSERT INTO universities (name, slug) VALUES (:name, :slug) ON CONFLICT (slug) DO NOTHING"),
+                {"name": university["name"], "slug": university["slug"]},
+            )
+        university_id = await _university_id(university["slug"])
+        async with system_session() as session:
+            if await regulators_service.first_allocation(
+                session, OPERATOR, university_id, university["primary"], university["extras"]
+            ):
+                allocated.append(university["slug"])
+    return {"regulatorsAdded": added, "frameworkVersionsImported": imported, "allocated": allocated}
 
 
 async def seed_demo() -> None:
@@ -92,19 +128,12 @@ async def seed_demo() -> None:
             text("INSERT INTO universities (name, slug) VALUES (:name, :slug) ON CONFLICT (slug) DO NOTHING"),
             {"name": DEMO_NAME, "slug": DEMO_SLUG},
         )
+    regulators = await seed_regulators()
     university_id = await _university_id(DEMO_SLUG)
-    imported = 0
-    samples = await asyncio.to_thread(SAMPLE_FRAMEWORKS.read_text, encoding="utf-8")
-    for item in json.loads(samples)["frameworks"]:
-        imported += await _import(university_id, FrameworkImport.model_validate(item))
     program = await asyncio.to_thread(SAMPLE_PROGRAM.read_text, encoding="utf-8")
     programs = await _import_program(university_id, ProgramImport.model_validate_json(program))
     quality = await _seed_quality(university_id)
-    print(
-        json.dumps(
-            {"seeded": DEMO_SLUG, "frameworksImported": imported, "programsImported": programs, "quality": quality}
-        )
-    )
+    print(json.dumps({"seeded": DEMO_SLUG, "regulators": regulators, "programsImported": programs, "quality": quality}))
 
 
 async def _seed_quality(university_id: uuid.UUID) -> bool:
@@ -191,11 +220,39 @@ async def import_program_file(path: str, university: str) -> None:
     print(json.dumps({"imported": bool(imported), "code": body.code}))
 
 
-async def import_framework_file(path: str, university: str) -> None:
+async def import_framework_file(path: str, regulator: str) -> None:
     content = await asyncio.to_thread(Path(path).read_text, encoding="utf-8")
     body = FrameworkImport.model_validate_json(content)
-    imported = await _import(await _university_id(university), body)
-    print(json.dumps({"imported": imported, "code": body.code, "version": body.version}))
+    imported = await _import_template(regulator, body)
+    print(json.dumps({"imported": imported, "regulator": regulator, "code": body.code, "version": body.version}))
+
+
+async def add_platform_admin(email: str, name: str, reset_code: bool) -> None:
+    """A Super Admin. The authenticator key is printed once, to this terminal only: add it to an authenticator app
+    (or open the otpauth link on the phone), then keep no other copy."""
+    normalized = normalize_email(email)
+    if normalized is None:
+        raise SystemExit("not a valid email address")
+    secret = totp.new_secret()
+    async with system_session() as session:
+        existing = (
+            await session.execute(text("SELECT id FROM platform_admins WHERE email = :e"), {"e": normalized})
+        ).scalar_one_or_none()
+        if existing is not None and not reset_code:
+            raise SystemExit("already a Super Admin; add --reset-code to issue a new authenticator key")
+        if existing is not None:
+            await session.execute(
+                text("UPDATE platform_admins SET totp_secret = :s, last_totp_step = NULL WHERE id = :id"),
+                {"s": secret, "id": existing},
+            )
+        else:
+            await session.execute(
+                text("INSERT INTO platform_admins (email, name, totp_secret) VALUES (:e, :n, :s)"),
+                {"e": normalized, "n": name.strip(), "s": secret},
+            )
+    print(json.dumps({"superAdmin": normalized, "codeReset": existing is not None}))
+    print(f"Authenticator key (shown once): {secret}", file=sys.stderr)
+    print(f"Or open on the phone: {totp.provisioning_uri(secret, normalized)}", file=sys.stderr)
 
 
 async def enqueue_smoke(count: int) -> None:
@@ -368,7 +425,11 @@ async def main() -> None:
     user.add_argument("--university", default=DEMO_SLUG)
     framework = commands.add_parser("import-framework")
     framework.add_argument("file")
-    framework.add_argument("--university", default=DEMO_SLUG)
+    framework.add_argument("--regulator", required=True)
+    platform_admin = commands.add_parser("add-platform-admin")
+    platform_admin.add_argument("email")
+    platform_admin.add_argument("name")
+    platform_admin.add_argument("--reset-code", action="store_true")
     program = commands.add_parser("import-program")
     program.add_argument("file")
     program.add_argument("--university", default=DEMO_SLUG)
@@ -410,7 +471,9 @@ async def main() -> None:
         elif args.command == "add-user":
             await add_user(args.email, args.name, args.role, args.university)
         elif args.command == "import-framework":
-            await import_framework_file(args.file, args.university)
+            await import_framework_file(args.file, args.regulator)
+        elif args.command == "add-platform-admin":
+            await add_platform_admin(args.email, args.name, args.reset_code)
         elif args.command == "import-program":
             await import_program_file(args.file, args.university)
         elif args.command == "delete-university":

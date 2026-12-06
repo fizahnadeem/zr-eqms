@@ -13,6 +13,7 @@ export const arShell: typeof enShell = {
     label: 'التنقل الرئيسي',
     dashboard: 'لوحة المعلومات',
     accreditation: 'الاعتماد الأكاديمي',
+    regulator: 'الجهات التنظيمية',
     outcomes: 'مخرجات التعلم (OBE)',
     academics: 'الشؤون الأكاديمية',
     courseFiles: 'ملفات المقررات',

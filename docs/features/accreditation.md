@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | Requirement IDs | ACC-1, ACC-2, ACC-3, ACC-4, AI-2, AI-3 |
-| Phase | Frontend: 0–1, 4 (import), 5 (live review) · Backend: 4 (standards import), 5 (AI evaluation and review), 8 (self-study) |
-| Status | Frontend: built (live frameworks, readiness, AI verdict review, self-study; samples in demo mode) · Backend: framework import, AI evaluation and human review built; self-study built (phase 8) |
+| Phase | Frontend: 0–1, 4 (import), 5 (live review), 10 (frameworks from the Super Admin) · Backend: 4 (standards import), 5 (AI evaluation and review), 8 (self-study), 10 (REG-1) |
+| Status | Frontend: built (live frameworks, readiness, AI verdict review, self-study; samples in demo mode) · Backend: frameworks (imported per regulator since phase 10), AI evaluation and human review built; self-study built (phase 8) |
 | Owner roles | Read: all staff roles and External Reviewer. Review AI verdicts: QA Director, Dean, Program Coordinator. Write self-study: Edit right (QA Director, Dean, Programme Coordinator, Faculty). Approve self-study: QA Director, Dean. |
 
 ## Purpose
@@ -14,8 +14,8 @@ Shows how ready each accreditation framework is, criterion by criterion. Each AI
 Frameworks are the university's own records, so every screen needs a session. Without one, the list asks you to sign in; no sample frameworks ship.
 
 1. **Framework list** (`/accreditation`):
-   - **Signed in:** the imported framework versions, each with criteria count, import date and **readiness**, and an **Open** link.
-   - QA Directors and University Admins can **Import framework** from a JSON file (format below). Importing the same code and version again is refused; each new version is kept alongside the old.
+   - **Signed in:** the framework versions switched on for the university (heading "Your frameworks"), each with criteria count, import date and **readiness**, and an **Open** link.
+   - Since phase 10 the zircomium Super Admin decides which frameworks a university uses (REG-1, [regulators.md](regulators.md)). Nobody inside a university imports frameworks; a link leads to the **Regulator** page, which shows the university's regulators and their rule documents.
    - **No session:** an empty state asking you to sign in.
 2. **Framework page** (`/accreditation/<framework id>`):
    - Readiness, how many criteria are reviewed and how many AI verdicts are waiting.
@@ -40,21 +40,21 @@ Readiness weights met as 1 and partly met as 0.5, by criterion weight. A criteri
 
 ## Frontend
 - Routes: `app/(app)/accreditation/page.tsx`, `[frameworkId]/page.tsx`, `[frameworkId]/[criterionId]/page.tsx`. Framework and criterion pages accept only UUIDs and need a session; anything else is not found.
-- Live components (`features/accreditation/components/`): imported-frameworks, import-framework-dialog, live-framework-detail, live-standards-tree, live-criterion-review, review-history
+- Live components (`features/accreditation/components/`): imported-frameworks, live-framework-detail, live-standards-tree, live-criterion-review, review-history
 - Shared: verdict-suggestion-panel, verdict-review-form (calls the API through `onSubmit`), criterion-status-badge, mock-review
 - Self-study: self-study-section-list, self-study-editor; data `use-self-study.ts`; citation rule `self-study.ts` (`citationCodes`, the same `EV-` plus 3 to 6 digits as the API)
 - Data: `use-imported-frameworks.ts`, `use-live-framework.ts`, `use-live-criterion.ts` (both refresh every 3 s while an evaluation runs); types in `live-types.ts`; `live-utils.ts` maps live records onto the shapes the readiness score, mock reviewer and suggestion panel already use
 - Logic: `utils.ts` (`readinessScore`, `verifyQuote`, `checkSuggestion`, `applyReviews`, `splitAroundQuote`)
-- Permissions: `canReview` (evaluate and decide), `canAdminister` (import), `canEdit`, `canApprove`
+- Permissions: `canReview` (evaluate and decide), `canEdit`, `canApprove`
 - States: loading (`aria-busy`), not found, error with retry, evaluating, evaluation failed with code, no verdict, outdated verdict, read-only
 - i18n: `lib/i18n/{en,ar}/accreditation.ts` (`imported`, `live`, `verdict` blocks)
 
 ## Backend
-### Built (phase 4): framework import (ACC-1)
+### Built (phase 4, changed in phase 10): frameworks (ACC-1)
 - **Endpoints** (`api/app/routers/frameworks.py`; details in `docs/API_CONTRACT.md`):
-  - `GET /v1/frameworks`: every imported version with its criteria. Any signed-in user can read it.
-  - `POST /v1/frameworks`: import one version. Needs the Administer right. Audited as `frameworkImported`.
-- **Import format** (JSON; also `python -m app.cli import-framework FILE.json [--university demo]`):
+  - `GET /v1/frameworks`: the versions switched on for the university, with their criteria. Any signed-in user can read it.
+  - `POST /v1/frameworks` was removed in phase 10 (`405`). Framework versions are imported per regulator by the Super Admin (`POST /v1/platform/regulators/{id}/frameworks`, audited `frameworkTemplateImported`) and switched on per university (`frameworkActivated`). `frameworkImported` stays in old audit logs.
+- **Import format** (JSON; the console's **Import framework version**, or `python -m app.cli import-framework FILE.json --regulator CODE`):
   ```json
   {
     "code": "hec-psg-2023",
@@ -68,13 +68,13 @@ Readiness weights met as 1 and partly met as 0.5, by criterion weight. A criteri
   - Criterion codes must be unique within the file, with 1 to 1,000 criteria.
   - `weight` is 0 to 100 and defaults to 1.
   - The same `code` and `version` imported twice gives `409 framework_version_exists`.
-- **Tables** (migration `0003`): `frameworks` and `criteria`, with row-level security. A criterion belongs to its framework by `(university_id, framework_id)`.
-- **Seed**: `seed-demo` imports the five sample frameworks from `api/app/seed/frameworks.json`, into the demo university.
+- **Tables** (migration `0003`): `frameworks` and `criteria`, with row-level security. A criterion belongs to its framework by `(university_id, framework_id)`. Migration `0010` adds `frameworks.template_id`, `frameworks.active` and `criteria.active`; a restrictive policy hides inactive rows from university sessions.
+- **Seed**: `seed-demo` imports the five sample frameworks from `api/app/seed/frameworks.json` as framework versions of their regulators, and switches them on for the demo universities that follow those regulators.
 - **Frontend**:
-  - `features/accreditation/components/imported-frameworks.tsx` and `import-framework-dialog.tsx`
+  - `features/accreditation/components/imported-frameworks.tsx` (the import dialog moved to the console: `features/platform/components/import-framework-dialog.tsx`)
   - `features/accreditation/use-imported-frameworks.ts`
   - Evidence links pick criteria from these frameworks.
-- **Tests**: `api/tests/test_evidence.py::test_frameworks_import_versioned_and_isolated` (versions, duplicate refusal, duplicate criterion codes, another university sees nothing, faculty refused).
+- **Tests**: `api/tests/test_evidence.py::test_frameworks_come_only_from_allocated_regulators` (no import from inside a university, another university sees nothing); versions, duplicate refusal and isolation of regulators in `api/tests/test_regulators.py`.
 
 ### Built (phase 5): AI evaluation and human review (ACC-2, AI-2, AI-3)
 - **Endpoints** (details in `docs/API_CONTRACT.md`):
@@ -112,7 +112,7 @@ Retrieve, evaluate, verify, review (2-architecture.md 2.5); full detail in [ai-e
   - evaluation queued once per criterion with identifiers only; faculty refused
   - another university gets 404 for frameworks, criteria, evaluations and reviews, and sees no usage
   - deleting evidence deletes its verdicts and keeps the decision
-- API: `api/tests/test_evidence.py::test_frameworks_import_versioned_and_isolated`
+- API: `api/tests/test_evidence.py::test_frameworks_come_only_from_allocated_regulators`
 - Worker: `worker/tests/test_ai_jobs.py`, `test_pipeline.py` (see [ai-evaluation.md](ai-evaluation.md))
 - API: `api/tests/test_quality.py::test_self_study_cites_evidence_and_needs_an_approver` (save, citation check, approval, reopening on change, permissions, isolation)
 - Unit: `frontend/tests/unit/quality.spec.ts` (citation rule)

@@ -5,7 +5,7 @@ import { useSession } from '@/features/auth/session-context'
 import { apiRequest } from '@/lib/api/browser-client'
 import type { LiveCriterion } from './live-types'
 
-/** A framework version imported into the university's live records (GET /v1/frameworks, ACC-1). */
+/** A framework version active for the university (GET /v1/frameworks, ACC-1; activated by the Super Admin, REG-1). */
 export interface ImportedFramework {
   id: string
   code: string
@@ -16,15 +16,6 @@ export interface ImportedFramework {
   criteriaCount: number
   /** Each with its live status (phase 5). */
   criteria: LiveCriterion[]
-}
-
-/** The import file format: the same shape the API accepts (docs/features/accreditation.md). */
-export interface FrameworkImport {
-  code: string
-  name: string
-  body: string
-  version: string
-  criteria: { code: string; standard: string; title: string; weight?: number }[]
 }
 
 /** Imported frameworks when signed in; an empty list in demo mode, where sample frameworks are used instead. */
@@ -50,11 +41,5 @@ export function useImportedFrameworks() {
     void reload()
   }, [reload])
 
-  async function importFramework(body: FrameworkImport) {
-    const created = await apiRequest<ImportedFramework>('/frameworks', { method: 'POST', body })
-    setFrameworks((current) => [...current, created])
-    return created
-  }
-
-  return { live, frameworks, state, reload, importFramework }
+  return { live, frameworks, state, reload }
 }

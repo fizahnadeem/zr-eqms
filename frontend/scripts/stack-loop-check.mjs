@@ -6,6 +6,7 @@
 // anonymously in Urdu through its public link, analysed and closed; a self-study section saved with a citation
 // and approved; the dashboard's KPI and open-loop cards; faculty cannot close or reopen.
 // Run from frontend/: node scripts/stack-loop-check.mjs. Everything it creates is deleted at the end.
+import './localhost-dns.mjs'
 import { chromium } from '@playwright/test'
 import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -261,7 +262,8 @@ step('results: mean 4.0, one Urdu response; closed survey shows closed; response
 
 // 9. Self-study: a cited section, saved and approved.
 const [frameworkId, criterionId, criterionCode] = psql(
-  "SELECT c.framework_id || '|' || c.id || '|' || c.code FROM criteria c LEFT JOIN self_study_sections s ON s.criterion_id = c.id WHERE s.id IS NULL ORDER BY c.code LIMIT 1",
+  // Only frameworks the Super Admin switched on for this university are visible to it (REG-1).
+  "SELECT c.framework_id || '|' || c.id || '|' || c.code FROM criteria c JOIN frameworks f ON f.id = c.framework_id JOIN universities u ON u.id = f.university_id LEFT JOIN self_study_sections s ON s.criterion_id = c.id WHERE s.id IS NULL AND f.active AND c.active AND u.slug = 'demo' ORDER BY c.code LIMIT 1",
 ).split('|')
 state.criterion = criterionId
 await page.goto(`${BASE}/accreditation/${frameworkId}`)

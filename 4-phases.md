@@ -12,7 +12,7 @@
 | 7 | Outcomes and course files | Mapping, marks, attainment, reports | QA expert confirms calculations |
 | 8 | Quality operations | Self-study, surveys, KPIs, audits, actions | Closing-the-loop works end to end |
 | 9 | Pilot readiness | Access expiry, security review, legal gate | Written approval for real data |
-| 10 | Full product | Super Admin console with regulators by region (REG-1), academics, governance, SSO, subscriptions | Ready for paying customers; each university works only under the regulators allocated to it |
+| 10 | Full product | Super Admin console with regulators by region (REG-1, built), subscriptions, academics, governance, SSO | Ready for paying customers; each university works only under the regulators allocated to it |
 
 ## Demo scope
 Phases 0 to 6. Everything else can show as clearly labeled sample screens.

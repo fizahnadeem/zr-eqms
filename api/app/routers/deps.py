@@ -20,6 +20,7 @@ from app.core.ratelimit import RateLimiter
 from app.db.session import auth_session
 from app.services import auth as auth_service
 from app.services import pilot as pilot_service
+from app.services import platform_auth
 from app.services.auth import SessionPolicy, SignedIn
 
 SECURE_COOKIE = "__Host-eqms_session"  # Secure and host-only: the normal case
@@ -125,3 +126,34 @@ def require(right: Right) -> Callable[[Principal], Coroutine[Any, Any, Principal
 
 
 Administrator = Annotated[Principal, Depends(require(Right.ADMINISTER))]
+
+
+# --- The Super Admin (REG-1): its own cookie and sessions, no university ---
+
+PLATFORM_SECURE_COOKIE = "__Host-eqms_platform"
+PLATFORM_INSECURE_COOKIE = "eqms_platform"
+
+
+def platform_cookie_name(settings: Settings) -> str:
+    return PLATFORM_SECURE_COOKIE if settings.session_cookie_secure else PLATFORM_INSECURE_COOKIE
+
+
+async def get_platform_signed_in(request: Request, current: Now) -> platform_auth.PlatformSignedIn:
+    settings = get_settings()
+    async with auth_session() as session:
+        signed_in = await platform_auth.resolve_session(
+            session, request.cookies.get(platform_cookie_name(settings)), current, session_policy(settings)
+        )
+    if signed_in is None:
+        raise ApiError(401, "unauthenticated")
+    return signed_in
+
+
+PlatformSignedInAdmin = Annotated[platform_auth.PlatformSignedIn, Depends(get_platform_signed_in)]
+
+
+def platform_csrf_protect(
+    request: Request, signed_in: PlatformSignedInAdmin, x_csrf_token: Annotated[str | None, Header()] = None
+) -> None:
+    if request.method not in ("GET", "HEAD", "OPTIONS") and not platform_auth.csrf_ok(signed_in, x_csrf_token):
+        raise ApiError(403, "csrf_invalid")

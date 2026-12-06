@@ -1,17 +1,15 @@
-"""Framework import (ACC-1). Each import is a new, immutable version; the same code and version twice is refused."""
+"""A university's frameworks (ACC-1). Since REG-1 they are copies of its regulators' framework versions, made and
+activated by the Super Admin (services/regulators.py); inactive copies are hidden by row-level security."""
 
 import uuid
 
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.errors import ApiError
-from app.core.principal import Principal
-from app.models import Criterion, Framework
-from app.schemas.frameworks import FrameworkImport, FrameworkOut
-from app.services import audit
+from app.models import Framework
+from app.schemas.frameworks import FrameworkOut
 from app.services.evaluation import CriterionState, criterion_out, criterion_states
 
 
@@ -52,46 +50,3 @@ async def framework_detail(session: AsyncSession, framework_id: uuid.UUID) -> Fr
     framework = await get_framework(session, framework_id)
     states = await criterion_states(session, [c.id for c in framework.criteria])
     return to_out(framework, with_criteria=True, states=states)
-
-
-async def import_framework(
-    session: AsyncSession, university_id: uuid.UUID, actor: Principal | None, body: FrameworkImport
-) -> Framework:
-    """actor is None for operator imports (python -m app.cli import-framework)."""
-    framework = Framework(
-        university_id=university_id,
-        code=body.code,
-        name=body.name.strip(),
-        body=body.body.strip(),
-        version=body.version.strip(),
-        imported_by=actor.user_id if actor else None,
-    )
-    framework.criteria = [
-        Criterion(
-            university_id=framework.university_id,
-            code=item.code,
-            standard=item.standard.strip(),
-            title=item.title.strip(),
-            weight=item.weight,
-            position=index,
-        )
-        for index, item in enumerate(body.criteria)
-    ]
-    session.add(framework)
-    try:
-        async with session.begin_nested():
-            await session.flush()
-    except IntegrityError:
-        raise ApiError(409, "framework_version_exists") from None
-    await session.refresh(framework, ["created_at", "criteria"])
-    await audit.record(
-        session,
-        "frameworkImported",
-        university_id=framework.university_id,
-        actor_id=actor.user_id if actor else None,
-        actor_label=actor.name if actor else "operator",
-        target_type="framework",
-        target_id=f"{framework.code} {framework.version}",
-        details={"criteria": len(body.criteria)},
-    )
-    return framework

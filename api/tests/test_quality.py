@@ -73,7 +73,7 @@ async def ok(response: httpx.Response, status: int = 200) -> Any:
 
 async def test_self_study_cites_evidence_and_needs_an_approver(world: World) -> None:
     admin, headers = await signed_in(world, "a-admin")
-    framework = await ok(await admin.post("/v1/frameworks", json=FRAMEWORK, headers=headers), 201)
+    framework = await world.framework(admin, "a", FRAMEWORK)
     criterion = framework["criteria"][0]["id"]
     url = f"/v1/criteria/{criterion}/self-study"
     assert (await ok(await admin.get(url)))["status"] == "empty"

@@ -89,17 +89,20 @@ async def read_limited(upload: UploadFile, max_bytes: int) -> bytes:
     return bytes(buffer)
 
 
-async def store(upload: UploadFile, university_id: uuid.UUID, root: Path, max_bytes: int) -> StoredFile:
+async def store(
+    upload: UploadFile, folder: uuid.UUID | str, root: Path, max_bytes: int, kinds: frozenset[str] | None = None
+) -> StoredFile:
+    """folder is the university's id for evidence, or "regulators/<id>" for rule documents (REG-1)."""
     file_name = safe_name(upload.filename)
     extension = file_name.rsplit(".", 1)[-1].lower() if "." in file_name else ""
     expected = EXTENSIONS.get(extension)
-    if expected is None:
+    if expected is None or (kinds is not None and expected not in kinds):
         raise ApiError(422, "file_type_not_allowed", ["file"])
     data = await read_limited(upload, max_bytes)
     if detect_kind(data) != expected:
         # A renamed executable, an HTML page called .pdf, a zip bomb called .docx: all refused here.
         raise ApiError(422, "file_content_mismatch", ["file"])
-    key = f"{university_id}/{uuid.uuid4()}"
+    key = f"{folder}/{uuid.uuid4()}"
     await asyncio.to_thread(_write, root / key, data)
     return StoredFile(key, expected, len(data), hashlib.sha256(data).hexdigest(), file_name)
 

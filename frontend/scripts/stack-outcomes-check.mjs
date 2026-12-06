@@ -3,6 +3,7 @@
 // the Outcomes screen, and every figure is compared with docs/evaluation/attainment-worked-example.md. Then a
 // mapping edit, a refused file, a course file completed, approved, locked and printed, roles and Arabic.
 // Run from frontend/: node scripts/stack-outcomes-check.mjs. The check programme is deleted at the end.
+import './localhost-dns.mjs'
 import { chromium } from '@playwright/test'
 import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'

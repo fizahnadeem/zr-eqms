@@ -9,7 +9,7 @@ Built in phase 2 (`api/`). The API is never public: Caddy routes to web, and web
 | Method | Path | Response | Notes |
 | --- | --- | --- | --- |
 | `GET` | `/health` | `200 {"status":"ok"}` | Docker liveness. No secret needed and no database call. |
-| `GET` | `/v1/status` | `200 {"status":"ok"\|"unavailable","database":"ok"\|"unavailable","migration":"0009"\|null}` | Readiness. |
+| `GET` | `/v1/status` | `200 {"status":"ok"\|"unavailable","database":"ok"\|"unavailable","migration":"0010"\|null}` | Readiness. |
 
 ### Sign-in (`/v1/auth`, phase 3)
 
@@ -65,13 +65,12 @@ Any signed-in user reads their own university's evidence. Changes need the Edit 
 
 Allowed files are PDF, DOCX, XLSX, JPG/JPEG, PNG and TIF/TIFF, up to `MAX_UPLOAD_MB` (20). The kind is read from the bytes and must match the extension.
 
-### Frameworks (`/v1/frameworks`, phases 4 and 5)
+### Frameworks (`/v1/frameworks`, phases 4, 5 and 10)
 
 | Method | Path | Request | Response | Errors |
 | --- | --- | --- | --- | --- |
 | `GET` | `/v1/frameworks` | none | `200 FrameworkOut[]`: `{"id","code","name","body","version","importedOn","criteriaCount","criteria":[CriterionOut]}` | |
 | `GET` | `/v1/frameworks/{id}` | none | `200 FrameworkOut` | `404 framework_not_found` |
-| `POST` | `/v1/frameworks` | `{"code","name","body","version","criteria":[{"code","standard","title","weight"?}]}` | `201 FrameworkOut`. Audits `frameworkImported`. Needs the Administer right. | `409 framework_version_exists`, `422 invalid_request`, `403 forbidden` |
 | `POST` | `/v1/frameworks/{id}/evaluate` | none | `202 {"queued","alreadyRunning"}`: one `evaluate_criterion` job per criterion not already queued or running. Audits `evaluationRequested`. Needs the Review right. | `404`, `403 forbidden` |
 
 `CriterionOut`: `{"id","code","standard","title","weight","status","evidenceIds","awaitingReview","evaluating"}`. `status` is the final status of the latest human review, `unclear` until there is one. `evidenceIds` are the codes of accepted evidence links. `awaitingReview` is true when an AI verdict is newer than the latest review.
@@ -193,6 +192,17 @@ Everyone in the university can read these. Writes need the Edit right, except cl
 | `GET` | `/v1/actions` | none | `200 [ActionOut]`. `ActionOut` is `{"id","findingId","findingCode","title","ownerName","dueOn","status":"todo"\|"inProgress"\|"done","evidenceCode","completionNote","completedBy","completedAt","overdue"}`. | |
 | `PATCH` | `/v1/actions/{id}` | `{"status"?,"evidenceCode"?,"completionNote"?}` | `200 FindingOut` of the action's finding. Audits `actionCompleted` when it becomes done, otherwise `actionUpdated`. | `409 evidence_required` (done without an evidence code), `404 evidence_not_found`, `409 finding_closed`, `404 action_not_found`, `422`, `403` |
 
+Since phase 10 (REG-1) the list holds only the framework versions the Super Admin switched on for the university, from its allocated regulators. Universities cannot import: `POST /v1/frameworks` answers `405`. Framework versions are imported per regulator in the console (`POST /v1/platform/regulators/{id}/frameworks`) or by `app.cli import-framework FILE --regulator CODE`.
+
+### Regulator (`/v1/regulator`, phase 10)
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/regulator` | none | `200 {"regulators":[{"code","name","region","scope","website","isPrimary","documents":[RegulatorDocumentOut],"frameworks":[FrameworkTemplateOut]}],"contactEmail":"info@zircomium.com"}`: the caller's university's allocated regulators, primary first. Any signed-in role. | `401` |
+| `GET` | `/v1/regulator/documents/{id}/file` | none | `200` the file (PDF or DOCX) as an attachment | `404 document_not_found` (also for a regulator the university does not have) |
+
+`RegulatorDocumentOut` is `{"id","title","edition","language":"en"|"ar"|"both","fileName","kind","sizeBytes","uploadedAt","superseded"}`. `FrameworkTemplateOut` is `{"id","code","name","body","version","criteriaCount","importedOn"}`.
+
 ### Pilot readiness (`/v1/pilot`, phase 9)
 
 | Method | Path | Request | Response | Errors |
@@ -200,6 +210,30 @@ Everyone in the university can read these. Writes need the Edit right, except cl
 | `GET` | `/v1/pilot` | none | `200 {"dataMode":"synthetic"\|"real","installationAllowsRealData","universityAccessExpiresOn","approval":null\|{"approvedBy","approverRole","approvedOn","agreementRef","legalReviewRef","securityReviewRef","labelCheckRef","recordedAt"}}`, for the caller's university | `401`, `403 forbidden` (needs Administer) |
 
 The approval, its withdrawal and the university's end date are set only by the operator (`app.cli approve-real-data`, `revoke-real-data`, `set-access-end`; `docs/pilot/README.md`). They audit `realDataApproved`, `realDataRevoked` and `universityAccessChanged`.
+
+### Super Admin console (`/v1/platform`, phase 10)
+
+The zircomium Super Admin's own sign-in and session, separate from every university (REG-1, `docs/features/regulators.md`). The cookie is `__Host-eqms_platform` (`eqms_platform` without HTTPS), HttpOnly, SameSite=Strict. Every route except `link` and `verify` needs it; every write also needs the console's `X-CSRF-Token`. University sessions get `401 unauthenticated`.
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `POST` | `/v1/platform/auth/link` | `{"email"}` | `202 {"linkMinutes":15}`, always. An active Super Admin receives `${PUBLIC_URL}/platform/sign-in/verify#token=…`. | `429 rate_limited` |
+| `POST` | `/v1/platform/auth/verify` | `{"token","code"}` (6-digit authenticator code) | `200 {"adminId","email","name","csrfToken"}` and `Set-Cookie`. The link is used up, also by a wrong code; a code works once. | `400 link_invalid`, `429` |
+| `GET` | `/v1/platform/auth/me` | none | `200 {"adminId","email","name"}` | `401` |
+| `POST` | `/v1/platform/auth/csrf` | none | `200` with a new `csrfToken` | `401` |
+| `POST` | `/v1/platform/auth/logout` | none (CSRF) | `204`; audits `platformSignedOut` | `401`, `403 csrf_invalid` |
+| `GET` | `/v1/platform/regulators` | none | `200 RegulatorOut[]`: `{"id","code","name","region","scope","website","notes","documents","frameworks","universities"}` | |
+| `POST` | `/v1/platform/regulators` | `{"code","name","region","scope"?,"website"?,"notes"?}` (code `^[a-z0-9][a-z0-9-]{1,39}$`, website https or empty) | `201 RegulatorOut`; audits `regulatorAdded` | `409 regulator_code_exists`, `422` |
+| `GET`, `PATCH` | `/v1/platform/regulators/{id}` | `PATCH`: any of `name`, `region`, `scope`, `website`, `notes` | `200 RegulatorOut`; `PATCH` audits `regulatorUpdated` | `404 regulator_not_found` |
+| `POST` | `/v1/platform/regulators/{id}/documents` | multipart: `file` (PDF or DOCX, 20 MB), `title`, `language`, `edition`?, `replaces`? (a current document's id) | `201 RegulatorDocumentOut`; audits `regulatorDocumentAdded` | `413 file_too_large`, `422 file_type_not_allowed` / `file_content_mismatch`, `404` |
+| `GET` | `/v1/platform/documents/{id}/file` | none | `200` the file | `404 document_not_found` |
+| `POST` | `/v1/platform/regulators/{id}/frameworks` | the framework import JSON (ACC-1) | `201 FrameworkTemplateOut`; audits `frameworkTemplateImported` | `409 framework_version_exists`, `422` |
+| `GET` | `/v1/platform/universities` | none | `200 PlatformUniversityOut[]`: `{"id","name","slug","status","accessExpiresOn","regulators":[{"regulatorId","code","name","region","isPrimary"}]}` | |
+| `POST` | `/v1/platform/universities` | `{"name","slug","primaryRegulatorId","adminEmail","adminName"}` | `201 PlatformUniversityOut` with `frameworks`; the primary regulator's newest versions are switched on and the administrator is invited. Audits `universityCreated`, `regulatorAllocated`, `frameworkActivated`, `userInvited`. | `409 slug_exists`, `409 email_unavailable`, `404 regulator_not_found`, `422` |
+| `GET` | `/v1/platform/universities/{id}` | none | `200 PlatformUniversityOut` with `frameworks: [{"templateId","regulatorCode","code","name","version","active"}]` | `404 university_not_found` |
+| `PUT` | `/v1/platform/universities/{id}/regulators` | `{"primaryRegulatorId","extraRegulatorIds":[]}` | `200 PlatformUniversityOut`. A removed regulator's framework copies are switched off. Audits `regulatorAllocated` / `regulatorRemoved`. | `404`, `422` |
+| `PUT` | `/v1/platform/universities/{id}/frameworks/{templateId}` | `{"active":true\|false}` | `200 PlatformUniversityOut`. On: copied into the university (or its earlier copy restored); off: hidden, reviews kept. Audits `frameworkActivated` / `frameworkDeactivated`. | `404 framework_not_found`, `409 regulator_not_allocated` |
+| `GET` | `/v1/platform/activity` | none | `200 [{"id","at","actor","action","target"}]`: the 200 newest audit entries with no university (Super Admin sign-ins, catalogue changes) | |
 
 ## Implemented endpoints (web)
 
@@ -220,6 +254,7 @@ Public health probe (architecture 2.9), served by web from `app/api/health/route
 | `/sign-in` | Public. Invite-only sign-in by emailed link (AUTH-1). | `POST /api/v1/auth/link` |
 | `/sign-in/verify` | Public. Redeems the link token from the URL fragment. | `POST /api/v1/auth/verify` |
 | `/respond/[token]` | Public. Survey respondents, no sign-in. | `GET /v1/public/surveys/{token}` (server-side); answers to `/api/v1/public/surveys/{token}/responses` |
+| `/platform/sign-in`, `/platform/sign-in/verify` | Public. Super Admin sign-in: link, then authenticator code (REG-1). | `POST /api/v1/platform/auth/link`, `…/verify` |
 | `/transparency` | Public. No login. Shows only accreditation status, approved policies, committees and the vendor contact. | `FRAMEWORKS`, `getPolicies`, `getCommittees` |
 
 ## Internal pages and their data functions
@@ -244,6 +279,10 @@ All internal pages sit under the `(app)` route group and read data through `lib/
 | `/vendors` | Vendors | `getVendors()` |
 | `/admin` | Administration (QA Director, University Admin) | Signed in: `/api/v1/users`, `/api/v1/audit-log`. Demo: client store (`users`, `auditLog`) |
 | `/settings` | Settings | Profile and university from the session; preferences in the browser |
+
+| `/regulator` | Regulator (every role, read-only) | Signed in: `/api/v1/regulator`, document downloads from `/api/v1/regulator/documents/{id}/file` |
+
+The Super Admin console lives outside `(app)`, under `app/platform/(console)/`. Its layout checks `GET /v1/platform/auth/me` on the server and sends anyone without a console session to `/platform/sign-in`. Pages: `/platform/universities`, `/platform/universities/[id]`, `/platform/regulators`, `/platform/regulators/[id]`, `/platform/activity`, all reading `/api/v1/platform/*` through `features/platform/api.ts` (its own CSRF token).
 
 `getPolicies` accepts an optional reference date (ISO string) and defaults to today. It returns each policy with its computed `reviewState`.
 

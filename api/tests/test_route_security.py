@@ -1,5 +1,6 @@
 """Security review (phase 9): every API route is checked from the app's own route table, so a new route cannot
-quietly skip sign-in or CSRF. Public routes are listed here by name, each with its reason."""
+quietly skip sign-in or CSRF. Public routes are listed here by name, each with its reason. Since phase 10 the
+Super Admin console (/v1/platform) has its own session and CSRF check, and must never accept a university session."""
 
 from collections.abc import Callable, Iterator
 from typing import Any
@@ -10,7 +11,13 @@ from fastapi.routing import APIRoute
 from app.core.config import get_settings
 from app.core.logging import logged_path
 from app.main import create_app
-from app.routers.deps import csrf_protect, get_principal, get_signed_in
+from app.routers.deps import (
+    csrf_protect,
+    get_platform_signed_in,
+    get_principal,
+    get_signed_in,
+    platform_csrf_protect,
+)
 
 MUTATING = {"POST", "PUT", "PATCH", "DELETE"}
 
@@ -24,11 +31,15 @@ PUBLIC: dict[tuple[str, str], str] = {
     ("POST", "/v1/auth/dev-sign-in"): "local quick sign-in, refused unless DEV_SIGN_IN on a local site",
     ("GET", "/v1/public/surveys/{token}"): "anonymous survey by unguessable link token",
     ("POST", "/v1/public/surveys/{token}/responses"): "anonymous survey answer; rate limited, no session to forge",
+    ("POST", "/v1/platform/auth/link"): "requests a Super Admin sign-in link; rate limited, same answer for everyone",
+    ("POST", "/v1/platform/auth/verify"): "link token plus authenticator code for a console session; rate limited",
 }
+PLATFORM = "/v1/platform/"
 
 # Signed-in writes that need no CSRF token, and why.
 NO_CSRF: dict[tuple[str, str], str] = {
     ("POST", "/v1/auth/csrf"): "issues a fresh CSRF token for the session; changes nothing else",
+    ("POST", "/v1/platform/auth/csrf"): "issues a fresh CSRF token for the console session; changes nothing else",
 }
 
 
@@ -64,9 +75,21 @@ def test_the_route_table_is_not_empty() -> None:
 
 def test_every_private_route_needs_a_signed_in_person() -> None:
     open_routes = [
-        (method, path) for method, path, used in routes() if (method, path) not in PUBLIC and get_signed_in not in used
+        (method, path)
+        for method, path, used in routes()
+        if (method, path) not in PUBLIC
+        and (get_platform_signed_in if path.startswith(PLATFORM) else get_signed_in) not in used
     ]
     assert open_routes == []
+
+
+def test_console_routes_never_take_a_university_session() -> None:
+    mixed = [
+        (method, path)
+        for method, path, used in routes()
+        if path.startswith(PLATFORM) and (get_signed_in in used or get_principal in used)
+    ]
+    assert mixed == []
 
 
 def test_every_tenant_route_resolves_the_principal() -> None:
@@ -75,7 +98,10 @@ def test_every_tenant_route_resolves_the_principal() -> None:
     missing = [
         (method, path)
         for method, path, used in routes()
-        if (method, path) not in PUBLIC and (method, path) not in session_only and get_principal not in used
+        if (method, path) not in PUBLIC
+        and (method, path) not in session_only
+        and not path.startswith(PLATFORM)
+        and get_principal not in used
     ]
     assert missing == []
 
@@ -87,7 +113,7 @@ def test_every_signed_in_write_checks_csrf() -> None:
         if method in MUTATING
         and (method, path) not in PUBLIC
         and (method, path) not in NO_CSRF
-        and csrf_protect not in used
+        and (platform_csrf_protect if path.startswith(PLATFORM) else csrf_protect) not in used
     ]
     assert unprotected == []
 

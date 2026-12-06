@@ -6,6 +6,7 @@ export const STORE_KEY = 'eqms.store.v3'
 export const APP_ROUTES = [
   '/dashboard',
   '/accreditation',
+  '/regulator',
   '/outcomes',
   '/academics',
   '/course-files',
@@ -19,7 +20,7 @@ export const APP_ROUTES = [
   '/settings',
 ] as const
 
-export const PUBLIC_ROUTES = ['/sign-in', '/transparency'] as const
+export const PUBLIC_ROUTES = ['/sign-in', '/transparency', '/platform/sign-in'] as const
 
 /** Screens whose module has no data source yet: they show the shared empty state (no sample records ship). */
 export const NOT_CONNECTED_ROUTES = ['/dashboard', '/academics', '/governance', '/vendors'] as const

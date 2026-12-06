@@ -1,0 +1,34 @@
+{
+  "regulators": [
+    { "code": "pk-hec", "name": "Higher Education Commission (HEC)", "region": "Pakistan", "scope": "Institutions and programmes", "website": "https://www.hec.gov.pk" },
+    { "code": "sa-ncaaa", "name": "National Center for Academic Accreditation and Evaluation (NCAAA, ETEC)", "region": "Saudi Arabia", "scope": "Institutions and programmes", "website": "https://etec.gov.sa" },
+    { "code": "ae-caa", "name": "Commission for Academic Accreditation (CAA)", "region": "United Arab Emirates", "scope": "Institutions and programmes", "website": "https://www.caa.ae" },
+    { "code": "uk-ofs", "name": "Office for Students (OfS)", "region": "United Kingdom", "scope": "Universities in England", "website": "https://www.officeforstudents.org.uk" },
+    { "code": "uk-qaa", "name": "Quality Assurance Agency for Higher Education (QAA)", "region": "United Kingdom", "scope": "UK Quality Code", "website": "https://www.qaa.ac.uk" },
+    { "code": "uk-ofqual", "name": "Ofqual", "region": "United Kingdom", "scope": "Qualifications at colleges and awarding bodies", "website": "https://www.gov.uk/government/organisations/ofqual" },
+    { "code": "us-msche", "name": "Middle States Commission on Higher Education (MSCHE)", "region": "United States", "scope": "Institutions", "website": "https://www.msche.org" },
+    { "code": "us-hlc", "name": "Higher Learning Commission (HLC)", "region": "United States", "scope": "Institutions", "website": "https://www.hlcommission.org" },
+    { "code": "us-sacscoc", "name": "Southern Association of Colleges and Schools Commission on Colleges (SACSCOC)", "region": "United States", "scope": "Institutions", "website": "https://sacscoc.org" },
+    { "code": "us-wscuc", "name": "WASC Senior College and University Commission (WSCUC)", "region": "United States", "scope": "Institutions", "website": "https://www.wscuc.org" },
+    { "code": "us-neche", "name": "New England Commission of Higher Education (NECHE)", "region": "United States", "scope": "Institutions", "website": "https://www.neche.org" },
+    { "code": "us-nwccu", "name": "Northwest Commission on Colleges and Universities (NWCCU)", "region": "United States", "scope": "Institutions", "website": "https://nwccu.org" },
+    { "code": "abet", "name": "ABET", "region": "International (United States)", "scope": "Engineering and computing programmes", "website": "https://www.abet.org" },
+    { "code": "aacsb", "name": "AACSB International", "region": "International (United States)", "scope": "Business schools", "website": "https://www.aacsb.edu" },
+    { "code": "om-oaaaqa", "name": "Oman Authority for Academic Accreditation and Quality Assurance of Education (OAAAQA)", "region": "Oman", "scope": "Institutions and programmes", "website": "https://oaaaqa.gov.om" },
+    { "code": "qa-ncqaa", "name": "National Commission for Qualifications and Academic Accreditation (NCQAA)", "region": "Qatar", "scope": "Institutions and programmes", "website": "" }
+  ],
+  "sampleFrameworks": {
+    "hec-psg-2023": "pk-hec",
+    "ncaaa": "sa-ncaaa",
+    "uae-caa": "ae-caa",
+    "abet": "abet",
+    "aacsb": "aacsb"
+  },
+  "universities": [
+    { "slug": "demo", "name": "Al Noor University (sample)", "primary": "pk-hec", "extras": ["abet", "aacsb"] },
+    { "slug": "demo-uk", "name": "Britt's University (sample)", "primary": "uk-ofs", "extras": ["uk-qaa"] },
+    { "slug": "demo-us", "name": "Lakeside State University (sample)", "primary": "us-msche", "extras": ["abet"] },
+    { "slug": "demo-uae", "name": "Al Waha University (sample)", "primary": "ae-caa", "extras": [] },
+    { "slug": "demo-ksa", "name": "Al Rawdah University (sample)", "primary": "sa-ncaaa", "extras": [] }
+  ]
+}

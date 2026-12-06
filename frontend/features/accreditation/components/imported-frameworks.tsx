@@ -1,24 +1,21 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
-import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { ImportFrameworkDialog } from '@/features/accreditation/components/import-framework-dialog'
 import { toCriterion } from '@/features/accreditation/live-utils'
 import { useImportedFrameworks } from '@/features/accreditation/use-imported-frameworks'
 import { readinessScore } from '@/features/accreditation/utils'
 import { formatDate } from '@/lib/format'
-import { usePermissions } from '@/lib/hooks/use-permissions'
 import { useI18n } from '@/lib/i18n/i18n-context'
 
-/** Signed in only: the university's imported framework versions with live readiness (ACC-1, ACC-2), and import. */
+/**
+ * Signed in only: the framework versions activated for the university from its regulators, with live readiness
+ * (ACC-1, ACC-2). A university cannot import frameworks since REG-1: the Super Admin activates them.
+ */
 export function ImportedFrameworks() {
   const { dict, locale } = useI18n()
   const copy = dict.accreditation.imported
-  const { canAdminister } = usePermissions()
-  const { live, frameworks, state, importFramework } = useImportedFrameworks()
-  const [importing, setImporting] = useState(false)
+  const { live, frameworks, state } = useImportedFrameworks()
 
   if (!live) return null
 
@@ -31,7 +28,12 @@ export function ImportedFrameworks() {
           </CardTitle>
           <CardDescription>{copy.description}</CardDescription>
         </div>
-        {canAdminister && <Button onClick={() => setImporting(true)}>{copy.import}</Button>}
+        <Link
+          href="/regulator"
+          className="rounded-sm text-sm font-medium text-brand underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          {copy.regulatorLink}
+        </Link>
       </CardHeader>
       <CardContent aria-busy={state === 'loading' || undefined}>
         {state === 'error' ? (
@@ -83,7 +85,6 @@ export function ImportedFrameworks() {
           </div>
         )}
       </CardContent>
-      {importing && <ImportFrameworkDialog onImport={importFramework} onOpenChange={setImporting} />}
     </Card>
   )
 }

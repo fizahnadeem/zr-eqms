@@ -79,7 +79,10 @@ def to_out(document: Document) -> EvidenceOut:
                 confidence=float(link.confidence) if link.confidence is not None else 1.0,
                 source=link.source,
             )
-            for link in sorted(document.links, key=lambda link: link.criterion.code)
+            # Links to a framework the university no longer uses are hidden with it (REG-1, row-level security).
+            for link in sorted(
+                (link for link in document.links if link.criterion is not None), key=lambda link: link.criterion.code
+            )
         ],
         versions=[
             VersionOut(
@@ -192,7 +195,7 @@ async def delete(session: AsyncSession, actor: Principal, code: str) -> list[str
 
 async def decide_tag(session: AsyncSession, actor: Principal, code: str, tag_id: uuid.UUID, status: str) -> Document:
     document = await get_document(session, code)
-    link = next((link for link in document.links if link.id == tag_id), None)
+    link = next((link for link in document.links if link.id == tag_id and link.criterion is not None), None)
     if link is None:
         raise ApiError(404, "tag_not_found")
     link.status, link.decided_by, link.decided_at = status, actor.user_id, datetime.now(UTC)

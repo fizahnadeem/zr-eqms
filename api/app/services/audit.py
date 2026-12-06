@@ -59,6 +59,18 @@ AuditAction = Literal[
     "universityAccessChanged",
     "realDataApproved",
     "realDataRevoked",
+    # Regulators by region and the Super Admin console (phase 10, REG-1).
+    "platformSignedIn",
+    "platformSignedOut",
+    "regulatorAdded",
+    "regulatorUpdated",
+    "regulatorDocumentAdded",
+    "frameworkTemplateImported",
+    "universityCreated",
+    "regulatorAllocated",
+    "regulatorRemoved",
+    "frameworkActivated",
+    "frameworkDeactivated",
 ]
 
 

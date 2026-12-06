@@ -10,6 +10,7 @@ from app.models.job import Job, JobStatus
 from app.models.llm_usage import LlmUsage
 from app.models.outcomes import Clo, CloPloLink, Course, CourseFile, CourseFileItem, Mark, MarkImport, Peo, Plo, Program
 from app.models.pilot import RealDataApproval
+from app.models.platform import PlatformAdmin, PlatformLoginToken, PlatformSession
 from app.models.quality import (
     CorrectiveAction,
     Finding,
@@ -20,6 +21,13 @@ from app.models.quality import (
     SelfStudySection,
     Survey,
     SurveyResponse,
+)
+from app.models.regulator import (
+    CriterionTemplate,
+    FrameworkTemplate,
+    Regulator,
+    RegulatorDocument,
+    UniversityRegulator,
 )
 from app.models.university import University
 from app.models.user import User, UserStatus
@@ -35,6 +43,7 @@ __all__ = [
     "CourseFileItem",
     "Criterion",
     "CriterionReview",
+    "CriterionTemplate",
     "DeletionRequest",
     "Document",
     "DocumentVersion",
@@ -42,6 +51,7 @@ __all__ = [
     "Finding",
     "FindingEvent",
     "Framework",
+    "FrameworkTemplate",
     "Job",
     "JobStatus",
     "Kpi",
@@ -51,14 +61,20 @@ __all__ = [
     "Mark",
     "MarkImport",
     "Peo",
+    "PlatformAdmin",
+    "PlatformLoginToken",
+    "PlatformSession",
     "Plo",
     "Program",
     "QualityAudit",
     "RealDataApproval",
+    "Regulator",
+    "RegulatorDocument",
     "SelfStudySection",
     "Survey",
     "SurveyResponse",
     "University",
+    "UniversityRegulator",
     "User",
     "UserSession",
     "UserStatus",
