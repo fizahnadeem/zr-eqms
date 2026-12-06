@@ -63,6 +63,8 @@ Email delivery is set by `NOTIFIER`:
 - For local testing with no email at all, set `DEV_SIGN_IN=true` in `.env` and run `docker compose up -d --no-build`. The sign-in page then shows a quick sign-in button for each user. It has no effect unless `PUBLIC_URL` is `*.localhost` and `NOTIFIER=outbox` (`docs/features/auth-and-roles.md`).
 - `smtp`: set `SMTP_HOST`, `SMTP_PORT` (587, STARTTLS; port 25 is refused), `SMTP_USERNAME`, `SMTP_PASSWORD` and `MAIL_FROM`.
 
+`REAL_DATA_ALLOWED` stays `false` on the demo: the workspace then shows "Synthetic data only" everywhere. Real data needs the steps in `docs/pilot/README.md` (OPERATIONS.md section 9).
+
 `PUBLIC_URL` must be the address users open (for example `https://eqms.localhost:8443` locally), because the emailed link is built from it. `AUTH_REQUIRED=true` makes every app page need a session. Without it the sample workspace opens without signing in.
 
 For the stack checks, add `stack.admin@example.edu` (`universityAdmin`), `stack.faculty@example.edu` (`faculty`) and, for evidence, `stack.qa@example.edu` (`qaDirector`) the same way.
@@ -129,7 +131,7 @@ Phase 6, after the full acceptance run (`--with-restore`): API 70, web 62, worke
 | `backup/` | `backup.sh`, `restore.sh`, `test-restore.sh` (`common.sh` holds their settings) |
 | `monitor/monitor.sh` | Health and resource probe with email alerts on change |
 | `scripts/acceptance.sh`, `deletion-check.sh`, `check-logs.sh` | Demo acceptance, the deletion proof, the log scan |
-| `scripts/release.sh`, `rollback.sh`, `reminders.sh` | Tagged releases, going back, daily expiry reminders |
+| `scripts/release.sh`, `rollback.sh`, `reminders.sh` | Tagged releases, going back, daily evidence-expiry and access-end reminders |
 | `systemd/` | Timers: backup 02:45, restore test Sunday 05:00, monitor every 5 minutes, reminders 07:00 |
 | `platform/` | Shared-platform layout: `compose.yaml`, the Caddy site file `eqms.caddy`, `add-eqms-db.sh` |
 | `OPERATIONS.md` | The operator's guide for all of the above |

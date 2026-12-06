@@ -16,3 +16,5 @@ class Principal:
     email: str
     name: str
     access_expires_at: datetime | None
+    # "synthetic" until the university is approved for real data (services/pilot.py, phase 9).
+    data_mode: str = "synthetic"

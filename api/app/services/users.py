@@ -2,23 +2,26 @@
 keeps every query inside the caller's university: another university's user is simply not found."""
 
 import uuid
+from collections.abc import Mapping
+from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.core.permissions import Role
 from app.core.principal import Principal
 from app.core.security import normalize_email
 from app.models import AuditLog, User, UserStatus
 from app.schemas.users import AuditEntryOut, InviteUser, UpdateUser, UserOut
-from app.services import audit
+from app.services import access, audit
 
 AUDIT_PAGE = 200
 
 
-def to_out(user: User) -> UserOut:
+def to_out(user: User, now: datetime) -> UserOut:
     return UserOut(
         id=str(user.id),
         name=user.name,
@@ -27,18 +30,26 @@ def to_out(user: User) -> UserOut:
         program=user.program or "",
         status=user.status,
         last_active=user.last_login_at or user.created_at,
+        access_expires_on=access.last_day(user.access_expires_at),
+        access_expired=access.is_expired(user.access_expires_at, now),
     )
 
 
-async def list_users(session: AsyncSession) -> list[UserOut]:
+async def list_users(session: AsyncSession, now: datetime) -> list[UserOut]:
     users = (await session.execute(select(User).order_by(User.name))).scalars().all()
-    return [to_out(user) for user in users]
+    return [to_out(user, now) for user in users]
 
 
-async def invite(session: AsyncSession, actor: Principal, body: InviteUser) -> User:
+async def invite(session: AsyncSession, actor: Principal, body: InviteUser, now: datetime) -> User:
     email = normalize_email(body.email)
     if email is None:
         raise ApiError(422, "invalid_request", ["email"])
+    settings, today = get_settings(), now.date()
+    expires_at: datetime | None
+    if body.role == Role.EXTERNAL_REVIEWER and body.access_expires_on is None:
+        expires_at = access.default_reviewer_end(today, settings)
+    else:
+        expires_at = access.checked_end(body.role, body.access_expires_on, today, settings)
     user = User(
         university_id=actor.university_id,
         email=email,
@@ -46,6 +57,7 @@ async def invite(session: AsyncSession, actor: Principal, body: InviteUser) -> U
         role=body.role.value,
         program=(body.program or "").strip() or None,
         status=UserStatus.INVITED.value,
+        access_expires_at=expires_at,
     )
     session.add(user)
     try:
@@ -63,9 +75,14 @@ async def invite(session: AsyncSession, actor: Principal, body: InviteUser) -> U
         actor_label=actor.name,
         target_type="user",
         target_id=str(user.id),
-        details={"role": user.role},
+        details={"role": user.role, "accessExpiresOn": _day(user.access_expires_at)},
     )
     return user
+
+
+def _day(expires_at: datetime | None) -> str | None:
+    day = access.last_day(expires_at)
+    return day.isoformat() if day else None
 
 
 async def _audit(
@@ -73,7 +90,7 @@ async def _audit(
     actor: Principal,
     action: audit.AuditAction,
     user: User,
-    details: dict[str, str] | None = None,
+    details: Mapping[str, str | None] | None = None,
 ) -> None:
     await audit.record(
         session,
@@ -83,11 +100,11 @@ async def _audit(
         actor_label=actor.name,
         target_type="user",
         target_id=str(user.id),
-        details=details,
+        details=dict(details) if details is not None else None,
     )
 
 
-async def update(session: AsyncSession, actor: Principal, user_id: uuid.UUID, body: UpdateUser) -> User:
+async def update(session: AsyncSession, actor: Principal, user_id: uuid.UUID, body: UpdateUser, now: datetime) -> User:
     user = await session.get(User, user_id)
     if user is None:
         raise ApiError(404, "not_found")
@@ -98,6 +115,7 @@ async def update(session: AsyncSession, actor: Principal, user_id: uuid.UUID, bo
         details = {"from": user.role, "to": body.role.value}
         user.role = body.role.value
         await _audit(session, actor, "roleChanged", user, details)
+    await _set_end(session, actor, user, body, now)
     if body.status == "suspended" and user.status != UserStatus.SUSPENDED:
         user.status = UserStatus.SUSPENDED.value
         await _audit(session, actor, "accountSuspended", user)
@@ -106,6 +124,23 @@ async def update(session: AsyncSession, actor: Principal, user_id: uuid.UUID, bo
         await _audit(session, actor, "accountReactivated", user)
     await session.flush()
     return user
+
+
+async def _set_end(session: AsyncSession, actor: Principal, user: User, body: UpdateUser, now: datetime) -> None:
+    """Applies a requested end of access, and keeps every external reviewer time-limited (phase 9)."""
+    settings, today, role = get_settings(), now.date(), Role(user.role)
+    if "access_expires_on" in body.model_fields_set:
+        expires_at = access.checked_end(role, body.access_expires_on, today, settings)
+    elif role == Role.EXTERNAL_REVIEWER and not access.reviewer_end_ok(user.access_expires_at, today, settings):
+        # Became a reviewer (or kept an end that a reviewer may not have): the default reviewer period applies.
+        expires_at = access.default_reviewer_end(today, settings)
+    else:
+        return
+    if expires_at == user.access_expires_at:
+        return
+    details = {"from": _day(user.access_expires_at), "to": _day(expires_at)}
+    user.access_expires_at = expires_at
+    await _audit(session, actor, "accessChanged", user, details)
 
 
 async def audit_entries(session: AsyncSession) -> list[AuditEntryOut]:

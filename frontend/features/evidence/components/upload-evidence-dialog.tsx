@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { ApiError } from '@/lib/api/browser-client'
 import { EVIDENCE_TYPES, type EvidenceInput, type EvidenceItem, type EvidenceType } from '@/features/evidence/types'
 import { ACCEPT_ATTRIBUTE, validateUpload, type UploadFormErrors, type UploadFormValues } from '@/features/evidence/validation'
+import { SyntheticDataNotice } from '@/features/pilot/synthetic-data-notice'
 import { MAX_UPLOAD_MB } from '@/lib/constants'
 import { useI18n } from '@/lib/i18n/i18n-context'
 
@@ -84,6 +85,7 @@ export function UploadEvidenceDialog({ programs, existing, onSubmit, onOpenChang
           <DialogDescription>{copy.description}</DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
+          <SyntheticDataNotice />
           <FormField id="evidence-file" label={copy.fileName} error={message('file')}>
             <Input
               id="evidence-file"

@@ -63,7 +63,14 @@ export function useAdminData() {
 
   async function invite(input: InviteInput) {
     if (!live) return inviteUser(input)
-    await apiRequest('/users', { method: 'POST', body: { ...input, program: input.program || null } })
+    const body = { ...input, program: input.program || null, accessExpiresOn: input.accessExpiresOn || null }
+    await apiRequest('/users', { method: 'POST', body })
+    await reload()
+  }
+
+  /** Live only (phase 9): null removes the end, which the API refuses for External Reviewers. */
+  async function setAccessEnd(user: AdminUser, accessExpiresOn: string | null) {
+    await apiRequest(`/users/${user.id}`, { method: 'PATCH', body: { accessExpiresOn } })
     await reload()
   }
 
@@ -77,5 +84,6 @@ export function useAdminData() {
     changeRole,
     changeStatus,
     invite,
+    setAccessEnd,
   }
 }

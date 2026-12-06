@@ -68,6 +68,9 @@ services:
       # Local testing only: one-click sign-in on the sign-in page. Ignored unless PUBLIC_URL is *.localhost and
       # NOTIFIER=outbox, so it can never switch on for a real site.
       DEV_SIGN_IN: ${DEV_SIGN_IN:-false}
+      # Legal gate (phase 9): false keeps this installation synthetic-only. True only after the legal and
+      # residency review; the API then refuses to start unless it is configured as a real site.
+      REAL_DATA_ALLOWED: ${REAL_DATA_ALLOWED:-false}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
@@ -130,6 +133,8 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://eqms_owner:${EQMS_OWNER_PASSWORD:?}@db:5432/eqms
       PROXY_SECRET: ${PROXY_SECRET:?}
+      # app.cli approve-real-data refuses unless this installation is allowed real data.
+      REAL_DATA_ALLOWED: ${REAL_DATA_ALLOWED:-false}
     command: ["sh", "-c", "alembic upgrade head && python -m app.cli seed-demo"]
     networks: [data]
     depends_on:

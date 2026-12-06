@@ -20,6 +20,7 @@ from app.routers import (
     health,
     me,
     outcomes,
+    pilot,
     public_surveys,
     quality,
     users,
@@ -34,6 +35,10 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
+    problems = settings.real_data_problems()
+    if problems:
+        # Legal gate (phase 9): an installation allowed real data must be configured as a real site.
+        raise RuntimeError("REAL_DATA_ALLOWED is set but: " + "; ".join(problems))
     configure_logging(settings.log_level)
 
     app = FastAPI(
@@ -57,6 +62,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(outcomes.router)
     app.include_router(course_files.router)
     app.include_router(quality.router)
+    app.include_router(pilot.router)
     app.include_router(public_surveys.router)
 
     # Order: the request log wraps everything, so refused requests are logged too.

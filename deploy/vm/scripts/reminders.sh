@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-# Daily evidence expiry reminders (eqms-reminders.timer): emails each active uploader whose evidence expires within
-# REMINDER_DAYS (30), once per expiry date. Prints counts only.
+# Daily reminders (eqms-reminders.timer):
+# - evidence expiry: each active uploader whose evidence expires within REMINDER_DAYS (30), once per expiry date
+# - access ending (phase 9): each person whose access ends within ACCESS_REMINDER_DAYS (7), once per end date
+# Prints counts only.
 #
 #   bash scripts/reminders.sh
 set -euo pipefail
 # shellcheck source=../lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 compose exec -T api python -m app.cli send-expiry-reminders --days "$(env_get REMINDER_DAYS 30)"
+compose exec -T api python -m app.cli send-access-reminders

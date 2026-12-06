@@ -2,6 +2,11 @@ export const enShell = {
   productName: 'zircomium',
   productLabel: 'EQMS',
   skipToContent: 'Skip to content',
+  notices: {
+    synthetic: 'Synthetic data only. This workspace is not approved for real student, staff or university records.',
+    syntheticUpload: 'Upload synthetic test records only. Real student, staff or university records are not allowed until your university is approved for real data.',
+    accessEnding: 'Your access ends after {date}. Ask your administrator to extend it.',
+  },
   nav: {
     label: 'Primary navigation',
     dashboard: 'Dashboard',

@@ -17,6 +17,8 @@ export interface InviteInput {
   name: string
   role: RoleId
   program: string
+  /** Last day of access, YYYY-MM-DD, or '' for none (the API applies the reviewer default). */
+  accessExpiresOn: string
 }
 
 /** Demo mode only: with a session, invitations go to POST /v1/users. */
@@ -25,7 +27,14 @@ export function inviteUser(input: InviteInput) {
     ...current,
     users: [
       ...current.users,
-      { id: `usr-local-${current.users.length + 1}`, ...input, status: 'invited', lastActive: nowIso() },
+      {
+        id: `usr-local-${current.users.length + 1}`,
+        ...input,
+        accessExpiresOn: input.accessExpiresOn || null,
+        accessExpired: false,
+        status: 'invited',
+        lastActive: nowIso(),
+      },
     ],
   }))
 }

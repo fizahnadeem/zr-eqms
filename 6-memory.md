@@ -1,7 +1,7 @@
 # 6. Memory
 Update after every session.
 
-## Status (2026-12-05)
+## Status (2026-12-06)
 - Phase 0 and phase 1 frontend complete in `frontend/` (Next.js 16, mock data, client store in localStorage).
 - Frontend checks pass: lint, typecheck, build, 20 unit tests, 135 Playwright tests (desktop 1440px, mobile 360px, WCAG 2.1 AA in en/light and ar/dark).
 - Phase 2 (backend foundation) complete: `api/` (FastAPI), `worker/` (queue + DemoProvider), `deploy/vm/` (Compose, Caddy, Postgres roles). Stack runs locally; memory measured (peak 418 MiB total, see deploy/vm/README.md). 14 api and 21 worker tests pass, including tenant isolation against Postgres.
@@ -50,8 +50,14 @@ Update after every session.
   - migration 0008 (9 tenant tables); demo seed adds 6 KPIs, a survey and an audit
   - checks: 79 api and 63 worker tests, 33 unit and 147 Playwright tests, `stack-loop-check.mjs` (the exit test through the UI), outcomes check and crawl pass
   - bugs found by the loop check and fixed: survey link shown as a bare path, mean shown as "4" not "4.0", self-study citations cut to 3 digits (EV-999998 read as EV-999)
-- Feature backends built: platform and operations, sign-in and roles, administration, evidence (with expiry reminders), framework import, accreditation status, review and self-study, AI evaluation, data deletion, outcomes and course files, surveys, KPIs, audits and actions. Academics, governance and vendors still use the client store.
-- Next: owner merges `phase-6`, `phase-6-fixes`, `phase-7`, `phase-8`; QA expert sign-off for phase 7; deploy to the VM (`deploy/vm/OPERATIONS.md`, section 1) with real SMTP; Vertex AI set-up and the Gemini evaluation run; then phase 9
+- Phase 9 (pilot readiness) built on branch `phase-9`; exit test "Written approval for real data" is an owner step:
+  - access expiry: External Reviewers always have an end date (30 days by default, 90 at most); administrators set, change or remove end dates in Administration; reminder email 7 days before (`send-access-reminders`, in `reminders.sh`); banner inside 14 days; operator `set-access-end` for a whole university
+  - legal gate: `REAL_DATA_ALLOWED` (default false; the API refuses to start with it unless the site is a real one) plus a written approval per university recorded by the operator (`approve-real-data`, `revoke-real-data`, `pilot-status`; table `real_data_approvals`, read-only for the app); "Synthetic data only" banner on every page and in upload and marks import; Pilot readiness tab in Administration; migration 0009
+  - security review `docs/security/security-review-2026-12.md`: route-security test over all 68 routes; fixed shadcn as a production dependency (30 advisories, now 0), missing CSP and `X-Powered-By`, survey tokens in request logs; pip-audit and gitleaks clean; open items O-1 to O-6 (independent pentest is an owner step)
+  - pilot docs: `docs/pilot/README.md` (checklist for 1.6), `real-data-approval.md` (form and JSON), `legal-questions.md`
+  - checks: 90 api and 63 worker tests, 152 Playwright-run tests (35 unit), `stack-pilot-check.mjs`, loop check and crawl pass
+- Feature backends built: platform and operations, sign-in and roles, administration, evidence (with expiry reminders), framework import, accreditation status, review and self-study, AI evaluation, data deletion, outcomes and course files, surveys, KPIs, audits and actions, access expiry and the real-data gate. Academics, governance and vendors still use the client store.
+- Next: owner merges `phase-6`, `phase-6-fixes`, `phase-7`, `phase-8`, `phase-9`; QA expert sign-off for phase 7; deploy to the VM (`deploy/vm/OPERATIONS.md`, section 1) with real SMTP; Vertex AI set-up and the Gemini evaluation run; before real data the owner steps in `docs/pilot/README.md` (legal and residency review, signed DPA, independent pentest, Arabic AI-label check, signed approval); then phase 10
 
 ## Decisions
 | Decision | Detail |
@@ -118,7 +124,7 @@ Update after every session.
 
 ## Open questions
 - VM size for two agents on zr-demo: limits add up to about 4.7 GB on a 4 GB VM (architecture 2.10 says 8 GB before a second agent)
-- Owner approvals pending: Cloud Monitoring uptime check; off-VM backup copy (before real data)
+- Owner approvals pending: Cloud Monitoring uptime check; off-VM backup copy (before real data); independent penetration test (before real data)
 - Confirm demo subdomain
 - First framework and pilot university
 - Official logo and accent color
@@ -140,3 +146,4 @@ Update after every session.
 | 2026-12-04 | Phase 7 on branch `phase-7`: programmes, outcomes, mapping, marks import with pseudonymised IDs, attainment R1-R9 with a hand-worked example, course files with checklist, report, approval lock and print export; live screens; stack outcomes check and crawl pass | QA expert signs `docs/evaluation/attainment-worked-example.md`; owner merges branches; deploy to the VM |
 | 2026-12-04 | Quick sign-in for local testing (`DEV_SIGN_IN`, localhost only); stack auth check deletes its invitee; 11 leftover invitees removed | Phase 8 |
 | 2026-12-05 | Phase 8 on branch `phase-8`: self-study, surveys (en, ar, ur, public link), KPIs with targets and trends, role dashboard cards, audits, findings, corrective actions with evidence and verified closing; RSK-1 deferred; exit test passed (`stack-loop-check.mjs`) | Owner merges branches; deploy to the VM; Vertex AI; then phase 9 |
+| 2026-12-06 | Phase 9 on branch `phase-9`: reviewer and university access expiry with reminders and banners, real-data gate (installation flag, operator-recorded written approval, synthetic-data banners), security review with fixes (CSP, dependency, log redaction, route-security test), pilot checklist, approval form and legal questions; stack pilot check passed | Owner: legal and residency review, DPA, pentest, Arabic AI-label check, signed approval; merge branches; then phase 10 |

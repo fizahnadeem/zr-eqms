@@ -4,6 +4,11 @@ export const arShell: typeof enShell = {
   productName: 'zircomium',
   productLabel: 'EQMS',
   skipToContent: 'تخطي إلى المحتوى',
+  notices: {
+    synthetic: 'بيانات تجريبية فقط. مساحة العمل هذه غير معتمدة لسجلات حقيقية للطلاب أو الموظفين أو الجامعة.',
+    syntheticUpload: 'ارفع سجلات اختبار تجريبية فقط. لا يُسمح بسجلات حقيقية للطلاب أو الموظفين أو الجامعة حتى تُعتمد جامعتك للبيانات الحقيقية.',
+    accessEnding: 'ينتهي وصولك بعد {date}. اطلب من المسؤول تمديده.',
+  },
   nav: {
     label: 'التنقل الرئيسي',
     dashboard: 'لوحة المعلومات',

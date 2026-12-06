@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import Field
@@ -17,6 +17,9 @@ class UserOut(CamelModel):
     program: str
     status: Literal["invited", "active", "suspended"]
     last_active: datetime
+    # Last day of access (UTC), or None for no end. Access ends when the day is over (phase 9).
+    access_expires_on: date | None
+    access_expired: bool
 
 
 class InviteUser(CamelModel):
@@ -24,11 +27,15 @@ class InviteUser(CamelModel):
     name: str = Field(min_length=1, max_length=200)
     role: Role
     program: str | None = Field(default=None, max_length=200)
+    # Required in effect for external reviewers: when missing, the default reviewer period applies.
+    access_expires_on: date | None = None
 
 
 class UpdateUser(CamelModel):
     role: Role | None = None
     status: Literal["active", "suspended"] | None = None
+    # Sent as null to remove the end (not allowed for external reviewers); left out to keep it.
+    access_expires_on: date | None = None
 
 
 class AuditEntryOut(CamelModel):

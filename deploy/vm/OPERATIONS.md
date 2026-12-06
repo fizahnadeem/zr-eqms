@@ -1,4 +1,4 @@
-# Operating the demo (phase 6)
+# Operating the demo (phases 6 and 9)
 
 Email, deletion, backups, monitoring, releases and the acceptance run. This page is for whoever runs the VM. Claude wrote the scripts and has no access to the VM, the cloud project or DNS. Every step on the server is yours.
 
@@ -9,8 +9,9 @@ Email, deletion, backups, monitoring, releases and the acceptance run. This page
 | Restore for real | `backup/restore.sh <file>` | when needed |
 | Health, containers, out-of-memory kills, disk, memory, backup age, job queue | `monitor/monitor.sh` | every 5 minutes (`eqms-monitor.timer`) |
 | Release a tag; go back | `scripts/release.sh <tag>`, `scripts/rollback.sh` | per release |
-| Email uploaders whose evidence expires within 30 days | `scripts/reminders.sh` | daily 07:00 (`eqms-reminders.timer`) |
+| Email uploaders whose evidence expires within 30 days, and people whose access ends within 7 days | `scripts/reminders.sh` | daily 07:00 (`eqms-reminders.timer`) |
 | Delete a whole university | `python -m app.cli delete-university` | on request |
+| End a university's access; record or withdraw the written approval for real data | `python -m app.cli set-access-end`, `approve-real-data`, `revoke-real-data`, `pilot-status` (section 9) | pilot start and end |
 | Demo acceptance (phase 6 exit test) | `scripts/acceptance.sh` | before inviting anyone, after each release |
 
 All scripts run from `deploy/vm` and read `deploy/vm/.env`.
@@ -162,3 +163,20 @@ Workstation result, 2026-12-04, demo AI provider, outbox email, `--with-restore`
 | No document text in logs | log scan: none of 18 patterns (sample text, identifiers, addresses, tokens) found |
 
 Still to do on the VM: the same run with real SMTP and HTTPS on the real host name, and with Gemini once Vertex AI is set up (`docs/features/ai-evaluation.md`).
+
+## 9. Pilot readiness and real data (phase 9)
+
+The demo installation holds **synthetic data only**: keep `REAL_DATA_ALLOWED=false` in `.env`. The full gate,
+the checklist and the owner steps are in `docs/pilot/README.md`; the approval form is
+`docs/pilot/real-data-approval.md`.
+
+- **Access end dates.** Administrators set them in the app. To end a whole university's access after a day:
+  `docker compose run --rm --no-deps migrate python -m app.cli set-access-end <slug> --on YYYY-MM-DD` (`--none`
+  removes it). Everyone there gets a reminder 7 days before, from `scripts/reminders.sh`.
+- **Real data, only after every checklist item is done.** Set `REAL_DATA_ALLOWED=true` and restart. The API
+  refuses to start unless the site is real: `ENVIRONMENT=production`, an https `PUBLIC_URL` that is not
+  localhost, `NOTIFIER=smtp`, `DEV_SIGN_IN=false`, `SESSION_COOKIE_SECURE=true`, `LOG_LEVEL` not `DEBUG`. Its log
+  names what is missing. Then record the signed approval with `approve-real-data` and check `pilot-status`.
+- **Withdraw.** `revoke-real-data <slug> --reason "..."`. The banner returns at once. Then decide with the
+  university whether to delete its data (section 4).
+- **Security checks after each release.** `docs/security/security-review-2026-12.md`, "How to repeat this review".

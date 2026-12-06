@@ -5,6 +5,7 @@ import { StatusBadge } from '@/components/shared/status-badge'
 import { Button } from '@/components/ui/button'
 import type { AdminUser } from '@/features/admin/types'
 import { formatAdminDateTime, userStatusTone } from '@/features/admin/utils'
+import { formatDate } from '@/lib/format'
 import { useI18n } from '@/lib/i18n/i18n-context'
 import { ROLE_IDS, type RoleId } from '@/lib/permissions'
 
@@ -15,9 +16,11 @@ interface UsersPanelProps {
   busy?: boolean
   onRoleChange: (user: AdminUser, role: RoleId) => void
   onStatusChange: (user: AdminUser, status: 'active' | 'suspended') => void
+  /** Live only: opens the access end dialog (phase 9). Without it the end date is shown, not editable. */
+  onEditAccess?: (user: AdminUser) => void
 }
 
-export function UsersPanel({ users, currentUserId, busy = false, onRoleChange, onStatusChange }: UsersPanelProps) {
+export function UsersPanel({ users, currentUserId, busy = false, onRoleChange, onStatusChange, onEditAccess }: UsersPanelProps) {
   const { dict, locale, format } = useI18n()
   const copy = dict.admin.users
   const columns = copy.columns
@@ -26,7 +29,7 @@ export function UsersPanel({ users, currentUserId, busy = false, onRoleChange, o
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">{copy.description}</p>
       <div className="overflow-x-auto rounded-lg border border-border bg-card" aria-busy={busy || undefined}>
-        <table className="w-full min-w-[960px] text-sm">
+        <table className="w-full min-w-[1080px] text-sm">
           <caption className="sr-only">{dict.admin.tabs.users}</caption>
           <thead className="bg-muted/50 text-muted-foreground">
             <tr>
@@ -36,6 +39,7 @@ export function UsersPanel({ users, currentUserId, busy = false, onRoleChange, o
               <th scope="col" className="p-3 text-start font-medium">{columns.program}</th>
               <th scope="col" className="p-3 text-start font-medium">{columns.status}</th>
               <th scope="col" className="p-3 text-start font-medium">{columns.lastActive}</th>
+              <th scope="col" className="p-3 text-start font-medium">{columns.accessEnds}</th>
               <th scope="col" className="p-3 text-end font-medium">{copy.access}</th>
             </tr>
           </thead>
@@ -73,6 +77,27 @@ export function UsersPanel({ users, currentUserId, busy = false, onRoleChange, o
                     <time dateTime={user.lastActive} className="tabular-nums">
                       {formatAdminDateTime(user.lastActive, locale)}
                     </time>
+                  </td>
+                  <td className="p-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {user.accessExpired ? (
+                        <StatusBadge tone="danger">{copy.accessEnded}</StatusBadge>
+                      ) : (
+                        <span className="tabular-nums">{user.accessExpiresOn ? formatDate(user.accessExpiresOn, locale) : copy.noEnd}</span>
+                      )}
+                      {onEditAccess && !self && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={busy}
+                          aria-label={format(copy.changeAccessLabel, { name: user.name })}
+                          onClick={() => onEditAccess(user)}
+                        >
+                          {copy.changeAccess}
+                        </Button>
+                      )}
+                    </div>
                   </td>
                   <td className="p-3 text-end">
                     {!self && (

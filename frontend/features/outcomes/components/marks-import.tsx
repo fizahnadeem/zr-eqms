@@ -13,6 +13,7 @@ import { computeCloAttainment, parseMarksCsv, parseRowErrors } from '@/features/
 import { ApiError } from '@/lib/api/browser-client'
 import { formatDateTime } from '@/lib/format'
 import { useI18n } from '@/lib/i18n/i18n-context'
+import { SyntheticDataNotice } from '@/features/pilot/synthetic-data-notice'
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024
 
@@ -78,6 +79,7 @@ export function MarksImport({ courses, passThreshold, disabled, onImport }: Mark
           <CardDescription className="leading-relaxed">{copy.description}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          <SyntheticDataNotice />
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="marks-course">{copy.course}</Label>

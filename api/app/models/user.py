@@ -31,6 +31,8 @@ class User(IdMixin, TenantMixin, CreatedAtMixin, Base):
     role: Mapped[str] = mapped_column(String(40))
     program: Mapped[str | None] = mapped_column(String(200))
     status: Mapped[str] = mapped_column(String(20), server_default=UserStatus.INVITED.value)
-    # Time-limited access, for example external reviewers (phase 9 adds the UI).
+    # Time-limited access (phase 9): always set for external reviewers. Access ends at this instant.
     access_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The end of access a reminder email was sent for (services/access.py).
+    access_reminded_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

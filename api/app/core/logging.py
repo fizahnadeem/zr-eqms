@@ -5,6 +5,7 @@ Never bodies, prompts, document text or personal data (rule 3.2.4).
 
 import json
 import logging
+import re
 import time
 from typing import Any
 
@@ -35,6 +36,14 @@ def configure_logging(level: str) -> None:
     logging.getLogger("uvicorn.access").disabled = True
 
 
+# Paths that carry a bearer token in place of a session (public survey links): the token is never logged.
+TOKEN_PATH = re.compile(r"^(/v1/public/surveys/)[^/]+")
+
+
+def logged_path(path: str) -> str:
+    return TOKEN_PATH.sub(lambda match: match.group(1) + "{token}", path)
+
+
 class RequestLogMiddleware:
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -62,7 +71,7 @@ class RequestLogMiddleware:
                     "request",
                     extra={
                         "method": scope["method"],
-                        "path": scope["path"],
+                        "path": logged_path(scope["path"]),
                         "status": status,
                         "duration_ms": round((time.perf_counter() - started) * 1000, 1),
                     },

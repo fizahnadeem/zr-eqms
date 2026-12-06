@@ -114,6 +114,6 @@ The API enforces these rights itself. The frontend checks only decide what to sh
 - API probe: `frontend/scripts/stack-api-probe.mjs` (signed-out calls, forged cookies, CSRF, role limits).
 
 ## Known limits and next steps
-- The rate limiter is in memory, so it resets when the API restarts. That is fine for one API process. Move it to Postgres or Redis before running several.
-- External Reviewer time-limited access (`access_expires_at`) is enforced, but there is no screen to set it yet (phase 9).
+- The rate limiter is in memory, so it resets when the API restarts (security review O-3). That is fine for one API process. Move it to Postgres or Redis before running several.
+- Time-limited access is set in Administration since phase 9 (External Reviewers always have an end date; reminders 7 days before). See [pilot.md](pilot.md).
 - Expired `login_tokens` and `user_sessions` rows are not yet purged. Add a worker job with the data-retention work (phase 6).

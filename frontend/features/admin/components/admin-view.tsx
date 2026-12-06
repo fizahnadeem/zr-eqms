@@ -5,9 +5,11 @@ import { toast } from 'sonner'
 import { ReadOnlyNotice } from '@/components/shared/read-only-notice'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { AccessEndDialog } from '@/features/admin/components/access-end-dialog'
 import { AuditLogPanel } from '@/features/admin/components/audit-log-panel'
 import { DataExportsPanel } from '@/features/admin/components/data-exports-panel'
 import { InviteUserDialog } from '@/features/admin/components/invite-user-dialog'
+import { PilotPanel } from '@/features/admin/components/pilot-panel'
 import { UsersPanel } from '@/features/admin/components/users-panel'
 import type { AdminUser } from '@/features/admin/types'
 import { useAdminData } from '@/features/admin/use-admin-data'
@@ -21,6 +23,7 @@ export function AdminView() {
   const { canAdminister, signedIn } = usePermissions()
   const data = useAdminData()
   const [inviting, setInviting] = useState(false)
+  const [editingAccess, setEditingAccess] = useState<AdminUser | null>(null)
 
   if (!canAdminister) {
     return (
@@ -67,6 +70,7 @@ export function AdminView() {
             <TabsTrigger value="users">{copy.tabs.users}</TabsTrigger>
             <TabsTrigger value="auditLog">{copy.tabs.auditLog}</TabsTrigger>
             <TabsTrigger value="exports">{copy.tabs.exports}</TabsTrigger>
+            {data.live && <TabsTrigger value="pilot">{copy.tabs.pilot}</TabsTrigger>}
           </TabsList>
           <Button onClick={() => setInviting(true)}>{copy.invite.button}</Button>
         </div>
@@ -77,6 +81,7 @@ export function AdminView() {
             busy={data.state === 'loading'}
             onRoleChange={changeRole}
             onStatusChange={changeStatus}
+            onEditAccess={data.live ? setEditingAccess : undefined}
           />
         </TabsContent>
         <TabsContent value="auditLog" className="pt-4">
@@ -85,8 +90,23 @@ export function AdminView() {
         <TabsContent value="exports" className="pt-4">
           <DataExportsPanel users={data.users} entries={data.entries} />
         </TabsContent>
+        {data.live && (
+          <TabsContent value="pilot" className="pt-4">
+            <PilotPanel />
+          </TabsContent>
+        )}
       </Tabs>
       {inviting && <InviteUserDialog onInvite={data.invite} onOpenChange={setInviting} />}
+      {editingAccess && (
+        <AccessEndDialog
+          user={editingAccess}
+          onOpenChange={(open) => !open && setEditingAccess(null)}
+          onSave={async (user, day) => {
+            await data.setAccessEnd(user, day)
+            toast.success(format(day ? copy.accessEnd.saved : copy.accessEnd.removed, { name: user.name }))
+          }}
+        />
+      )}
     </div>
   )
 }

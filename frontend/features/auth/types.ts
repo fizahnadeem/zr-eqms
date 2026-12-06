@@ -8,5 +8,8 @@ export interface SessionUser {
   role: RoleId
   universityId: string
   universityName: string
+  /** The instant access ends: the earlier of the person's and the university's end (phase 9). */
   accessExpiresAt: string | null
+  /** "synthetic" until the university is approved for real data (docs/features/pilot.md). */
+  dataMode: 'synthetic' | 'real'
 }

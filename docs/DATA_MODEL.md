@@ -8,14 +8,14 @@ Conventions:
 - Enumerations are string unions in each module's `types.ts`.
 - Bilingual text uses `LocalizedText` (`{ en, ar? }`). Module labels live in `lib/i18n/`.
 
-## Database (phases 2 to 8)
+## Database (phases 2 to 9)
 
 PostgreSQL 17 with pgvector. Migrations are in `api/migrations/` and are the only way the schema changes (rule 3.3). The full description is in `docs/features/platform.md`.
 
 | Table | Tenant | Key columns | Notes |
 | --- | --- | --- | --- |
-| `universities` | is the tenant | `id`, `name`, `slug`, `status` (`active`, `suspended`), `access_expires_at` | The demo seed is `demo` ("Al Noor University (sample)"). An inactive or expired university blocks sign-in for all its users. |
-| `users` | yes | `email` (unique across universities, lowercase), `name`, `role` (one of the six `RoleId`s), `program`, `status` (`invited`, `active`, `suspended`), `access_expires_at`, `last_login_at` | Phase 3. `access_expires_at` limits External Reviewer access. |
+| `universities` | is the tenant | `id`, `name`, `slug`, `status` (`active`, `suspended`), `access_expires_at`, `real_data_since` | The demo seed is `demo` ("Al Noor University (sample)"). An inactive or expired university blocks sign-in for all its users. End dates are stored as the next midnight UTC after the last day. `real_data_since` (phase 9) is set while a written approval is in force. |
+| `users` | yes | `email` (unique across universities, lowercase), `name`, `role` (one of the six `RoleId`s), `program`, `status` (`invited`, `active`, `suspended`), `access_expires_at`, `access_reminded_for`, `last_login_at` | Phase 3. `access_expires_at` limits access; since phase 9 External Reviewers always have one (30 days by default, 90 at most). `access_reminded_for` is the end a reminder email was sent for, so each end is reminded once. |
 | `login_tokens` | via user | `token_hash` (SHA-256), `user_id`, `expires_at`, `used_at` | Phase 3. Single-use sign-in links. The token itself is never stored. |
 | `user_sessions` | via user | `token_hash`, `csrf_hash`, `user_id`, `last_seen_at`, `expires_at`, `revoked_at` | Phase 3. Server-side sessions: idle limit 60 minutes, absolute limit 12 hours. |
 | `jobs` | yes | `kind`, `status` (`queued`, `running`, `done`, `failed`), `payload`, `result`, `attempts`, `max_attempts`, `run_after`, `error_code` | The worker's queue. Payloads carry identifiers only. |
@@ -48,6 +48,7 @@ PostgreSQL 17 with pgvector. Migrations are in `api/migrations/` and are the onl
 | `findings` | yes | `code` (`F-001`, unique per university), `source` (`audit`, `kpi`, `survey`), `audit_id` / `kpi_id` / `survey_id`, `severity`, `statement`, `root_cause`, `status` (`open`, `actionPlanned`, `verifying`, `closed`), `verification_note`, `raised_by`, `raised_by_label`, `closed_by`, `closed_by_label`, `closed_at` | Phase 8. A check constraint requires the reference that matches `source`. Its sources are not deleted from the app, so those foreign keys do not cascade. The status is set by the service from the actions, never by hand. |
 | `corrective_actions` | yes | `finding_id`, `title`, `owner_name`, `due_on`, `status` (`todo`, `inProgress`, `done`), `evidence_code`, `completion_note`, `completed_by`, `completed_by_label`, `completed_at` | Phase 8. `done` needs an `evidence_code` that exists in `documents`. |
 | `finding_events` | yes | `finding_id`, `seq` (identity, the order), `kind`, `detail` (JSON), `actor_id`, `actor_label`, `at` | Phase 8. The closing-the-loop history. Kinds: `raised`, `rootCause`, `severity`, `actionAdded`, `actionUpdated`, `kpiMeasured`, `closed`, `reopened`. |
+| `real_data_approvals` | yes | `approved_by`, `approver_role`, `approved_on`, `agreement_ref`, `legal_review_ref`, `security_review_ref`, `label_check_ref`, `notes`, `recorded_at`, `revoked_at`, `revoked_reason` | Phase 9 (requirement 1.6). Written by the operator only (`approve-real-data`, `revoke-real-data`); `eqms_app` may only read it. At most one row with `revoked_at` null per university (unique partial index). Withdrawn rows are kept. |
 | `audit_log` | yes | `actor_id`, `actor_label`, `action`, `target_type`, `target_id`, `details` | Append-only for every service role. `action` uses the frontend's `AUDIT_ACTIONS` names. `university_id` may be null only for operator actions with no tenant (`universityDeleted`). Only `erase_user()` may rewrite `actor_label`, to "Deleted user". |
 
 `erase_user(user_id)` (migration 0005) is a `SECURITY DEFINER` function owned by `eqms_owner` and executable by `eqms_app`. Inside the caller's university only, it deletes the documents the person created (cascading to versions, chunks, vectors, links and verdicts), replaces their name in `audit_log`, `criterion_reviews` and `document_versions.uploaded_by_label`, deletes the user row (cascading to sign-in links and sessions) and returns the file keys to remove. Since phases 7 and 8, `services/privacy.py` also replaces the person's name in `mark_imports`, `self_study_sections`, `kpi_values`, `findings`, `corrective_actions` and `finding_events`, in the same transaction. A whole university is erased by the operator command `delete-university` (`ON DELETE CASCADE` from `universities`, then its files folder).
@@ -183,8 +184,9 @@ The API's shapes (phase 8); see `docs/API_CONTRACT.md`.
 
 | Entity | Key fields | Notes |
 | --- | --- | --- |
-| `AdminUser` | `id`, `name`, `email`, `role: RoleId`, `program`, `status: AdminUserStatus`, `lastActive` | `AdminUserStatus` is `active`, `invited` or `suspended`. |
-| `AuditEntry` | `id`, `at`, `actor`, `action: AuditAction`, `target` | Append-only. `AuditAction` lists every audited write (44 types in `features/admin/types.ts`). |
+| `AdminUser` | `id`, `name`, `email`, `role: RoleId`, `program`, `status: AdminUserStatus`, `lastActive`, `accessExpiresOn`, `accessExpired` | `AdminUserStatus` is `active`, `invited` or `suspended`. `accessExpiresOn` is the last day of access (phase 9). |
+| `PilotStatus` | `dataMode`, `installationAllowsRealData`, `universityAccessExpiresOn`, `approval` | Phase 9, from `GET /v1/pilot`. |
+| `AuditEntry` | `id`, `at`, `actor`, `action: AuditAction`, `target` | Append-only. `AuditAction` lists every audited write (48 types in `features/admin/types.ts`). |
 
 ## Relationships
 

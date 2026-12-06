@@ -9,7 +9,7 @@ Built in phase 2 (`api/`). The API is never public: Caddy routes to web, and web
 | Method | Path | Response | Notes |
 | --- | --- | --- | --- |
 | `GET` | `/health` | `200 {"status":"ok"}` | Docker liveness. No secret needed and no database call. |
-| `GET` | `/v1/status` | `200 {"status":"ok"\|"unavailable","database":"ok"\|"unavailable","migration":"0008"\|null}` | Readiness. |
+| `GET` | `/v1/status` | `200 {"status":"ok"\|"unavailable","database":"ok"\|"unavailable","migration":"0009"\|null}` | Readiness. |
 
 ### Sign-in (`/v1/auth`, phase 3)
 
@@ -23,7 +23,7 @@ JSON bodies use camelCase. The session is an HttpOnly cookie (`__Host-eqms_sessi
 | `POST` | `/v1/auth/csrf` | none | `200 Me` with a new `csrfToken`. The old token stops working. | `401 unauthenticated` |
 | `POST` | `/v1/auth/logout` | none (CSRF header) | `204`. The session ends and the cookie is deleted. | `401`, `403 csrf_invalid` |
 
-`Me` is `{"userId","email","name","role","universityId","universityName","accessExpiresAt"}`. It matches `frontend/features/auth/types.ts` `SessionUser`.
+`Me` is `{"userId","email","name","role","universityId","universityName","accessExpiresAt","dataMode"}`. `accessExpiresAt` is the earlier of the user's and the university's end (phase 9). `dataMode` is `"synthetic"` unless the installation allows real data and the university has a written approval in force (phase 9). It matches `frontend/features/auth/types.ts` `SessionUser`.
 
 ### Users and audit log (`/v1`, phase 3)
 
@@ -32,11 +32,11 @@ All of these need a session with the Administer right (`qaDirector` or `universi
 | Method | Path | Request | Response | Errors |
 | --- | --- | --- | --- | --- |
 | `GET` | `/v1/users` | none | `200 UserOut[]`, sorted by name | |
-| `POST` | `/v1/users` | `{"email","name","role","program"?}` | `201 UserOut` (`status: "invited"`). An invitation email is sent and `userInvited` is audited. | `409 email_unavailable` (any university), `422 invalid_request` |
-| `PATCH` | `/v1/users/{id}` | `{"role"?, "status"?: "active"\|"suspended"}` | `200 UserOut`. Audited as `roleChanged`, `accountSuspended` or `accountReactivated`. Suspension ends open sessions. | `404 not_found`, `409 cannot_change_self`, `422 invalid_request` |
+| `POST` | `/v1/users` | `{"email","name","role","program"?,"accessExpiresOn"?}` | `201 UserOut` (`status: "invited"`). An invitation email is sent and `userInvited` is audited. An External Reviewer without `accessExpiresOn` gets 30 days. | `409 email_unavailable` (any university), `422 invalid_request`, `422 access_end_invalid` (past, or more than 90 days ahead for a reviewer) |
+| `PATCH` | `/v1/users/{id}` | `{"role"?, "status"?: "active"\|"suspended", "accessExpiresOn"?: "YYYY-MM-DD"\|null}` | `200 UserOut`. Audited as `roleChanged`, `accountSuspended`, `accountReactivated` or `accessChanged` (`from`, `to`). Suspension ends open sessions. `null` removes the end date; omitted keeps it. Becoming an External Reviewer without an end applies 30 days. | `404 not_found`, `409 cannot_change_self`, `422 invalid_request`, `422 access_end_required` (reviewer without an end), `422 access_end_invalid` |
 | `GET` | `/v1/audit-log` | none | `200 AuditEntryOut[]`, the latest 200, newest first | |
 
-`UserOut` is `{"id","name","email","role","program","status","lastActive"}`. `AuditEntryOut` is `{"id","at","actor","action","target"}`. Both match `frontend/features/admin/types.ts`.
+`UserOut` is `{"id","name","email","role","program","status","lastActive","accessExpiresOn","accessExpired"}`. `accessExpiresOn` is the last day of access, inclusive (UTC), or null. Access errors carry `"fields":["accessExpiresOn"]`. `AuditEntryOut` is `{"id","at","actor","action","target"}`. Both match `frontend/features/admin/types.ts`.
 
 ### Evidence (`/v1/evidence`, phase 4)
 
@@ -192,6 +192,14 @@ Everyone in the university can read these. Writes need the Edit right, except cl
 | `POST` | `/v1/findings/{id}/reopen` | `{"note"}` | `200 FindingOut`. Audits `findingReopened`. | `409 finding_not_closed`, `403` |
 | `GET` | `/v1/actions` | none | `200 [ActionOut]`. `ActionOut` is `{"id","findingId","findingCode","title","ownerName","dueOn","status":"todo"\|"inProgress"\|"done","evidenceCode","completionNote","completedBy","completedAt","overdue"}`. | |
 | `PATCH` | `/v1/actions/{id}` | `{"status"?,"evidenceCode"?,"completionNote"?}` | `200 FindingOut` of the action's finding. Audits `actionCompleted` when it becomes done, otherwise `actionUpdated`. | `409 evidence_required` (done without an evidence code), `404 evidence_not_found`, `409 finding_closed`, `404 action_not_found`, `422`, `403` |
+
+### Pilot readiness (`/v1/pilot`, phase 9)
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/pilot` | none | `200 {"dataMode":"synthetic"\|"real","installationAllowsRealData","universityAccessExpiresOn","approval":null\|{"approvedBy","approverRole","approvedOn","agreementRef","legalReviewRef","securityReviewRef","labelCheckRef","recordedAt"}}`, for the caller's university | `401`, `403 forbidden` (needs Administer) |
+
+The approval, its withdrawal and the university's end date are set only by the operator (`app.cli approve-real-data`, `revoke-real-data`, `set-access-end`; `docs/pilot/README.md`). They audit `realDataApproved`, `realDataRevoked` and `universityAccessChanged`.
 
 ## Implemented endpoints (web)
 

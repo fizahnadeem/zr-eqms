@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Requirement IDs | AUTH-2, NFR "every change and approval is audited" |
-| Phase | Frontend: 1 and 3 · Backend: 3 |
+| Phase | Frontend: 1, 3 and 9 · Backend: 3 and 9 |
 | Status | Frontend: built · Backend: built (users and audit log); exports are client-side |
 | Owner roles | QA Director, University Admin |
 
@@ -14,8 +14,10 @@
    3. **Suspend** a user, which ends their access on their next request, or **Reactivate** them. A reactivated user who never signed in goes back to `invited`.
    4. Your own row is marked "You". You cannot change your own role or suspend yourself.
    5. Every change is audited and confirmed with a toast.
+   6. **Access ends** (phase 9): the invite dialog takes an optional last day of access; External Reviewers always get one (30 days when left empty, 90 at most). The list shows each person's last day or "Access ended", and "Change" in the row sets or removes it. See [pilot.md](pilot.md).
 2. **Audit log**: an append-only list of audited actions, newest first (the API returns the latest 200).
 3. **Exports**: users or audit log as CSV (UTF-8 with BOM). Each export is itself audited.
+4. **Pilot readiness** (phase 9, signed in only): whether the workspace may hold real data, the written approval in force, the university's access end and the checklist before real data. Read-only; the operator records approvals. See [pilot.md](pilot.md).
 
 When signed in, a notice says the data is live. Users and the audit log come from the API, which writes the audit entries in the same transaction as the change. In demo mode the same screen reads and writes the client store (`updateAudited` in `lib/store/eqms-store.ts`).
 

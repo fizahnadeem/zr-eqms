@@ -10,6 +10,9 @@ export interface AdminUser {
   program: string
   status: AdminUserStatus
   lastActive: string
+  /** Last day of access (UTC), or null for no end (phase 9). */
+  accessExpiresOn: string | null
+  accessExpired: boolean
 }
 
 /** Every create, update, delete and approval writes one of these (rule 3.4, NFR "every change is audited"). */
@@ -62,6 +65,11 @@ export const AUDIT_ACTIONS = [
   'actionUpdated',
   'findingClosed',
   'findingReopened',
+  // Pilot readiness (phase 9, written by the API and operator commands).
+  'accessChanged',
+  'universityAccessChanged',
+  'realDataApproved',
+  'realDataRevoked',
 ] as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]
@@ -72,4 +80,22 @@ export interface AuditEntry {
   actor: string
   action: AuditAction
   target: string
+}
+
+/** Phase 9 legal gate, as GET /v1/pilot returns it. */
+export interface PilotStatus {
+  dataMode: 'synthetic' | 'real'
+  installationAllowsRealData: boolean
+  /** Last day anyone of the university can sign in (UTC), or null. */
+  universityAccessExpiresOn: string | null
+  approval: {
+    approvedBy: string
+    approverRole: string
+    approvedOn: string
+    agreementRef: string
+    legalReviewRef: string
+    securityReviewRef: string
+    labelCheckRef: string
+    recordedAt: string
+  } | null
 }

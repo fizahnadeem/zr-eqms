@@ -10,12 +10,17 @@ python -m app.cli delete-university SLUG --confirm SLUG   erase a whole universi
 python -m app.cli mail-test (--check | --to ADDRESS)       check the email settings, or send one test email
 python -m app.cli send-alert SUBJECT < body.txt           email the operator (ALERT_EMAIL); used by the monitor
 python -m app.cli send-expiry-reminders [--days 30]      email uploaders whose evidence expires soon (daily timer)
+python -m app.cli send-access-reminders                   email people whose access ends soon (daily timer)
+python -m app.cli set-access-end SLUG (--on YYYY-MM-DD | --none)  last day anyone of the university can sign in
+python -m app.cli approve-real-data SLUG FILE.json        record the written approval for real data (phase 9)
+python -m app.cli revoke-real-data SLUG --reason TEXT     withdraw it; the university is synthetic-only again
+python -m app.cli pilot-status SLUG                       data mode, approval in force and access end
 
 delete-university needs the schema owner and the files volume: run it in the migrate container with
 -v eqms_evidence-files:/data/files (the full volume name; deploy/vm/OPERATIONS.md). mail-test and send-alert need no
 database, and
-send-expiry-reminders works as eqms_app one university at a time: run those in the api container, which has the
-email settings.
+send-expiry-reminders and send-access-reminders work as eqms_app one university at a time: run those in the api
+container, which has the email settings. The pilot commands run in the migrate container (schema owner).
 """
 
 import argparse
@@ -25,7 +30,7 @@ import secrets
 import shutil
 import sys
 import uuid
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -43,10 +48,13 @@ from app.models import Kpi, KpiValue, QualityAudit, Survey
 from app.routers.deps import build_notifier
 from app.schemas.frameworks import FrameworkImport
 from app.schemas.outcomes import ProgramImport
+from app.schemas.pilot import ApprovalIn
 from app.schemas.quality import SurveyIn
 from app.services import audit, emails
 from app.services import frameworks as frameworks_service
 from app.services import outcomes as outcomes_service
+from app.services import pilot as pilot_service
+from app.services.access import default_reviewer_end, send_access_reminders
 from app.services.reminders import send_expiry_reminders
 
 DEMO_SLUG = "demo"
@@ -208,7 +216,8 @@ async def add_user(email: str, name: str, role: str, university: str) -> None:
     normalized = normalize_email(email)
     if normalized is None:
         raise SystemExit("not a valid email address")
-    Role(role)  # refuses unknown roles
+    # Refuses unknown roles; external reviewers are always time-limited (phase 9).
+    ends = default_reviewer_end(utcnow().date(), get_settings()) if Role(role) == Role.EXTERNAL_REVIEWER else None
     async with system_session() as session:
         university_id = (
             await session.execute(text("SELECT id FROM universities WHERE slug = :slug"), {"slug": university})
@@ -216,10 +225,10 @@ async def add_user(email: str, name: str, role: str, university: str) -> None:
         user_id = (
             await session.execute(
                 text(
-                    "INSERT INTO users (university_id, email, name, role) VALUES (:u, :email, :name, :role) "
-                    "ON CONFLICT (email) DO NOTHING RETURNING id"
+                    "INSERT INTO users (university_id, email, name, role, access_expires_at) "
+                    "VALUES (:u, :email, :name, :role, :ends) ON CONFLICT (email) DO NOTHING RETURNING id"
                 ),
-                {"u": university_id, "email": normalized, "name": name, "role": role},
+                {"u": university_id, "email": normalized, "name": name, "role": role, "ends": ends},
             )
         ).scalar_one_or_none()
         if user_id is not None:
@@ -317,6 +326,35 @@ async def expiry_reminders(days: int) -> None:
     )
 
 
+async def access_reminders() -> None:
+    settings = get_settings()
+    run = await send_access_reminders(
+        build_notifier(settings), utcnow(), settings.access_reminder_days, settings.public_url
+    )
+    print(json.dumps({"universities": run.universities, "emails": run.emails}))
+
+
+async def pilot_command(args: argparse.Namespace) -> None:
+    """approve-real-data, revoke-real-data, set-access-end and pilot-status. Prints identifiers and refs only."""
+    settings, now = get_settings(), utcnow()
+    try:
+        async with system_session() as session:
+            if args.command == "approve-real-data":
+                raw = await asyncio.to_thread(Path(args.file).read_text, encoding="utf-8")
+                body = ApprovalIn.model_validate_json(raw)
+                await pilot_service.approve(session, settings, args.slug, body, now)
+            elif args.command == "revoke-real-data":
+                await pilot_service.revoke(session, args.slug, args.reason, now)
+            elif args.command == "set-access-end":
+                day = None if args.none else date.fromisoformat(args.on)
+                await pilot_service.set_access_end(session, args.slug, day, now)
+            university = await pilot_service.university_by_slug(session, args.slug)
+            status = await pilot_service.status(session, settings, university.id)
+    except pilot_service.GateError as error:
+        raise SystemExit(f"refused: {error}") from None
+    print(status.model_dump_json(by_alias=True, exclude={"approval": {"approved_by"}}))
+
+
 async def main() -> None:
     parser = argparse.ArgumentParser(prog="app.cli")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -345,6 +383,20 @@ async def main() -> None:
     alert.add_argument("subject")
     reminders = commands.add_parser("send-expiry-reminders")
     reminders.add_argument("--days", type=int, default=30)
+    commands.add_parser("send-access-reminders")
+    access_end = commands.add_parser("set-access-end")
+    access_end.add_argument("slug")
+    when = access_end.add_mutually_exclusive_group(required=True)
+    when.add_argument("--on")
+    when.add_argument("--none", action="store_true")
+    approve = commands.add_parser("approve-real-data")
+    approve.add_argument("slug")
+    approve.add_argument("file")
+    revoke = commands.add_parser("revoke-real-data")
+    revoke.add_argument("slug")
+    revoke.add_argument("--reason", required=True)
+    pilot_status = commands.add_parser("pilot-status")
+    pilot_status.add_argument("slug")
     args = parser.parse_args()
     if args.command == "mail-test":
         mail_test(args.check, args.to)
@@ -365,6 +417,10 @@ async def main() -> None:
             await delete_university(args.slug, args.confirm)
         elif args.command == "send-expiry-reminders":
             await expiry_reminders(max(1, min(args.days, 90)))
+        elif args.command == "send-access-reminders":
+            await access_reminders()
+        elif args.command in ("approve-real-data", "revoke-real-data", "set-access-end", "pilot-status"):
+            await pilot_command(args)
         else:
             await enqueue_smoke(max(1, min(args.count, 100)))
     finally:

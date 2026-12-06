@@ -56,12 +56,41 @@ class Settings(BaseSettings):
     # Local testing only: one-click sign-in as any user, with no email (DEV_SIGN_IN=true in deploy/vm/.env).
     dev_sign_in: bool = False
 
+    # Time-limited access (phase 9). External reviewers always have an end date: this many days when none is given,
+    # and never more than the maximum. Everyone gets a reminder email this many days before their access ends.
+    reviewer_access_default_days: int = Field(default=30, ge=1, le=90)
+    reviewer_access_max_days: int = Field(default=90, ge=1, le=365)
+    access_reminder_days: int = Field(default=7, ge=1, le=30)
+
+    # Legal gate (requirements 1.6, phase 9). False: this installation holds synthetic data only, and no
+    # university can be approved for real data. True only on an installation that passed the legal and residency
+    # review; the API then refuses to start unless the settings below are those of a real site.
+    real_data_allowed: bool = False
+
+    @property
+    def is_local(self) -> bool:
+        host = urlsplit(self.public_url).hostname or ""
+        return host == "localhost" or host.endswith(".localhost")
+
     @property
     def dev_sign_in_enabled(self) -> bool:
         """Never on a real site: needs the flag, a *.localhost address and the email outbox."""
-        host = urlsplit(self.public_url).hostname or ""
-        local = host == "localhost" or host.endswith(".localhost")
-        return self.dev_sign_in and local and self.notifier == "outbox"
+        return self.dev_sign_in and self.is_local and self.notifier == "outbox"
+
+    def real_data_problems(self) -> list[str]:
+        """Why this installation may not hold real data even though REAL_DATA_ALLOWED is set. Empty: none."""
+        if not self.real_data_allowed:
+            return []
+        checks = {
+            "ENVIRONMENT must be production": self.environment == "production",
+            "PUBLIC_URL must be an https address that is not localhost": self.public_url.startswith("https://")
+            and not self.is_local,
+            "NOTIFIER must be smtp": self.notifier == "smtp",
+            "DEV_SIGN_IN must be off": not self.dev_sign_in,
+            "SESSION_COOKIE_SECURE must be on": self.session_cookie_secure,
+            "LOG_LEVEL must not be DEBUG": self.log_level != "DEBUG",
+        }
+        return [problem for problem, ok in checks.items() if not ok]
 
 
 @lru_cache
