@@ -27,7 +27,7 @@ official rules.
 | United States, international | ABET | engineering and computing programmes | ABET criteria (sample in the seed) | as an extra |
 | United States, international | AACSB | business schools | AACSB standards (sample in the seed) | as an extra |
 | Oman | Oman Authority for Academic Accreditation and Quality Assurance of Education (OAAAQA) | institution and programme | OAAAQA standards | none in the demo |
-| Qatar | Qatar's higher-education regulator (name and standards to confirm) | institution | to confirm | none in the demo |
+| Qatar | National Commission for Qualifications and Academic Accreditation (NCQAA, Law No. 31 of 2020); licensing by the Ministry of Education and Higher Education | institution and programme | NCQAA institutional standards (five standards), programme standards, Qatar NQF | none in the demo |
 
 The full set of regulators goes into the catalogue. The seed's five frameworks are short samples. Each
 regulator's complete framework is imported from its official documents, which the owner uploads as rule
