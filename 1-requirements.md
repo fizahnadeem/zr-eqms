@@ -51,7 +51,7 @@ Priority: P1 demo, P2 pilot, P3 later.
 | ACD-1 | Curriculum, question bank, faculty profiles, early warnings | Linked to outcomes and reports | P3 |
 | GOV-1 | Committees, policies, strategy, workflows, report builder | Actions tracked | P3 |
 | COM-1 | Landing, pricing, plans, invoices, super admin | Plans control features | P3 |
-| REG-1 | Regulators by region: the Super Admin keeps a catalogue of regulators (for example Pakistan HEC, UK OfS and QAA, a US accreditor, UAE CAA, Saudi NCAAA) with their frameworks and rule documents, and allocates each university its regulators | A university sees and uses only the frameworks and rule documents of the regulators allocated to it; it cannot import or switch frameworks itself; tested across universities | P3 (phase 10) |
+| REG-1 | Regulators by region: the Super Admin keeps a catalogue of regulators (Pakistan HEC, Saudi NCAAA, UAE CAA, UK OfS and QAA, Ofqual, US institutional accreditors, ABET, AACSB, Oman OAAAQA, Qatar) with their frameworks and rule documents, and allocates each university one primary regulator plus optional extras; changes are requested by email to info@zircomium.com, not in the app | A university sees and uses only the frameworks and rule documents of the regulators allocated to it; it cannot import or switch frameworks itself; tested across universities | P3 (phase 10) |
 
 ## 1.5 Non-functional requirements
 - English and Arabic with full RTL; Urdu for surveys

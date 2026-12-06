@@ -14,23 +14,32 @@ Pakistani university works under HEC, a Saudi one under NCAAA, and neither can p
 The owner also keeps each regulator's rule documents, so every university under that regulator reads the same
 official rules.
 
-## Example catalogue (synthetic demo universities)
+## Catalogue for phase 10 (owner decision: all of them)
 
-| Region | Regulator | Frameworks (examples) | Demo university |
-|---|---|---|---|
-| Pakistan | Higher Education Commission (HEC) | HEC PSG-2023 (already a sample framework) | Al Noor University |
-| United Kingdom | Office for Students (OfS) and QAA | OfS conditions of registration, UK Quality Code | Britt's University |
-| United States | A recognised accreditor, for example a regional one such as MSCHE or HLC | That accreditor's standards; ABET or AACSB per programme | an American university |
-| United Arab Emirates | Commission for Academic Accreditation (CAA), Ministry of Higher Education | CAA standards | an Emirati university |
-| Saudi Arabia | NCAAA (part of ETEC) | NCAAA institutional and programme standards | a Saudi university |
+| Region | Regulator | Scope | Frameworks | Demo university |
+|---|---|---|---|---|
+| Pakistan | Higher Education Commission (HEC) | institution and programme | HEC PSG-2023 (sample in the seed) | Al Noor University |
+| Saudi Arabia | NCAAA (part of ETEC) | institution and programme | NCAAA standards (sample in the seed) | a Saudi university |
+| United Arab Emirates | Commission for Academic Accreditation (CAA), Ministry of Higher Education | institution and programme | CAA standards (sample in the seed) | an Emirati university |
+| United Kingdom | Office for Students (OfS) and QAA | institution | OfS conditions of registration, UK Quality Code | Britt's University |
+| United Kingdom | Ofqual | qualifications at colleges and awarding bodies | Ofqual conditions | allocated only where it applies |
+| United States | Institutional accreditors: MSCHE, HLC, SACSCOC, WSCUC, NECHE, NWCCU | institution | each accreditor's standards | an American university (one of them) |
+| United States, international | ABET | engineering and computing programmes | ABET criteria (sample in the seed) | as an extra |
+| United States, international | AACSB | business schools | AACSB standards (sample in the seed) | as an extra |
+| Oman | Oman Authority for Academic Accreditation and Quality Assurance of Education (OAAAQA) | institution and programme | OAAAQA standards | none in the demo |
+| Qatar | Qatar's higher-education regulator (name and standards to confirm) | institution | to confirm | none in the demo |
 
-Notes for the catalogue, to confirm with a QA expert when it is filled in:
+The full set of regulators goes into the catalogue. The seed's five frameworks are short samples. Each
+regulator's complete framework is imported from its official documents, which the owner uploads as rule
+documents. The full text of a standard is never written from memory.
+
+Notes to confirm with a QA expert when the catalogue is filled in:
 - **UK.** Ofqual regulates school and vocational qualifications and their awarding bodies, not universities.
-  Universities in England are regulated by the OfS, with the QAA's UK Quality Code as the reference. Ofqual can
-  still be added as a regulator for a college that offers Ofqual-regulated qualifications.
-- **US.** There is no single national regulator. Institutions are accredited by one of several recognised
-  accreditors, and programmes by bodies such as ABET or AACSB. So "USA" is a region with several regulators,
-  and the owner allocates the right one.
+  Universities in England are regulated by the OfS, with the QAA's UK Quality Code as the reference. Scotland,
+  Wales and Northern Ireland have their own arrangements, to be added when needed.
+- **US.** There is no single national regulator. Institutions are accredited by one of the recognised
+  accreditors above, and programmes by bodies such as ABET or AACSB. So the United States is a region with
+  several regulators, and the owner allocates the right one.
 
 All names here are public bodies. The demo universities stay synthetic (requirement 1.6).
 
@@ -42,12 +51,13 @@ All names here are public bodies. The demo universities stay synthetic (requirem
    current one, and older editions stay listed.
 3. **Frameworks.** The Super Admin imports a regulator's framework versions (the existing JSON format, ACC-1).
    The framework then belongs to the regulator, not to one university.
-4. **Allocation.** On each university's page in the console, the Super Admin allocates one primary regulator and,
-   if needed, extra ones (for example ABET for an engineering programme), and chooses which framework versions
-   are active.
+4. **Allocation.** On each university's page in the console, the Super Admin allocates one primary regulator
+   (required) and any extra ones, for example ABET for an engineering programme or AACSB for a business school
+   (owner decision). The Super Admin also chooses which framework versions are active.
 5. **Inside a university.** Accreditation, criterion review and self-study list only the allocated frameworks.
-   A "Regulator" page shows the regulator and its rule documents read-only, to every role. University
-   administrators can no longer import frameworks.
+   A "Regulator" page shows the regulators and their rule documents read-only, to every role. University
+   administrators can no longer import frameworks. There is no in-app request for a change (owner decision).
+   The Regulator page says: "To report an issue or ask for a change, email info@zircomium.com".
 6. **Changes.** Allocating a new framework version, or removing a regulator, keeps the university's earlier
    reviews and self-study read-only under the old version, so nothing already approved is lost. Every change is
    audited, and the university's administrators see it in their audit log.
@@ -84,7 +94,9 @@ uploading it. Allocation and audit entries hold no personal data beyond the Supe
 - End to end: the console flows, the read-only regulator page in English and Arabic.
 - Stack: five synthetic universities, one per region, each seeing only its own regulator.
 
-## Open questions (owner)
-- One regulator per university, or a primary plus extras for programme accreditors (the plan above allows extras)?
-- May a university administrator request a regulator change in the app, or does that happen outside it?
-- Which regulators and framework versions go in first, beyond HEC and NCAAA (ACC-1)?
+## Owner decisions (2026-12-06)
+- A university has one primary regulator and may have extra ones, for programme accreditors.
+- Universities cannot request a change in the app. They email info@zircomium.com to report an issue or ask for
+  a change, and the Super Admin makes the change in the console.
+- Every regulator in the catalogue above goes in. Full frameworks come from the official documents the owner
+  uploads.
