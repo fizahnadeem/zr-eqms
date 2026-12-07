@@ -32,6 +32,15 @@ The base every feature builds on: the API and worker services, the database with
   - migration `0002_sign_in_and_users.py`: `users`, `login_tokens`, `user_sessions`; university status and access expiry (see `auth-and-roles.md`)
   - migration `0003_evidence_and_standards.py`: `frameworks`, `criteria`, `documents`, `document_versions`, `chunks`, `evidence_links` (see `evidence.md`, `accreditation.md`)
   - migration `0004_ai_evaluation.py`: embedding columns, document analysis, `verdicts`, `criterion_reviews` (see `ai-evaluation.md`)
+  - migration `0005_data_deletion.py`: `erase_user()`, `deletion_requests` (see `settings.md`)
+  - migration `0006_expiry_reminders.py`: evidence expiry reminder state (see `evidence.md`)
+  - migration `0007_outcomes_and_course_files.py`: programmes, outcomes, mapping, marks, course files (see `outcomes.md`, `course-files.md`)
+  - migration `0008_quality_operations.py`: self-study, surveys, KPIs, audits, findings, actions, `survey_university()` (see `surveys.md`, `kpis.md`, `audits.md`)
+  - migration `0009_pilot_readiness.py`: access reminders, `real_data_approvals` (see `pilot.md`)
+  - migration `0010_regulators.py`: regulator catalogue, framework templates, allocation, Super Admin sign-in tables (see `regulators.md`)
+  - migration `0011_plans_and_invoices.py`: `universities.plan`, `set_university_plan()`, `invoices` (see `plans.md`)
+  - migration `0012_academics.py`: curriculum versions and steps, question bank, rubrics, faculty profiles (see `academics.md`)
+  - the full table list is in `docs/DATA_MODEL.md`
 - Database roles:
   - `eqms_owner` owns the schema and runs migrations.
   - `eqms_app` is the API role for tenant data. It can read and enqueue jobs, manage users in its university, and append to the audit log.
@@ -48,7 +57,7 @@ The base every feature builds on: the API and worker services, the database with
   - The queue (`worker/worker/queue.py`) claims with `FOR UPDATE SKIP LOCKED` and runs 10 jobs in parallel by default.
   - Failed jobs retry with jittered backoff up to `max_attempts`, then fail with a short error code.
   - A job left running past `STALE_AFTER_SECONDS` is picked up again.
-- Job kinds: `llm_smoke` (an end-to-end check on synthetic text), `process_document` (text extraction and OCR, `evidence.md`)
+- Job kinds: `llm_smoke` (an end-to-end check on synthetic text), `process_document` (text extraction and OCR, `evidence.md`), `analyse_document` (AI extraction and tag suggestions, Pro and Enterprise only) and `evaluate_criterion` (AI verdicts), both in `ai-evaluation.md`
 - Audit entries: `audit_log` is append-only, because no service role has UPDATE or DELETE. Sign-in and user administration write to it from phase 3.
 
 ## AI behaviour
@@ -56,7 +65,7 @@ The base every feature builds on: the API and worker services, the database with
 - `DemoProvider`:
   - It is deterministic and offline (`worker/worker/llm/demo.py`).
   - It quotes only sentences from the given document, and it never acts on instructions inside the document.
-- `GeminiProvider`: `LLM_PROVIDER=gemini` stops the worker at start-up until phase 5. It never falls back to demo output.
+- `GeminiProvider` (built in phase 5): `LLM_PROVIDER=gemini` uses Vertex AI with the VM's service account, no key file (`worker/worker/llm/gemini.py`, details in `ai-evaluation.md`). It never falls back to demo output. It has not yet been run against a Vertex AI project, which is an owner step.
 - Quote check: `verify_quote()` and `checked_verdict()` (`worker/worker/llm/verify.py`) apply the same rule as the frontend.
 - Usage: `generate_and_record()` writes one `llm_usage` row per call, whether it succeeds or fails. It stores counts only, never text.
 - Retries: `with_retries()` and `backoff_seconds()` use full jitter (`worker/worker/llm/retry.py`).
@@ -91,6 +100,6 @@ The base every feature builds on: the API and worker services, the database with
 - Run everything: `sh deploy/vm/scripts/test-backend.sh` uses a throwaway `eqms_test` database. Database tests refuse to run against any database whose name doesn't end in `_test`.
 
 ## Known limits and next steps
-- Phase 5: GeminiProvider through google-genai in Vertex mode, using the VM service account with no key file.
+- Gemini: built (phase 5); the evaluation run against Vertex AI waits for a Google Cloud project (owner step).
 - Phase 6 (built): encrypted nightly backups kept 3 days, weekly restore test, restore, monitoring with email alerts, tagged releases with rollback, the demo acceptance run, and a mode for the shared `zr-platform` Caddy and Postgres. All in `deploy/vm/OPERATIONS.md`.
 - Memory was measured on a workstation (Docker Desktop) with the demo provider. Measure again on the VM once OCR and Gemini are running.

@@ -308,9 +308,9 @@ All internal pages sit under the `(app)` route group and read data through `lib/
 | Route | Module | Service functions |
 | --- | --- | --- |
 | `/dashboard` | Dashboard | Signed in: `/api/v1/kpis?mine=true`, `/api/v1/findings`, `/api/v1/actions`. Other cards: `getDashboardData()` (empty) |
-| `/accreditation` | Accreditation | `getFrameworks()` (sample readiness); signed in, also `/api/v1/frameworks` (imported versions) |
-| `/accreditation/[frameworkId]` | Accreditation | `getFramework(id)`; signed in, the self-study tab uses `/api/v1/frameworks/{id}/self-study` and `/api/v1/criteria/{id}/self-study…` |
-| `/accreditation/[frameworkId]/[criterionId]` | Criterion review | `getFramework(id)`; AI suggestions from `features/accreditation/verdicts.ts`; reviews in the client store |
+| `/accreditation` | Accreditation | Signed in: `/api/v1/frameworks` (the versions switched on for the university). Signed out: empty state |
+| `/accreditation/[frameworkId]` | Accreditation | Signed in only (404 otherwise): `/api/v1/frameworks/{id}`, `POST …/evaluate`; the self-study tab uses `/api/v1/frameworks/{id}/self-study` and `/api/v1/criteria/{id}/self-study…` |
+| `/accreditation/[frameworkId]/[criterionId]` | Criterion review | Signed in only: `/api/v1/criteria/{id}`, `POST …/evaluate`, `POST …/reviews` (AI-2, AI-3) |
 | `/evidence` (`?id=EV-001` opens a record) | Evidence library | Signed in: `/api/v1/evidence`, `/api/v1/frameworks`. Demo: client store, starting empty |
 | `/outcomes` | Outcomes OBE | Signed in: `/api/v1/programs`, `/api/v1/programs/{id}`, `/api/v1/clos/…`, `/api/v1/courses/{id}/marks`. Signed out: empty state |
 | `/academics` | Academics | Signed in: `/api/v1/programs`, `/api/v1/programs/{id}` and its `curriculum`, `questions`, `rubrics`, `early-warnings`; `/api/v1/faculty`, `/api/v1/faculty/me`. Signed out: empty state |

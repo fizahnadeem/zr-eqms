@@ -73,4 +73,4 @@ When signed in, a notice says the data is live. Users and the audit log come fro
 ## Known limits and next steps
 - Exports are built in the browser from the loaded rows. A server export endpoint comes with data retention (phase 6).
 - The audit log has no paging or filters yet. It shows the latest 200 entries.
-- Other modules still audit into the client store until their backends are built (phases 4 onward).
+- Every module with a backend writes its audit entries in the API, in the same transaction as the change. Only demo mode (no session) and the modules still without a backend (governance and vendors, until slice 4) use the client store.

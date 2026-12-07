@@ -1,7 +1,7 @@
 # 6. Memory
 Update after every session.
 
-## Status (2026-12-07)
+## Status (2026-12-07, after the docs sync)
 - Phase 0 and phase 1 frontend complete in `frontend/` (Next.js 16, mock data, client store in localStorage).
 - Frontend checks pass: lint, typecheck, build, 20 unit tests, 135 Playwright tests (desktop 1440px, mobile 360px, WCAG 2.1 AA in en/light and ar/dark).
 - Phase 2 (backend foundation) complete: `api/` (FastAPI), `worker/` (queue + DemoProvider), `deploy/vm/` (Compose, Caddy, Postgres roles). Stack runs locally; memory measured (peak 418 MiB total, see deploy/vm/README.md). 14 api and 21 worker tests pass, including tenant isolation against Postgres.
@@ -76,6 +76,7 @@ Update after every session.
   - migration 0012 (5 tenant tables); 16 new audit actions (80 in all); academics in the `outcomes` plan feature (Pro, Enterprise); demo seed `sample-academics.json`; `docs/features/academics.md`
   - checks: 108 api and 64 worker tests, 173 Playwright-run tests (39 unit), `stack-academics-check.mjs` plus crawl, outcomes, regulators, loop, evidence, pilot and AI stack checks pass
   - next slices: governance (GOV-1), SSO (AUTH-3)
+- Docs synced with the code (2026-12-07): features README (governance, vendors, assistant rows), platform.md (Gemini built, migrations 0001-0012, job kinds), legal-questions.md (backups 3 days; 7 is the configuration cap), admin.md and app-shell.md (client store only in demo mode and for modules without a backend; signed-in notifications gap), settings.md (access expiry does not delete data), API contract accreditation rows (live only). Governance design proposed, waiting for owner approval
 - Feature backends built: platform and operations, sign-in and roles, administration, evidence (with expiry reminders), framework import, accreditation status, review and self-study, AI evaluation, data deletion, outcomes and course files, surveys, KPIs, audits and actions, access expiry and the real-data gate, regulators and the Super Admin console, plans and invoices, academics. Governance and vendors still use the client store.
 - Next: owner merges `phase-6`, `phase-6-fixes`, `phase-7`, `phase-8`, `phase-9`, then `phase-10`; owner collects each regulator's official documents and framework files for the console; QA expert sign-off for phase 7; deploy to the VM (`deploy/vm/OPERATIONS.md`, section 1) with real SMTP; Vertex AI set-up and the Gemini evaluation run; before real data the owner steps in `docs/pilot/README.md` (legal and residency review, signed DPA, independent pentest, Arabic AI-label check, signed approval); owner sets real prices and decides whether the plan contents suit; then phase 10 slices 4 and 5
 
@@ -126,6 +127,11 @@ Update after every session.
 | Surveys | Anonymous: responses store language, answers and time only; questions fixed once opened; public route rate limited 30 per address per 15 minutes |
 | RSK-1 | Risk register (P3) deferred from phase 8 |
 | Dates | `frontend/lib/clock.ts` uses the real date (the fixed demo date went with the sample data); tests use dates relative to today |
+| Branches | Owner rule (2026-12-04): never push to main; one branch per phase; the owner merges |
+| Regulators (REG-1) | Owner, 2026-12-06: a university has one primary regulator plus extras; universities report problems by email to info@zircomium.com (no in-app form); the whole catalogue (16 regulators) is loaded; Qatar's regulator is NCQAA. Only the Super Admin imports frameworks |
+| Plans (COM-1) | Owner asked Claude to choose (2026-12-06): Basic (core accreditation, primary regulator, 25 users, 10 GB), Pro (adds AI, outcomes, quality, extra regulators; 150 users, 100 GB), Enterprise (adds SSO; unlimited users, 1 TB). Enforced in the API and worker. Invoices written and sent by the Super Admin, paid outside the app; no prices published ("Ask for a quote") |
+| Academics (ACD-1) | Owner, 2026-12-07: faculty profiles only for user accounts, written by the person; early warnings from marks only until the LMS (next sprint) adds attendance and activity; students stay pseudonymous codes. Academics sits in the `outcomes` plan feature |
+| Governance scope (GOV-1) | Owner, 2026-12-07: slice 4 is committees and members, meetings with minutes and action items, policy register with server-computed review state, decision log, vendors register, and a real /transparency page showing only what a person approved. Strategy, workflows and report builder are out for now ("Planned"). The plan feature for governance is the owner's decision. Design to be approved before building |
 
 ## HR to education mapping
 | Before | Now |
@@ -150,6 +156,8 @@ Update after every session.
 - Official logo and accent color
 - Vertex AI project: `zircomium-demo` does not exist; `supple-rex-504220-a3` has billing off and no Vertex AI API; `gen-lang-client-*` projects are AI Studio (excluded by rule 3.2.3). Owner to create or enable one (deploy/vm/README.md, AI evaluation)
 - Gemini models available in me-central1 (extract, evaluate, 768-dimension embedding)
+- Governance (slice 4): which plan feature it falls under; whether strategy, workflows and report builder become slice 5 or wait (design proposed 2026-12-07)
+- Signed-in notifications: the bell reads only the demo store, so signed-in users see none; a server endpoint is not built (docs/features/app-shell.md)
 
 ## Log
 | Date | Done | Next |
@@ -170,3 +178,4 @@ Update after every session.
 | 2026-12-06 | Phase 10 slice 1 on branch `phase-10`: Super Admin console (link plus authenticator code), regulators by region with rule documents and framework versions, universities created and allocated in the console, frameworks switched on per university, university import removed, read-only Regulator page; migration 0010; stack regulators check and all earlier stack checks pass | Owner merges branches and uploads the regulators' official documents; phase 10 slice 2: plans and subscriptions |
 | 2026-12-07 | Phase 10 slice 2 on branch `phase-10`: Basic, Pro and Enterprise plans enforced in API and worker, plan gates in pages, user and storage limits, Super Admin plan changes and invoices (draft, email, paid, void), Plan and billing tab, public pricing page without prices; migration 0011; all stack checks pass | Owner reviews plan contents and quotes; phase 10 slice 3: academics |
 | 2026-12-07 | Phase 10 slice 3 on branch `phase-10`: academics with curriculum versions and ordered approval steps, question bank per CLO with review and approval, rubrics, faculty profiles per account with workload limits, early warnings from marks by pseudonymous code with ID lookup; migration 0012; stack academics check and all earlier stack checks pass | Owner: LMS sprint (attendance and activity feed early warnings); phase 10 slice 4: governance |
+| 2026-12-07 | Docs synced with the code (drift in README, platform, legal questions, admin, app shell, settings, API contract); governance (slice 4) design proposed with owner's scope | Owner approves the governance design and its plan feature; then slice 4, then SSO when the owner says |

@@ -73,4 +73,4 @@ Kept: a `deletion_requests` row (pseudonymous user id, role, counts, dates) and 
 ## Known limits and next steps
 - An administrator cannot yet delete another person's data from Administration. Today that is the person's own action, or the operator's for a whole university.
 - `documents.owner_name` is free text ("QA Office"). If someone typed a person's name there, it is not changed.
-- Access expiry with automatic deletion 7 days later comes in phase 9 (pilot readiness).
+- Access expiry (phase 9, [pilot.md](pilot.md)) ends a person's access on a date; it does not delete their data. Their data is deleted by their own request, or with the whole university by the operator (`delete-university`). Automatic deletion after expiry is not built.
