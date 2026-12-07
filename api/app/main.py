@@ -20,6 +20,7 @@ from app.routers import (
     frameworks,
     health,
     me,
+    notifications,
     outcomes,
     pilot,
     plan,
@@ -63,6 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(criteria.router)
     app.include_router(ai.router)
     app.include_router(me.router)
+    app.include_router(notifications.router)
     app.include_router(outcomes.router)
     app.include_router(course_files.router)
     app.include_router(academics.router)

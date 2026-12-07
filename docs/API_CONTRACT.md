@@ -104,6 +104,14 @@ Any signed-in user, for themselves only (EVD-3). See `docs/features/settings.md`
 | --- | --- | --- | --- | --- |
 | `POST` | `/v1/me/deletion` | none (CSRF header) | `200 {"requestedAt","completedAt","backupsClearBy","documentsDeleted","filesDeleted"}`. Carried out at once: the documents the caller created (with versions, text, vectors, links and verdicts) and their files are deleted, their name is replaced by "Deleted user" in the audit log, reviews and version uploader, and the account and its sessions are deleted. The session cookie is cleared, a confirmation email is sent, and `deletionRequested` is audited with counts only. `backupsClearBy` is the time plus `BACKUP_RETENTION_DAYS` (3). | `409 last_administrator` (the only active QA Director or University Admin), `403 csrf_invalid`, `401` |
 
+### Notifications (`/v1/notifications`, phase 10)
+
+The top bar's bell, for the signed-in person. Computed on request, stored nowhere. See `docs/features/app-shell.md`.
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/notifications` | none | `200 [{"id","kind","code","title","date","count","target"}]`. `kind`: `evidenceExpiring` and `evidenceExpired` (within 30 days, everyone), `tagsPending` (a count, the Edit right), `actionOverdue` (corrective actions not done and past due, plans with quality operations; `target` is the finding id). At most 20 of each kind. `id` is stable until what it is about changes. | `401` |
+
 ### Outcomes (`/v1`, phase 7)
 
 Everyone in the university can read these. Mapping and marks need the Edit right. Importing a programme needs the Administer right. Attainment figures are exact fractions rounded half up to one decimal; `null` means no marks yet. Method and import formats: `docs/features/outcomes.md`.

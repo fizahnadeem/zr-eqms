@@ -40,6 +40,7 @@ export const arShell: typeof enShell = {
     notificationExpiring: 'ينتهي {code} {title} في {date}.',
     notificationExpired: 'انتهى {code} {title} في {date}.',
     notificationTags: '{count} من اقتراحات الوسوم بانتظار المراجعة.',
+    notificationActionOverdue: '{code}: انقضى موعد «{title}» في {date}.',
     language: 'اللغة',
     theme: 'المظهر',
     themeLight: 'فاتح',

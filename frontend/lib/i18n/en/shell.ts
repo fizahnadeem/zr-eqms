@@ -38,6 +38,7 @@ export const enShell = {
     notificationExpiring: '{code} {title} expires on {date}.',
     notificationExpired: '{code} {title} expired on {date}.',
     notificationTags: '{count} AI tag suggestions are waiting for review.',
+    notificationActionOverdue: '{code}: {title} was due on {date}.',
     language: 'Language',
     theme: 'Theme',
     themeLight: 'Light',
