@@ -14,6 +14,8 @@ python -m app.cli mail-test (--check | --to ADDRESS)       check the email setti
 python -m app.cli send-alert SUBJECT < body.txt           email the operator (ALERT_EMAIL); used by the monitor
 python -m app.cli send-expiry-reminders [--days 30]      email uploaders whose evidence expires soon (daily timer)
 python -m app.cli send-access-reminders                   email people whose access ends soon (daily timer)
+python -m app.cli send-sso-secret-reminders               email the Super Admins 30 and 7 days before a
+                                   university's single sign-on client secret ends (daily timer; AUTH-3)
 python -m app.cli set-access-end SLUG (--on YYYY-MM-DD | --none)  last day anyone of the university can sign in
 python -m app.cli approve-real-data SLUG FILE.json        record the written approval for real data (phase 9)
 python -m app.cli revoke-real-data SLUG --reason TEXT     withdraw it; the university is synthetic-only again
@@ -45,7 +47,7 @@ from pathlib import Path
 
 from sqlalchemy import select, text
 
-from app.adapters.notifier import Message
+from app.adapters.notifier import Message, deliver
 from app.adapters.smtp import SmtpConfigError
 from app.core import encryption, totp
 from app.core.clock import utcnow
@@ -53,7 +55,7 @@ from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.core.permissions import Role
 from app.core.security import normalize_email
-from app.db.session import dispose_engine, system_session
+from app.db.session import auth_session, dispose_engine, platform_session, system_session
 from app.models import (
     BankQuestion,
     Clo,
@@ -86,6 +88,7 @@ from app.services import outcomes as outcomes_service
 from app.services import pilot as pilot_service
 from app.services import regulators as regulators_service
 from app.services import secrets as secrets_service
+from app.services import sso as sso_service
 from app.services.access import default_reviewer_end, send_access_reminders
 from app.services.actor import Actor
 from app.services.reminders import send_expiry_reminders
@@ -672,6 +675,29 @@ async def access_reminders() -> None:
     print(json.dumps({"universities": run.universities, "emails": run.emails}))
 
 
+async def sso_secret_reminders() -> None:
+    """Counts only. Super Admin addresses come from the sign-in role; the set-ups from a console session."""
+    settings = get_settings()
+    async with platform_session() as session:
+        due = await sso_service.due_secret_reminders(session, utcnow().date())
+    if due:
+        async with auth_session() as session:
+            admins = list(
+                (await session.execute(text("SELECT email FROM platform_admins WHERE status = 'active'"))).scalars()
+            )
+        notifier = build_notifier(settings)
+        console = f"{settings.public_url}/platform/universities"
+        for reminder in due:
+            for email in admins:
+                deliver(
+                    notifier,
+                    emails.sso_secret_expiring(
+                        email, reminder.university, reminder.expires_on.isoformat(), reminder.days_left, console
+                    ),
+                )
+    print(json.dumps({"due": len(due)}))
+
+
 async def pilot_command(args: argparse.Namespace) -> None:
     """approve-real-data, revoke-real-data, set-access-end and pilot-status. Prints identifiers and refs only."""
     settings, now = get_settings(), utcnow()
@@ -772,6 +798,7 @@ async def main() -> None:
     reminders = commands.add_parser("send-expiry-reminders")
     reminders.add_argument("--days", type=int, default=30)
     commands.add_parser("send-access-reminders")
+    commands.add_parser("send-sso-secret-reminders")
     access_end = commands.add_parser("set-access-end")
     access_end.add_argument("slug")
     when = access_end.add_mutually_exclusive_group(required=True)
@@ -813,6 +840,8 @@ async def main() -> None:
             await expiry_reminders(max(1, min(args.days, 90)))
         elif args.command == "send-access-reminders":
             await access_reminders()
+        elif args.command == "send-sso-secret-reminders":
+            await sso_secret_reminders()
         elif args.command in ("approve-real-data", "revoke-real-data", "set-access-end", "pilot-status"):
             await pilot_command(args)
         elif args.command in ("encrypt-secrets", "rotate-encryption-key", "check-secrets"):

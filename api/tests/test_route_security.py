@@ -33,6 +33,10 @@ PUBLIC: dict[tuple[str, str], str] = {
     ("POST", "/v1/public/surveys/{token}/responses"): "anonymous survey answer; rate limited, no session to forge",
     ("GET", "/v1/public/transparency/{slug}"): "a university's published policies and committees; rate limited, "
     "the same 404 for unknown and switched-off pages",
+    ("POST", "/v1/auth/sso/discover"): "whether an email's domain uses single sign-on; by domain only, rate limited",
+    ("GET", "/v1/auth/sso/start"): "starts a single sign-on bound to this browser; rate limited, redirects only",
+    ("GET", "/v1/auth/sso/callback"): "the identity provider's return; single-use state, browser cookie, PKCE and "
+    "ID token checks before any session",
     ("POST", "/v1/platform/auth/link"): "requests a Super Admin sign-in link; rate limited, same answer for everyone",
     ("POST", "/v1/platform/auth/verify"): "link token plus authenticator code for a console session; rate limited",
 }

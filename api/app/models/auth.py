@@ -34,3 +34,5 @@ class UserSession(IdMixin, CreatedAtMixin, Base):
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # "link" (emailed link) or "sso" (AUTH-3); SSO sessions have a shorter absolute limit.
+    method: Mapped[str] = mapped_column(String(10), server_default="link")
