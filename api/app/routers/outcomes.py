@@ -7,14 +7,17 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Response
 
 from app.core.permissions import Right
+from app.core.plans import Feature
 from app.core.principal import Principal
 from app.db.session import tenant_session
-from app.routers.deps import Administrator, CurrentPrincipal, csrf_protect, require
+from app.routers.deps import Administrator, CurrentPrincipal, csrf_protect, require, require_feature
 from app.schemas.outcomes import MappingIn, MarksImportOut, MarksIn, ProgramDetail, ProgramImport, ProgramSummary
 from app.services import marks as marks_service
 from app.services import outcomes as outcomes_service
 
-router = APIRouter(prefix="/v1", tags=["outcomes"], dependencies=[Depends(csrf_protect)])
+router = APIRouter(
+    prefix="/v1", tags=["outcomes"], dependencies=[Depends(csrf_protect), Depends(require_feature(Feature.OUTCOMES))]
+)
 Editor = Annotated[Principal, Depends(require(Right.EDIT))]
 
 

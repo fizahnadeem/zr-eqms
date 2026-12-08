@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { ReadOnlyNotice } from '@/components/shared/read-only-notice'
 import { Button } from '@/components/ui/button'
@@ -10,6 +10,7 @@ import { AuditLogPanel } from '@/features/admin/components/audit-log-panel'
 import { DataExportsPanel } from '@/features/admin/components/data-exports-panel'
 import { InviteUserDialog } from '@/features/admin/components/invite-user-dialog'
 import { PilotPanel } from '@/features/admin/components/pilot-panel'
+import { PlanPanel } from '@/features/admin/components/plan-panel'
 import { UsersPanel } from '@/features/admin/components/users-panel'
 import type { AdminUser } from '@/features/admin/types'
 import { useAdminData } from '@/features/admin/use-admin-data'
@@ -24,6 +25,13 @@ export function AdminView() {
   const data = useAdminData()
   const [inviting, setInviting] = useState(false)
   const [editingAccess, setEditingAccess] = useState<AdminUser | null>(null)
+  const [tab, setTab] = useState('users')
+
+  useEffect(() => {
+    // The invoice email links to ?tab=plan; the address is only readable in the browser.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (data.live && new URLSearchParams(window.location.search).get('tab') === 'plan') setTab('plan')
+  }, [data.live])
 
   if (!canAdminister) {
     return (
@@ -64,13 +72,14 @@ export function AdminView() {
   return (
     <div className="space-y-4">
       {data.live && <ReadOnlyNotice message={copy.liveNotice} />}
-      <Tabs defaultValue="users">
+      <Tabs value={tab} onValueChange={(value) => setTab(String(value))}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <TabsList variant="line" className="flex-wrap">
             <TabsTrigger value="users">{copy.tabs.users}</TabsTrigger>
             <TabsTrigger value="auditLog">{copy.tabs.auditLog}</TabsTrigger>
             <TabsTrigger value="exports">{copy.tabs.exports}</TabsTrigger>
             {data.live && <TabsTrigger value="pilot">{copy.tabs.pilot}</TabsTrigger>}
+            {data.live && <TabsTrigger value="plan">{dict.plan.admin.tab}</TabsTrigger>}
           </TabsList>
           <Button onClick={() => setInviting(true)}>{copy.invite.button}</Button>
         </div>
@@ -93,6 +102,11 @@ export function AdminView() {
         {data.live && (
           <TabsContent value="pilot" className="pt-4">
             <PilotPanel />
+          </TabsContent>
+        )}
+        {data.live && (
+          <TabsContent value="plan" className="pt-4">
+            <PlanPanel />
           </TabsContent>
         )}
       </Tabs>

@@ -7,9 +7,10 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 
 from app.core.permissions import Right
+from app.core.plans import Feature
 from app.core.principal import Principal
 from app.db.session import tenant_session
-from app.routers.deps import CurrentPrincipal, csrf_protect, require
+from app.routers.deps import CurrentPrincipal, csrf_protect, require, require_feature
 from app.schemas.evaluation import CriterionDetail, EvaluateOut, ReviewIn
 from app.services import evaluation as evaluation_service
 
@@ -23,7 +24,13 @@ async def get_criterion(criterion_id: uuid.UUID, principal: CurrentPrincipal) ->
         return await evaluation_service.detail(session, criterion_id)
 
 
-@router.post("/{criterion_id}/evaluate", status_code=202, response_model=EvaluateOut, response_model_by_alias=True)
+@router.post(
+    "/{criterion_id}/evaluate",
+    status_code=202,
+    response_model=EvaluateOut,
+    response_model_by_alias=True,
+    dependencies=[Depends(require_feature(Feature.AI))],
+)
 async def evaluate_criterion(criterion_id: uuid.UUID, reviewer: Reviewer) -> EvaluateOut:
     async with tenant_session(reviewer.university_id) as session:
         criterion = await evaluation_service.get_criterion(session, criterion_id)

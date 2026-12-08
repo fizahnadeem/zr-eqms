@@ -23,7 +23,7 @@ from app.schemas.evidence import (
     VersionFields,
     VersionOut,
 )
-from app.services import audit
+from app.services import audit, billing
 from app.services.files import StoredFile
 
 PROCESS_JOB = "process_document"
@@ -79,7 +79,10 @@ def to_out(document: Document) -> EvidenceOut:
                 confidence=float(link.confidence) if link.confidence is not None else 1.0,
                 source=link.source,
             )
-            for link in sorted(document.links, key=lambda link: link.criterion.code)
+            # Links to a framework the university no longer uses are hidden with it (REG-1, row-level security).
+            for link in sorted(
+                (link for link in document.links if link.criterion is not None), key=lambda link: link.criterion.code
+            )
         ],
         versions=[
             VersionOut(
@@ -141,6 +144,7 @@ def _enqueue(session: AsyncSession, university_id: uuid.UUID, version_id: uuid.U
 
 
 async def create(session: AsyncSession, actor: Principal, fields: UploadFields, stored: StoredFile) -> Document:
+    await billing.check_storage(session, actor.university_id, actor.plan, stored.size_bytes)
     document = Document(
         id=uuid.uuid4(),
         university_id=actor.university_id,
@@ -166,6 +170,7 @@ async def add_version(
     session: AsyncSession, actor: Principal, code: str, fields: VersionFields, stored: StoredFile
 ) -> Document:
     document = await get_document(session, code)
+    await billing.check_storage(session, actor.university_id, actor.plan, stored.size_bytes)
     number = document.versions[-1].version + 1
     version = _version(document.id, number, actor, stored, fields.note or "Replaced file")
     session.add(version)
@@ -192,7 +197,7 @@ async def delete(session: AsyncSession, actor: Principal, code: str) -> list[str
 
 async def decide_tag(session: AsyncSession, actor: Principal, code: str, tag_id: uuid.UUID, status: str) -> Document:
     document = await get_document(session, code)
-    link = next((link for link in document.links if link.id == tag_id), None)
+    link = next((link for link in document.links if link.id == tag_id and link.criterion is not None), None)
     if link is None:
         raise ApiError(404, "tag_not_found")
     link.status, link.decided_by, link.decided_at = status, actor.user_id, datetime.now(UTC)

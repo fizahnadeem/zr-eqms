@@ -2,40 +2,27 @@ import type { enTransparency } from '../en/transparency'
 
 export const arTransparency: typeof enTransparency = {
   eyebrow: 'الشفافية في ضمان الجودة',
-  title: 'كيف يحافظ البرنامج على جودته تحت المراجعة المستمرة',
-  description: 'حالة الاعتماد والسياسات المعتمدة واللجان المشرفة عليها، منشورة للطلاب والموظفين والشركاء.',
-  accreditation: {
-    title: 'حالة الاعتماد',
-    description: 'عدد المعايير المستوفاة والمستوفاة جزئياً والمفقودة وغير الواضحة لكل إطار.',
-    statuses: {
-      met: 'مستوفى',
-      partial: 'مستوفى جزئياً',
-      missing: 'مفقود',
-      unclear: 'غير واضح',
-    },
-  },
+  title: 'كيف تُبقي {university} جودتها تحت المراجعة',
+  description: 'السياسات السارية واللجان التي تشرف على الجودة، تنشرها الجامعة للطلبة والعاملين والشركاء.',
   policies: {
     title: 'السياسات المعتمدة',
-    description: 'النسخ السارية من السياسات المعمول بها.',
-    version: 'الإصدار',
-    approvedOn: 'تاريخ الاعتماد',
+    description: 'النسخة السارية من كل سياسة.',
+    none: 'لم تُنشر أي سياسة بعد.',
+    version: 'النسخة {version}',
+    approvedOn: 'اعتُمدت في {date}',
   },
   committees: {
     title: 'لجان الإشراف',
-    description: 'من يراجع شؤون الجودة وعدد مرات اجتماعه.',
-    chair: 'الرئيس',
-    cadence: 'يجتمع',
-    cadenceLabels: {
-      monthly: 'شهرياً',
-      quarterly: 'ربع سنوياً',
-      annual: 'سنوياً',
-    },
+    description: 'من يراجع شؤون الجودة وكم مرة يجتمع.',
+    none: 'لم تُنشر أي لجنة بعد.',
+    chair: 'يرأسها {title}',
+    cadence: 'تجتمع {cadence}',
+    cadenceLabels: { monthly: 'شهريًا', quarterly: 'فصليًا', annual: 'سنويًا' },
   },
-  vendors: {
-    title: 'الموردون والمزودون',
-    description:
-      'يخضع المزودون الذين يقدمون خدمات مؤثرة في الجودة لتقييم قبل التعاقد ومراجعة على دورة ثابتة. للحصول على ملخص التقييم الحالي تواصل مع مكتب الجودة.',
-    contactLabel: 'راسل مكتب الجودة',
-    email: 'quality@zircomium.example',
+  contact: {
+    title: 'الأسئلة',
+    description: 'للأسئلة عن هذه السياسات أو اللجان أو الموردين الذين تعتمد عليهم الجامعة، راسل الجامعة.',
+    label: 'راسل {email}',
   },
+  footer: 'تنشر الجامعة هذه الصفحة عبر zircomium EQMS. لا يظهر هنا إلا ما اعتمدته الجامعة ونشرته.',
 }

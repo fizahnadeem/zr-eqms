@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Requirement IDs | AUTH-2, NFR "every change and approval is audited" |
-| Phase | Frontend: 1, 3 and 9 · Backend: 3 and 9 |
+| Phase | Frontend: 1, 3, 9 and 10 · Backend: 3, 9 and 10 |
 | Status | Frontend: built · Backend: built (users and audit log); exports are client-side |
 | Owner roles | QA Director, University Admin |
 
@@ -18,6 +18,7 @@
 2. **Audit log**: an append-only list of audited actions, newest first (the API returns the latest 200).
 3. **Exports**: users or audit log as CSV (UTF-8 with BOM). Each export is itself audited.
 4. **Pilot readiness** (phase 9, signed in only): whether the workspace may hold real data, the written approval in force, the university's access end and the checklist before real data. Read-only; the operator records approvals. See [pilot.md](pilot.md).
+5. **Plan and billing** (phase 10, signed in only): the university's plan, what it includes, users and storage used, and sent invoices, read-only; `?tab=plan` opens it (the invoice email links there). Changes go to info@zircomium.com. See [plans.md](plans.md). Inviting or reactivating beyond the plan's users is refused with a message.
 
 When signed in, a notice says the data is live. Users and the audit log come from the API, which writes the audit entries in the same transaction as the change. In demo mode the same screen reads and writes the client store (`updateAudited` in `lib/store/eqms-store.ts`).
 
@@ -29,6 +30,7 @@ When signed in, a notice says the data is live. Users and the audit log come fro
   - `invite-user-dialog.tsx`
   - `audit-log-panel.tsx`
   - `data-exports-panel.tsx`
+  - `plan-panel.tsx` (phase 10)
 - Data: `features/admin/use-admin-data.ts` chooses between the API (signed in) and the store (demo). It covers loading and error states, with a retry.
 - Demo writes: `lib/store/actions/admin.ts` (`changeUserRole`, `inviteUser`, `setUserStatus`)
 - Permissions: `canAdminister`. Other roles see "Administration is limited to QA Directors and University Admins", and `use-admin-data.ts` makes no API call for them (it used to request users and the audit log anyway, and log two 403s on every visit).
@@ -46,10 +48,11 @@ When signed in, a notice says the data is live. Users and the audit log come fro
 - **Audit entries** (`services/audit.py`):
   - written: `userInvited`, `roleChanged`, `accountSuspended`, `accountReactivated`
   - `signedIn` and `signedOut` come from sign-in
+  - since phase 10 the Super Admin's changes to the university appear here too, by "{name} (zircomium)": `universityCreated`, `regulatorAllocated`, `regulatorRemoved`, `frameworkActivated`, `frameworkDeactivated` ([regulators.md](regulators.md)), and `planChanged`, `invoiceCreated`, `invoiceSent`, `invoicePaid`, `invoiceVoided` ([plans.md](plans.md)); academics writes 16 actions of its own ([academics.md](academics.md)); University Admins no longer import frameworks
   - `deletionRequested` comes from "Delete my data" (actor "Deleted user", counts only; [settings.md](settings.md)); `universityDeleted` is an operator event with no university, so no university sees it
   - after "Delete my data", that person's past entries show "Deleted user" as the actor
   - each entry records actor id and name, action, target and time, and never document text
-- **Table**: `audit_log` (append-only; no role has UPDATE or DELETE). `university_id` is nullable only for operator actions without a tenant.
+- **Table**: `audit_log` (append-only; no role has UPDATE or DELETE). `university_id` is nullable only for actions without a tenant: operator events and, since phase 10, Super Admin sign-ins and catalogue changes (shown in the console's Activity page, never to a university).
 
 ## Tests
 - Backend: `api/tests/test_users_isolation.py`:
@@ -70,4 +73,4 @@ When signed in, a notice says the data is live. Users and the audit log come fro
 ## Known limits and next steps
 - Exports are built in the browser from the loaded rows. A server export endpoint comes with data retention (phase 6).
 - The audit log has no paging or filters yet. It shows the latest 200 entries.
-- Other modules still audit into the client store until their backends are built (phases 4 onward).
+- Every module with a backend writes its audit entries in the API, in the same transaction as the change. Only demo mode (no session) and the modules still without a backend (governance and vendors, until slice 4) use the client store.

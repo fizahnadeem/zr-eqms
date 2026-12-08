@@ -9,6 +9,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from app.adapters.notifier import Notifier, deliver
 from app.core.config import get_settings
 from app.core.errors import ApiError
+from app.core.plans import plan_for
 from app.core.principal import Principal
 from app.core.ratelimit import RateLimiter
 from app.core.security import email_ref, normalize_email
@@ -43,6 +44,8 @@ def _me(principal: Principal, csrf_token: str | None = None) -> Me:
         university_name=principal.university_name,
         access_expires_at=principal.access_expires_at,
         data_mode=principal.data_mode,
+        plan=principal.plan,
+        features=sorted(plan_for(principal.plan).features),
         csrf_token=csrf_token,
     )
 

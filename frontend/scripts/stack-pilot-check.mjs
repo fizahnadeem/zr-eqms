@@ -5,6 +5,7 @@
 // and removes the university's end date (the tab follows) and is refused when recording an approval on a demo
 // installation; the audit log names the change. Run from frontend/: node scripts/stack-pilot-check.mjs.
 // Everything it creates is deleted at the end, and the university's end date is removed again.
+import './localhost-dns.mjs'
 import { chromium } from '@playwright/test'
 import { execSync, spawnSync } from 'node:child_process'
 import { writeFileSync, rmSync } from 'node:fs'

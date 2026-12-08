@@ -62,6 +62,8 @@ export const enDashboard = {
     empty: 'No open findings.',
     overdueTitle: 'Overdue actions',
     overdueLine: '{code} · {title} ({owner}, due {date})',
+    meetingOverdueLine: '{committee} · {title} ({owner}, due {date})',
+    openGovernance: 'Open governance',
     open: 'Open audits and actions',
   },
   accepted: 'Accepted',

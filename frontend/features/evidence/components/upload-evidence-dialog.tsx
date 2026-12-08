@@ -71,6 +71,7 @@ export function UploadEvidenceDialog({ programs, existing, onSubmit, onOpenChang
       if (code === 'file_too_large') setErrors({ file: 'tooLarge' })
       else if (code === 'file_type_not_allowed') setErrors({ file: 'invalidFile' })
       else if (code === 'file_content_mismatch') setServerError(copy.contentMismatch)
+      else if (code === 'plan_storage_limit') setServerError(dict.plan.storageLimit)
       else setServerError(copy.failed)
     } finally {
       setSubmitting(false)

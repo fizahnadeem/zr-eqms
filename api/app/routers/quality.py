@@ -10,9 +10,10 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 
 from app.core.permissions import Right
+from app.core.plans import Feature
 from app.core.principal import Principal
 from app.db.session import tenant_session
-from app.routers.deps import Administrator, CurrentPrincipal, Now, csrf_protect, require
+from app.routers.deps import Administrator, CurrentPrincipal, Now, csrf_protect, require, require_feature
 from app.schemas.quality import (
     ActionIn,
     ActionOut,
@@ -42,6 +43,8 @@ from app.services import self_study as self_study_service
 from app.services import surveys as surveys_service
 
 router = APIRouter(prefix="/v1", tags=["quality"], dependencies=[Depends(csrf_protect)])
+# Surveys, KPIs, audits, findings and actions need a plan with quality operations; self-study is in every plan.
+QUALITY = [Depends(require_feature(Feature.QUALITY))]
 Editor = Annotated[Principal, Depends(require(Right.EDIT))]
 Approver = Annotated[Principal, Depends(require(Right.APPROVE))]
 
@@ -78,34 +81,38 @@ async def framework_sections(framework_id: uuid.UUID, principal: CurrentPrincipa
 # --- Surveys ---
 
 
-@router.get("/surveys", response_model=list[SurveyOut], response_model_by_alias=True)
+@router.get("/surveys", response_model=list[SurveyOut], response_model_by_alias=True, dependencies=QUALITY)
 async def list_surveys(principal: CurrentPrincipal) -> list[SurveyOut]:
     async with tenant_session(principal.university_id) as session:
         return await surveys_service.list_surveys(session)
 
 
-@router.post("/surveys", status_code=201, response_model=SurveyOut, response_model_by_alias=True)
+@router.post("/surveys", status_code=201, response_model=SurveyOut, response_model_by_alias=True, dependencies=QUALITY)
 async def create_survey(body: SurveyIn, editor: Editor, current: Now) -> SurveyOut:
     async with tenant_session(editor.university_id) as session:
         survey = await surveys_service.create(session, editor, body, current)
         return await surveys_service.survey_out(session, survey.id)
 
 
-@router.put("/surveys/{survey_id}", response_model=SurveyOut, response_model_by_alias=True)
+@router.put("/surveys/{survey_id}", response_model=SurveyOut, response_model_by_alias=True, dependencies=QUALITY)
 async def update_survey(survey_id: uuid.UUID, body: SurveyIn, editor: Editor) -> SurveyOut:
     async with tenant_session(editor.university_id) as session:
         await surveys_service.update(session, editor, survey_id, body)
         return await surveys_service.survey_out(session, survey_id)
 
 
-@router.post("/surveys/{survey_id}/status", response_model=SurveyOut, response_model_by_alias=True)
+@router.post(
+    "/surveys/{survey_id}/status", response_model=SurveyOut, response_model_by_alias=True, dependencies=QUALITY
+)
 async def set_survey_status(survey_id: uuid.UUID, body: SurveyStatusIn, editor: Editor) -> SurveyOut:
     async with tenant_session(editor.university_id) as session:
         await surveys_service.set_status(session, editor, survey_id, body.status)
         return await surveys_service.survey_out(session, survey_id)
 
 
-@router.get("/surveys/{survey_id}/results", response_model=SurveyResults, response_model_by_alias=True)
+@router.get(
+    "/surveys/{survey_id}/results", response_model=SurveyResults, response_model_by_alias=True, dependencies=QUALITY
+)
 async def survey_results(survey_id: uuid.UUID, principal: CurrentPrincipal) -> SurveyResults:
     async with tenant_session(principal.university_id) as session:
         return await surveys_service.results(session, survey_id)
@@ -114,20 +121,20 @@ async def survey_results(survey_id: uuid.UUID, principal: CurrentPrincipal) -> S
 # --- KPIs ---
 
 
-@router.get("/kpis", response_model=list[KpiOut], response_model_by_alias=True)
+@router.get("/kpis", response_model=list[KpiOut], response_model_by_alias=True, dependencies=QUALITY)
 async def list_kpis(principal: CurrentPrincipal, mine: bool = False) -> list[KpiOut]:
     async with tenant_session(principal.university_id) as session:
         return await kpis_service.list_kpis(session, principal, mine)
 
 
-@router.post("/kpis", status_code=201, response_model=KpiOut, response_model_by_alias=True)
+@router.post("/kpis", status_code=201, response_model=KpiOut, response_model_by_alias=True, dependencies=QUALITY)
 async def create_kpi(body: KpiIn, admin: Administrator, current: Now) -> KpiOut:
     async with tenant_session(admin.university_id) as session:
         kpi = await kpis_service.create(session, admin, body, current)
         return await kpis_service.kpi_out(session, kpi.id)
 
 
-@router.post("/kpis/{kpi_id}/values", response_model=KpiOut, response_model_by_alias=True)
+@router.post("/kpis/{kpi_id}/values", response_model=KpiOut, response_model_by_alias=True, dependencies=QUALITY)
 async def record_kpi_value(kpi_id: uuid.UUID, body: KpiValueIn, editor: Editor, current: Now) -> KpiOut:
     async with tenant_session(editor.university_id) as session:
         await kpis_service.record_value(session, editor, kpi_id, body, current)
@@ -137,80 +144,94 @@ async def record_kpi_value(kpi_id: uuid.UUID, body: KpiValueIn, editor: Editor, 
 # --- Audits, findings and actions ---
 
 
-@router.get("/audits", response_model=list[AuditOut], response_model_by_alias=True)
+@router.get("/audits", response_model=list[AuditOut], response_model_by_alias=True, dependencies=QUALITY)
 async def list_audits(principal: CurrentPrincipal) -> list[AuditOut]:
     async with tenant_session(principal.university_id) as session:
         return await findings_service.list_audits(session)
 
 
-@router.post("/audits", status_code=201, response_model=list[AuditOut], response_model_by_alias=True)
+@router.post(
+    "/audits", status_code=201, response_model=list[AuditOut], response_model_by_alias=True, dependencies=QUALITY
+)
 async def plan_audit(body: AuditIn, editor: Editor, current: Now) -> list[AuditOut]:
     async with tenant_session(editor.university_id) as session:
         await findings_service.plan_audit(session, editor, body, current)
         return await findings_service.list_audits(session)
 
 
-@router.patch("/audits/{audit_id}", response_model=list[AuditOut], response_model_by_alias=True)
+@router.patch("/audits/{audit_id}", response_model=list[AuditOut], response_model_by_alias=True, dependencies=QUALITY)
 async def set_audit_status(audit_id: uuid.UUID, body: AuditStatusIn, editor: Editor) -> list[AuditOut]:
     async with tenant_session(editor.university_id) as session:
         await findings_service.set_audit_status(session, editor, audit_id, body.status)
         return await findings_service.list_audits(session)
 
 
-@router.get("/findings", response_model=list[FindingSummary], response_model_by_alias=True)
+@router.get("/findings", response_model=list[FindingSummary], response_model_by_alias=True, dependencies=QUALITY)
 async def list_findings(principal: CurrentPrincipal) -> list[FindingSummary]:
     async with tenant_session(principal.university_id) as session:
         return await findings_service.list_findings(session)
 
 
-@router.post("/findings", status_code=201, response_model=FindingOut, response_model_by_alias=True)
+@router.post(
+    "/findings", status_code=201, response_model=FindingOut, response_model_by_alias=True, dependencies=QUALITY
+)
 async def raise_finding(body: FindingIn, editor: Editor, current: Now) -> FindingOut:
     async with tenant_session(editor.university_id) as session:
         finding = await findings_service.raise_finding(session, editor, body, current)
         return await findings_service.finding_out(session, finding.id, current.date())
 
 
-@router.get("/findings/{finding_id}", response_model=FindingOut, response_model_by_alias=True)
+@router.get("/findings/{finding_id}", response_model=FindingOut, response_model_by_alias=True, dependencies=QUALITY)
 async def get_finding(finding_id: uuid.UUID, principal: CurrentPrincipal, current: Now) -> FindingOut:
     async with tenant_session(principal.university_id) as session:
         return await findings_service.finding_out(session, finding_id, current.date())
 
 
-@router.patch("/findings/{finding_id}", response_model=FindingOut, response_model_by_alias=True)
+@router.patch("/findings/{finding_id}", response_model=FindingOut, response_model_by_alias=True, dependencies=QUALITY)
 async def update_finding(finding_id: uuid.UUID, body: FindingPatch, editor: Editor, current: Now) -> FindingOut:
     async with tenant_session(editor.university_id) as session:
         await findings_service.update_finding(session, editor, finding_id, body, current)
         return await findings_service.finding_out(session, finding_id, current.date())
 
 
-@router.post("/findings/{finding_id}/actions", status_code=201, response_model=FindingOut, response_model_by_alias=True)
+@router.post(
+    "/findings/{finding_id}/actions",
+    status_code=201,
+    response_model=FindingOut,
+    response_model_by_alias=True,
+    dependencies=QUALITY,
+)
 async def add_action(finding_id: uuid.UUID, body: ActionIn, editor: Editor, current: Now) -> FindingOut:
     async with tenant_session(editor.university_id) as session:
         await findings_service.add_action(session, editor, finding_id, body, current)
         return await findings_service.finding_out(session, finding_id, current.date())
 
 
-@router.post("/findings/{finding_id}/close", response_model=FindingOut, response_model_by_alias=True)
+@router.post(
+    "/findings/{finding_id}/close", response_model=FindingOut, response_model_by_alias=True, dependencies=QUALITY
+)
 async def close_finding(finding_id: uuid.UUID, body: CloseIn, approver: Approver, current: Now) -> FindingOut:
     async with tenant_session(approver.university_id) as session:
         await findings_service.close(session, approver, finding_id, body.note, current)
         return await findings_service.finding_out(session, finding_id, current.date())
 
 
-@router.post("/findings/{finding_id}/reopen", response_model=FindingOut, response_model_by_alias=True)
+@router.post(
+    "/findings/{finding_id}/reopen", response_model=FindingOut, response_model_by_alias=True, dependencies=QUALITY
+)
 async def reopen_finding(finding_id: uuid.UUID, body: CloseIn, approver: Approver, current: Now) -> FindingOut:
     async with tenant_session(approver.university_id) as session:
         await findings_service.reopen(session, approver, finding_id, body.note, current)
         return await findings_service.finding_out(session, finding_id, current.date())
 
 
-@router.get("/actions", response_model=list[ActionOut], response_model_by_alias=True)
+@router.get("/actions", response_model=list[ActionOut], response_model_by_alias=True, dependencies=QUALITY)
 async def list_actions(principal: CurrentPrincipal, current: Now) -> list[ActionOut]:
     async with tenant_session(principal.university_id) as session:
         return await findings_service.list_actions(session, current.date())
 
 
-@router.patch("/actions/{action_id}", response_model=FindingOut, response_model_by_alias=True)
+@router.patch("/actions/{action_id}", response_model=FindingOut, response_model_by_alias=True, dependencies=QUALITY)
 async def update_action(action_id: uuid.UUID, body: ActionPatch, editor: Editor, current: Now) -> FindingOut:
     async with tenant_session(editor.university_id) as session:
         await findings_service.update_action(session, editor, action_id, body, current)

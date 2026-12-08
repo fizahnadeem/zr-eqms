@@ -37,6 +37,8 @@ Invite-only sign-in by emailed link, with role-based permissions inside one univ
 
 The API enforces these rights itself. The frontend checks only decide what to show.
 
+**Super Admin (phase 10).** The zircomium platform owner is not one of these roles and belongs to no university. Super Admins sign in at `/platform/sign-in` with an emailed link plus a code from an authenticator app (RFC 6238), get their own session cookie (`__Host-eqms_platform`) and see only the console: regulators, universities and allocation. They cannot open a university's evidence, reviews or people, and a university session cannot reach the console. Details in [regulators.md](regulators.md).
+
 ## Frontend
 - Routes: `app/sign-in/page.tsx`, `app/sign-in/verify/page.tsx`
 - Components: `features/auth/components/sign-in-form.tsx`, `features/auth/components/verify-link.tsx`, `components/layout/user-menu.tsx`, `components/layout/role-select.tsx` (demo only)

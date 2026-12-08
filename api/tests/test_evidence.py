@@ -181,24 +181,21 @@ async def test_delete_removes_rows_text_and_files(world: World, admin: tuple[htt
     assert "evidenceDeleted" in actions
 
 
-async def test_frameworks_import_versioned_and_isolated(world: World, admin: tuple[httpx.AsyncClient, str]) -> None:
+async def test_frameworks_come_only_from_allocated_regulators(
+    world: World, admin: tuple[httpx.AsyncClient, str]
+) -> None:
+    """REG-1: a university cannot import frameworks; it sees the versions the Super Admin activated for it."""
     client, csrf = admin
-    created = await client.post("/v1/frameworks", json=FRAMEWORK, headers={"x-csrf-token": csrf})
-    assert created.status_code == 201, created.text
-    assert created.json()["criteriaCount"] == 2 and [c["code"] for c in created.json()["criteria"]] == ["T-1", "T-2"]
-    again = await client.post("/v1/frameworks", json=FRAMEWORK, headers={"x-csrf-token": csrf})
-    assert again.status_code == 409 and again.json() == {"error": "framework_version_exists"}
-    newer = await client.post("/v1/frameworks", json={**FRAMEWORK, "version": "2.0"}, headers={"x-csrf-token": csrf})
-    assert newer.status_code == 201
-    duplicate_codes = {**FRAMEWORK, "version": "3.0", "criteria": [FRAMEWORK["criteria"][0]] * 2}  # type: ignore[index]
-    assert (
-        await client.post("/v1/frameworks", json=duplicate_codes, headers={"x-csrf-token": csrf})
-    ).status_code == 422
+    refused = await client.post("/v1/frameworks", json=FRAMEWORK, headers={"x-csrf-token": csrf})
+    assert refused.status_code == 405
+    created = await world.framework(client, "a", FRAMEWORK)
+    assert created["criteriaCount"] == 2 and [c["code"] for c in created["criteria"]] == ["T-1", "T-2"]
+    newer = await world.framework(client, "a", {**FRAMEWORK, "version": "2.0"})
+    assert newer["version"] == "2.0" and len((await client.get("/v1/frameworks")).json()) == 2
     async with world.client() as other:
-        other_csrf = await world.sign_in(other, "b-faculty")
+        await world.sign_in(other, "b-faculty")
         assert (await other.get("/v1/frameworks")).json() == []
-        refused = await other.post("/v1/frameworks", json=FRAMEWORK, headers={"x-csrf-token": other_csrf})
-        assert refused.json() == {"error": "forbidden"}
+        assert (await other.get(f"/v1/frameworks/{created['id']}")).status_code == 404
 
 
 async def test_criterion_links_are_audited_and_stay_inside_the_university(
@@ -207,7 +204,7 @@ async def test_criterion_links_are_audited_and_stay_inside_the_university(
     client, csrf = admin
     headers = {"x-csrf-token": csrf}
     await upload(client, csrf)
-    criterion = (await client.post("/v1/frameworks", json=FRAMEWORK, headers=headers)).json()["criteria"][0]
+    criterion = (await world.framework(client, "a", FRAMEWORK))["criteria"][0]
     linked = await client.post("/v1/evidence/EV-001/tags", json={"criterionId": criterion["id"]}, headers=headers)
     assert linked.status_code == 201, linked.text
     [tag] = linked.json()["tags"]
@@ -232,7 +229,7 @@ async def test_criterion_links_are_audited_and_stay_inside_the_university(
         row[0]
         for row in await owner_rows("SELECT action FROM audit_log WHERE university_id = :u", u=world.universities["a"])
     ]
-    assert {"frameworkImported", "evidenceLinked", "tagRejected"} <= set(actions)
+    assert {"frameworkActivated", "evidenceLinked", "tagRejected"} <= set(actions)
 
 
 async def test_extracted_text_is_returned_per_page(world: World, admin: tuple[httpx.AsyncClient, str]) -> None:

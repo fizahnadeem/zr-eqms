@@ -16,7 +16,7 @@ from app.core.principal import Principal
 from app.core.security import normalize_email
 from app.models import AuditLog, User, UserStatus
 from app.schemas.users import AuditEntryOut, InviteUser, UpdateUser, UserOut
-from app.services import access, audit
+from app.services import access, audit, billing
 
 AUDIT_PAGE = 200
 
@@ -50,6 +50,7 @@ async def invite(session: AsyncSession, actor: Principal, body: InviteUser, now:
         expires_at = access.default_reviewer_end(today, settings)
     else:
         expires_at = access.checked_end(body.role, body.access_expires_on, today, settings)
+    await billing.check_seat(session, actor.university_id)
     user = User(
         university_id=actor.university_id,
         email=email,
@@ -120,6 +121,7 @@ async def update(session: AsyncSession, actor: Principal, user_id: uuid.UUID, bo
         user.status = UserStatus.SUSPENDED.value
         await _audit(session, actor, "accountSuspended", user)
     elif body.status == "active" and user.status == UserStatus.SUSPENDED:
+        await billing.check_seat(session, actor.university_id)
         user.status = (UserStatus.ACTIVE if user.last_login_at else UserStatus.INVITED).value
         await _audit(session, actor, "accountReactivated", user)
     await session.flush()

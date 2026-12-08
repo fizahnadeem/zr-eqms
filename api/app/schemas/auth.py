@@ -37,5 +37,8 @@ class Me(CamelModel):
     university_name: str
     access_expires_at: datetime | None
     data_mode: str
+    # Phase 10 (COM-1): the university's plan and what it unlocks (app/core/plans.py).
+    plan: str = "basic"
+    features: list[str] = []
     # Returned by verify and csrf only. The browser keeps it in memory and sends it as X-CSRF-Token.
     csrf_token: str | None = None

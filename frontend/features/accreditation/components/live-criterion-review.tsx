@@ -16,6 +16,7 @@ import { toChecked } from '@/features/accreditation/live-utils'
 import type { CriterionStatus, ReviewDecision } from '@/features/accreditation/types'
 import { useLiveCriterion } from '@/features/accreditation/use-live-criterion'
 import { ApiError } from '@/lib/api/browser-client'
+import { usePlan } from '@/features/auth/use-plan'
 import { usePermissions } from '@/lib/hooks/use-permissions'
 import { useI18n } from '@/lib/i18n/i18n-context'
 
@@ -25,6 +26,7 @@ export function LiveCriterionReview({ criterionId }: { criterionId: string }) {
   const copy = dict.accreditation.verdict
   const live = dict.accreditation.live
   const { canReview } = usePermissions()
+  const { has } = usePlan()
   const { detail, state, reload, evaluating, evaluate, review } = useLiveCriterion(criterionId)
 
   if (state === 'notFound') return <EmptyState title={live.notFound} />
@@ -89,7 +91,8 @@ export function LiveCriterionReview({ criterionId }: { criterionId: string }) {
                 {format(live.failed, { code: evaluation.errorCode ?? '' })}
               </p>
             )}
-            {canReview && (
+            {canReview && !has('ai') && <p className="text-xs text-muted-foreground">{dict.plan.aiNotInPlan}</p>}
+            {canReview && has('ai') && (
               <Button variant="outline" size="sm" disabled={evaluating} onClick={() => void startEvaluation()}>
                 {verdict ? live.evaluateAgain : live.evaluate}
               </Button>

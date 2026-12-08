@@ -18,6 +18,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ApiError
+from app.core.plans import Feature, has_feature
 from app.core.principal import Principal
 from app.db.session import system_session
 from app.models import Survey, SurveyResponse
@@ -139,7 +140,11 @@ async def university_for_token(token: str) -> uuid.UUID:
         university_id = (
             await session.execute(text("SELECT survey_university(:token)"), {"token": token})
         ).scalar_one_or_none()
-    if university_id is None:
+        # A university whose plan has no surveys (phase 10) answers like an unknown link: nothing to reveal.
+        plan = (
+            await session.execute(text("SELECT plan FROM universities WHERE id = :u"), {"u": university_id})
+        ).scalar_one_or_none()
+    if university_id is None or plan is None or not has_feature(plan, Feature.QUALITY):
         raise ApiError(404, "survey_unavailable")
     return uuid.UUID(str(university_id))
 

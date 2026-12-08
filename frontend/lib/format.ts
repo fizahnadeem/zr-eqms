@@ -37,3 +37,13 @@ export function daysBetween(from: string, to: string): number {
     (new Date(`${to}T00:00:00Z`).getTime() - new Date(`${from}T00:00:00Z`).getTime()) / msPerDay,
   )
 }
+
+/** An invoice amount (the API sends it as a decimal string, e.g. "1250.50") in its currency. */
+export function formatMoney(amount: string, currency: string, locale: Locale): string {
+  return formatNumber(Number(amount), locale, { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
+/** Bytes as gigabytes with one decimal, for plan usage. */
+export function formatGb(bytes: number, locale: Locale): string {
+  return formatNumber(bytes / 1024 ** 3, locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+}

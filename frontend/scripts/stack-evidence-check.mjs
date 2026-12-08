@@ -141,9 +141,9 @@ await detail.getByText('Linked by a person').waitFor()
 step('criterion linked from the screen')
 
 await page.goto(`${BASE}/accreditation`)
-await page.getByRole('heading', { name: 'Imported frameworks' }).waitFor()
+await page.getByRole('heading', { name: 'Your frameworks' }).waitFor()
 await page.getByRole('row', { name: /HEC PSG-2023/ }).waitFor()
-step('accreditation lists the imported frameworks')
+step('accreditation lists the university’s frameworks')
 
 // 5. A disguised file is refused; deletion removes the record.
 const fake = await api('/evidence', {

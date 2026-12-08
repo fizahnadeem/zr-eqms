@@ -12,4 +12,10 @@ export interface SessionUser {
   accessExpiresAt: string | null
   /** "synthetic" until the university is approved for real data (docs/features/pilot.md). */
   dataMode: 'synthetic' | 'real'
+  /** The university's plan and what it unlocks (phase 10, docs/features/plans.md). */
+  plan: PlanCode
+  features: PlanFeature[]
 }
+
+export type PlanCode = 'basic' | 'pro' | 'enterprise'
+export type PlanFeature = 'ai' | 'outcomes' | 'quality' | 'extraRegulators' | 'sso'

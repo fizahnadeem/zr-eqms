@@ -7,14 +7,19 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Response
 
 from app.core.permissions import Right
+from app.core.plans import Feature
 from app.core.principal import Principal
 from app.db.session import tenant_session
-from app.routers.deps import CurrentPrincipal, Now, csrf_protect, require
+from app.routers.deps import CurrentPrincipal, Now, csrf_protect, require, require_feature
 from app.schemas.course_files import CourseFileDetail, CourseFileSummary, DraftIn, ItemIn, ReportDraft, ReportIn
 from app.services import course_files as course_files_service
 from app.services import outcomes as outcomes_service
 
-router = APIRouter(prefix="/v1/course-files", tags=["course-files"], dependencies=[Depends(csrf_protect)])
+router = APIRouter(
+    prefix="/v1/course-files",
+    tags=["course-files"],
+    dependencies=[Depends(csrf_protect), Depends(require_feature(Feature.OUTCOMES))],
+)
 Editor = Annotated[Principal, Depends(require(Right.EDIT))]
 Approver = Annotated[Principal, Depends(require(Right.APPROVE))]
 

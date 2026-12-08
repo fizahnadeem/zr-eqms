@@ -8,20 +8,20 @@ Conventions:
 - Enumerations are string unions in each module's `types.ts`.
 - Bilingual text uses `LocalizedText` (`{ en, ar? }`). Module labels live in `lib/i18n/`.
 
-## Database (phases 2 to 9)
+## Database (phases 2 to 10)
 
 PostgreSQL 17 with pgvector. Migrations are in `api/migrations/` and are the only way the schema changes (rule 3.3). The full description is in `docs/features/platform.md`.
 
 | Table | Tenant | Key columns | Notes |
 | --- | --- | --- | --- |
-| `universities` | is the tenant | `id`, `name`, `slug`, `status` (`active`, `suspended`), `access_expires_at`, `real_data_since` | The demo seed is `demo` ("Al Noor University (sample)"). An inactive or expired university blocks sign-in for all its users. End dates are stored as the next midnight UTC after the last day. `real_data_since` (phase 9) is set while a written approval is in force. |
+| `universities` | is the tenant | `id`, `name`, `slug`, `status` (`active`, `suspended`), `access_expires_at`, `real_data_since`, `plan` (`basic`, `pro`, `enterprise`), `plan_renews_on` | The demo seed is `demo` ("Al Noor University (sample)"). An inactive or expired university blocks sign-in for all its users. End dates are stored as the next midnight UTC after the last day. `real_data_since` (phase 9) is set while a written approval is in force. `plan` (phase 10, COM-1) changes only through `set_university_plan()`; new rows default to `basic`, rows before migration 0011 became `enterprise`. |
 | `users` | yes | `email` (unique across universities, lowercase), `name`, `role` (one of the six `RoleId`s), `program`, `status` (`invited`, `active`, `suspended`), `access_expires_at`, `access_reminded_for`, `last_login_at` | Phase 3. `access_expires_at` limits access; since phase 9 External Reviewers always have one (30 days by default, 90 at most). `access_reminded_for` is the end a reminder email was sent for, so each end is reminded once. |
 | `login_tokens` | via user | `token_hash` (SHA-256), `user_id`, `expires_at`, `used_at` | Phase 3. Single-use sign-in links. The token itself is never stored. |
 | `user_sessions` | via user | `token_hash`, `csrf_hash`, `user_id`, `last_seen_at`, `expires_at`, `revoked_at` | Phase 3. Server-side sessions: idle limit 60 minutes, absolute limit 12 hours. |
 | `jobs` | yes | `kind`, `status` (`queued`, `running`, `done`, `failed`), `payload`, `result`, `attempts`, `max_attempts`, `run_after`, `error_code` | The worker's queue. Payloads carry identifiers only. |
 | `llm_usage` | yes | `job_id`, `provider`, `model`, `task`, `input_tokens`, `output_tokens`, `latency_ms`, `success`, `error_code` | One row per model call, whether it succeeds or fails. |
-| `frameworks` | yes | `code`, `name`, `body`, `version`, `imported_by` | Phase 4. One row per imported version; (`university_id`, `code`, `version`) is unique. |
-| `criteria` | yes | `framework_id`, `code`, `standard`, `title`, `weight`, `position`, `embedding`, `embedding_model` | Phase 4. Belongs to its framework by (`university_id`, `framework_id`). Vector added in phase 5. |
+| `frameworks` | yes | `code`, `name`, `body`, `version`, `imported_by`, `template_id`, `active` | Phase 4. One row per version the university uses; (`university_id`, `code`, `version`) is unique. Since phase 10 a copy of a regulator's `framework_templates` row (`template_id`, set null if the template is deleted), made when the Super Admin switches it on. `active = false` hides it and its criteria from the university (restrictive policy `in_use`); its reviews stay. |
+| `criteria` | yes | `framework_id`, `code`, `standard`, `title`, `weight`, `position`, `embedding`, `embedding_model`, `active` | Phase 4. Belongs to its framework by (`university_id`, `framework_id`). Vector added in phase 5. `active` follows its framework (phase 10). |
 | `documents` | yes | `code` (`EV-001`, unique per university), `title`, `type`, `program`, `owner_name`, `expires_on`, `expiry_reminded_for`, `created_by` | Phase 4. An evidence record. `expiry_reminded_for` (phase 6) is the expiry date a reminder email was sent for. |
 | `document_versions` | yes | `document_id`, `version`, `file_name`, `kind`, `size_bytes`, `sha256`, `storage_key`, `uploaded_by_label`, `note`, `status` (`queued`, `processing`, `ready`, `failed`), `error_code`, `language`, `scanned`, `page_count`, `char_count`, `redaction_count`, `processed_at`, `analysis_status`, `analysis_error`, `extraction`, `analysed_at` | Phase 4. `storage_key` is a random path in the files volume. Phase 5 adds the AI analysis state and its structured extraction (AI-1). |
 | `chunks` | yes | `version_id`, `ordinal`, `page`, `text`, `embedding` (`vector(768)`), `embedding_model` | Phase 4. Written by the worker: normalized text with personal identifiers removed. Vectors added in phase 5; only vectors from the current model are compared. |
@@ -48,12 +48,39 @@ PostgreSQL 17 with pgvector. Migrations are in `api/migrations/` and are the onl
 | `findings` | yes | `code` (`F-001`, unique per university), `source` (`audit`, `kpi`, `survey`), `audit_id` / `kpi_id` / `survey_id`, `severity`, `statement`, `root_cause`, `status` (`open`, `actionPlanned`, `verifying`, `closed`), `verification_note`, `raised_by`, `raised_by_label`, `closed_by`, `closed_by_label`, `closed_at` | Phase 8. A check constraint requires the reference that matches `source`. Its sources are not deleted from the app, so those foreign keys do not cascade. The status is set by the service from the actions, never by hand. |
 | `corrective_actions` | yes | `finding_id`, `title`, `owner_name`, `due_on`, `status` (`todo`, `inProgress`, `done`), `evidence_code`, `completion_note`, `completed_by`, `completed_by_label`, `completed_at` | Phase 8. `done` needs an `evidence_code` that exists in `documents`. |
 | `finding_events` | yes | `finding_id`, `seq` (identity, the order), `kind`, `detail` (JSON), `actor_id`, `actor_label`, `at` | Phase 8. The closing-the-loop history. Kinds: `raised`, `rootCause`, `severity`, `actionAdded`, `actionUpdated`, `kpiMeasured`, `closed`, `reopened`. |
+| `curriculum_versions` | yes | `program_id`, `version` (unique per programme), `effective_from`, `changes`, `status` (`draft`, `submitted`, `approved`), `return_note`, `created_by`, `created_by_label`, `submitted_at`, `approved_at` | Phase 10 (ACD-1). Approved when its last step is done; approved versions are final. |
+| `curriculum_steps` | yes | `version_id`, `position` (unique per version), `name`, `done_by`, `done_by_label`, `done_at` | Phase 10. The approval chain, completed in order; returning a version clears it. |
+| `bank_questions` | yes | `course_id`, `clo_id` (a CLO of that course), `text` (4,000 characters at most), `bloom`, `marks` (1-100), `status` (`draft`, `reviewed`, `approved`), `author_id`, `author_label`, `reviewed_by`, `reviewed_by_label`, `approved_by`, `approved_by_label`, `updated_at` | Phase 10. Exam content: never in logs or the audit log, hidden from External Reviewers. |
+| `rubrics` | yes | `course_id`, `title`, `criteria` (JSON: `name`, `weight`, `cloId`, `description`; weights add up to 100), `updated_by`, `updated_by_label`, `updated_at` | Phase 10. |
+| `faculty_profiles` | yes | `user_id` (unique, `ON DELETE CASCADE`), `rank`, `qualification`, `specialisation`, `teaching_hours` (`numeric(4,1)`, 0-80), `workload_limit` (default 12, set by administrators), `advisees`, `research` (JSON: `title`, `year`, `kind`), `updated_at` | Phase 10. One per account, written by its owner. |
 | `real_data_approvals` | yes | `approved_by`, `approver_role`, `approved_on`, `agreement_ref`, `legal_review_ref`, `security_review_ref`, `label_check_ref`, `notes`, `recorded_at`, `revoked_at`, `revoked_reason` | Phase 9 (requirement 1.6). Written by the operator only (`approve-real-data`, `revoke-real-data`); `eqms_app` may only read it. At most one row with `revoked_at` null per university (unique partial index). Withdrawn rows are kept. |
-| `audit_log` | yes | `actor_id`, `actor_label`, `action`, `target_type`, `target_id`, `details` | Append-only for every service role. `action` uses the frontend's `AUDIT_ACTIONS` names. `university_id` may be null only for operator actions with no tenant (`universityDeleted`). Only `erase_user()` may rewrite `actor_label`, to "Deleted user". |
+| `regulators` | no (catalogue) | `code` (unique), `name`, `region`, `scope`, `website`, `notes` | Phase 10 (REG-1). Kept by the Super Admin. A university session reads only its allocated regulators (`allocated_reads`). |
+| `regulator_documents` | no (catalogue) | `regulator_id`, `title`, `edition`, `language` (`en`, `ar`, `both`), `file_key`, `file_name`, `kind` (`pdf`, `docx`), `size_bytes`, `sha256`, `uploaded_by_label`, `created_at`, `superseded_at` | Phase 10. A rule document in the files volume (`regulators/<id>/…`). A replaced edition keeps its row with `superseded_at` set. |
+| `framework_templates` | no (catalogue) | `regulator_id` (`RESTRICT`), `code`, `name`, `body`, `version`, `created_at` | Phase 10. A regulator's framework version; (`code`, `version`) is unique. |
+| `criterion_templates` | no (catalogue) | `template_id`, `code`, `standard`, `title`, `weight`, `position` | Phase 10. |
+| `university_regulators` | yes | `regulator_id` (`RESTRICT`), `is_primary`, `allocated_at` | Phase 10. Primary key (`university_id`, `regulator_id`); one primary per university (unique partial index). Written only in Super Admin sessions. |
+| `platform_admins` | no | `email` (unique), `name`, `totp_secret`, `status`, `last_login_at`, `last_totp_step` | Phase 10. The zircomium Super Admins, created by the operator (`add-platform-admin`). Only `eqms_auth` can reach the three `platform_*` tables. `last_totp_step` stops a code being used twice. |
+| `platform_login_tokens` | no | `token_hash`, `admin_id`, `expires_at`, `used_at` | Phase 10. Single-use links; a wrong code uses the link up. |
+| `platform_sessions` | no | `token_hash`, `csrf_hash`, `admin_id`, `last_seen_at`, `expires_at`, `revoked_at` | Phase 10. Console sessions, same limits as university sessions. |
+| `invoices` | yes | `number` (`INV-000001`, from `invoice_number_seq`, unique), `period_start`, `period_end`, `amount` (`numeric(12,2)`, more than 0), `currency` (USD, PKR, SAR, AED, GBP, QAR, OMR, EUR), `plan`, `status` (`draft`, `sent`, `paid`, `void`), `issued_on`, `due_on`, `paid_on`, `notes`, `created_by_label` | Phase 10 (COM-1). Written only in Super Admin sessions (`platform_all`); university sessions read rows that are not drafts (`tenant_reads`). |
+| `committees` | yes | `name` (unique, case ignored), `purpose`, `cadence` (`monthly`, `quarterly`, `annual`), `status` (`active`, `dormant`), `chair_title`, `published`, `published_by`, `published_by_label`, `published_at` | Phase 10 (GOV-1). The public page shows `chair_title`, never a name. |
+| `committee_members` | yes | `committee_id`, `user_id` (optional account), `name`, `member_role` (`chair`, `secretary`, `member`, `observer`), `position` | Phase 10. |
+| `meetings` | yes | `committee_id`, `held_on`, `attendees`, `minutes` (20,000 characters at most), `minutes_status` (`draft`, `approved`), `approved_by`, `approved_by_label`, `approved_at` | Phase 10. Approved minutes are final; corrections go in the next meeting's minutes (the operator can reopen them, see `docs/features/governance.md`). Minutes text never goes in logs or the audit log. External Reviewers see approved minutes only. |
+| `meeting_actions` | yes | `meeting_id`, `description`, `owner_name`, `owner_id`, `due_on`, `status` (`todo`, `done`), `done_by`, `done_by_label`, `done_at` | Phase 10. |
+| `policies` | yes | `code` (`POL-001`, unique), `title`, `owner_name`, `owner_id`, `category`, `created_by`, `created_by_label`, published fields | Phase 10. Publishable only with an approved version in force. |
+| `policy_versions` | yes | `policy_id`, `version` (unique per policy), `summary`, `evidence_code` (an existing evidence code, optional), `review_due`, `status` (`draft`, `approved`, `superseded`), `drafted_by`, `drafted_by_label`, `approved_by`, `approved_by_label`, `approved_at` | Phase 10. At most one draft and one approved version per policy (unique partial indexes); approving a draft supersedes the current one. |
+| `decisions` | yes | `code` (`DEC-001`, unique), `committee_id`, `meeting_id` (optional, same university), `decided_on`, `summary`, `rationale`, `recorded_by`, `recorded_by_label`, `updated_at` | Phase 10. Deleting a meeting clears `meeting_id`. |
+| `vendors` | yes | `name` (unique, case ignored), `service`, `owner_name`, `owner_id`, `risk` (`low`, `medium`, `high`), `due_diligence` (`pending`, `complete`), `due_diligence_on` (required when complete), `contract_end`, `next_review`, `notes`, `updated_at` | Phase 10. "Expired" due diligence (more than 12 months old) and the contract state (ending within 90 days) are computed by the API from `api/app/core/windows.py`. |
+| `transparency_settings` | yes | `enabled` (off by default), `contact` (required when enabled), `updated_by`, `updated_by_label`, `updated_at` | Phase 10. One row per university. The public page `/transparency/{slug}` reads it with the university found by a plain lookup of `universities.slug`; an unknown slug and a switched-off page give the same 404. |
+| `audit_log` | yes | `actor_id`, `actor_label`, `action`, `target_type`, `target_id`, `details` | Append-only for every service role. `action` uses the frontend's `AUDIT_ACTIONS` names. `university_id` may be null only for actions with no tenant: `universityDeleted` (operator), and since phase 10 Super Admin sign-ins and catalogue changes, which the console's Activity page reads (`platform_reads`). Only `erase_user()` may rewrite `actor_label`, to "Deleted user". |
 
 `erase_user(user_id)` (migration 0005) is a `SECURITY DEFINER` function owned by `eqms_owner` and executable by `eqms_app`. Inside the caller's university only, it deletes the documents the person created (cascading to versions, chunks, vectors, links and verdicts), replaces their name in `audit_log`, `criterion_reviews` and `document_versions.uploaded_by_label`, deletes the user row (cascading to sign-in links and sessions) and returns the file keys to remove. Since phases 7 and 8, `services/privacy.py` also replaces the person's name in `mark_imports`, `self_study_sections`, `kpi_values`, `findings`, `corrective_actions` and `finding_events`, in the same transaction. A whole university is erased by the operator command `delete-university` (`ON DELETE CASCADE` from `universities`, then its files folder).
 
 Tenant tables carry `university_id` (FK, `ON DELETE CASCADE`) and a row-level security policy that matches `current_setting('app.university_id')`. The API (`eqms_app`), sign-in (`eqms_auth`) and worker (`eqms_worker`) roles own no tables, so the policy always applies to them. `eqms_auth` alone may read `users` across universities, to find an address at sign-in. `login_tokens` and `user_sessions` are reachable only by `eqms_auth`. Phase 4 to 8 tables reference their parent by (`university_id`, `id`), so even a foreign key, which bypasses row-level security, cannot join two universities' rows.
+
+Super Admin requests (phase 10) run as `eqms_app` with `app.platform = 'on'` and, for one university's page, its `app.university_id`. Catalogue tables and `university_regulators` allow everything to such sessions (`platform_all`); university sessions only read. `eqms_app` gained column-level `INSERT (name, slug)` on `universities` and `UPDATE (active)` on `frameworks` and `criteria` for this.
+
+`set_university_plan(university, plan, renews_on)` (migration 0011) is a `SECURITY DEFINER` function executable by `eqms_app`. It refuses unless `app.platform = 'on'`, so only a Super Admin session can change a plan; `eqms_app` has no `UPDATE` on `universities.plan`.
 
 `survey_university(token)` (migration 0008) is a `SECURITY DEFINER` function executable by `eqms_app`. It returns the university of a survey that is not a draft, and nothing else. The public response page has no session, so it learns the university this way and then works under row-level security like any other request.
 
@@ -90,15 +117,17 @@ Shapes of the phase 7 API (`api/app/schemas/outcomes.py`). Attainment is a perce
 
 ## Academics (`features/academics/types.ts`)
 
+Matches `api/app/schemas/academics.py` (phase 10, ACD-1). Early warnings are computed from `marks`, not stored.
+
 | Entity | Key fields | Notes |
 | --- | --- | --- |
-| `CurriculumVersion` | `id`, `program`, `version`, `status: CurriculumStatus`, `effectiveFrom`, `changes`, `approvals: CurriculumApproval[]` | `CurriculumStatus` is `draft`, `submitted` or `approved`. |
-| `CurriculumApproval` | `id`, `step`, `approver`, `date?`, `done` | Approval step. `date` is present once the step is done. |
-| `BankQuestion` | `id`, `course`, `text`, `bloom: BloomLevel`, `status: QuestionStatus`, `author` | Question bank item. `BloomLevel` is one of the six Bloom levels. |
-| `Rubric` | `id`, `course`, `title`, `criteria: RubricCriterion[]` | Criterion weights sum to 100 per rubric. |
-| `RubricCriterion` | `id`, `name`, `weight` | |
-| `FacultyProfile` | `id`, `name`, `rank`, `researchOutputs`, `teachingHours`, `policyHours`, `advisees` | Workload summary. |
-| `EarlyWarning` | `id`, `studentCode`, `program`, `flags: StudentFlag[]`, `gpaTrend`, `attendance`, `advisor` | Students are identified by `studentCode` only. Names are not shown in this view. |
+| `CurriculumVersion` | `id`, `programId`, `version`, `effectiveFrom`, `changes`, `status: CurriculumStatus`, `current`, `returnNote`, `createdBy`, `steps: CurriculumStep[]` | `current`: the approved version in force today. |
+| `CurriculumStep` | `name`, `done`, `doneBy`, `doneAt` | Done in order. |
+| `BankQuestion` | `id`, `courseId`, `courseCode`, `cloId`, `cloCode`, `text`, `bloom`, `marks`, `status: QuestionStatus`, `authorId`, `author`, `reviewedBy`, `approvedBy` | `QuestionStatus` is `draft`, `reviewed` or `approved`. |
+| `Rubric` | `id`, `courseId`, `courseCode`, `title`, `criteria: RubricCriterion[]` | Weights add up to 100. |
+| `RubricCriterion` | `name`, `weight`, `cloId`, `cloCode`, `description` | |
+| `FacultyProfile` | `userId`, `name`, `role`, `exists`, `rank`, `qualification`, `specialisation`, `teachingHours`, `workloadLimit`, `advisees`, `research`, `courses: TaughtCourse[]` | `courses`: offerings whose instructor is the person's name. |
+| `EarlyWarning` | `code` (`S-` and 8 characters), `flags: WarningFlag[]`, `level`, `courses`, `terms` | `WarningFlag` is `failedCourse`, `missedAssessment` or `fallingMarks`; never a student name or ID. |
 
 ## Course files (`features/course-files/types.ts`)
 
@@ -156,20 +185,25 @@ The API's shapes (phase 8); see `docs/API_CONTRACT.md`.
 
 ## Governance (`features/governance/types.ts`)
 
+Phase 10 (GOV-1): served by `/v1/governance/*`; the types match `api/app/schemas/governance.py`. States are computed by the API.
+
 | Entity | Key fields | Notes |
 | --- | --- | --- |
-| `Committee` | `id`, `name`, `purpose`, `chair`, `cadence`, `nextMeeting`, `status`, `members: CommitteeMember[]` | `cadence` is `monthly`, `quarterly` or `annual`. |
-| `Meeting` | `id`, `committeeId`, `date`, `attendees`, `minutesStatus`, `actions: MeetingAction[]` | `minutesStatus` is `draft` or `approved`. |
-| `MeetingAction` | `id`, `description`, `owner`, `due`, `done` | |
-| `Policy` | `id`, `title`, `owner`, `version`, `reviewDue`, `approvedOn` | |
-| `PolicyWithReview` | extends `Policy` with `reviewState` | Computed by `policyReviewState` in `features/governance/utils.ts`: `current`, `reviewDue` or `overdue`. |
-| `Decision` | `id`, `committeeId`, `date`, `summary`, `rationale` | |
+| `Committee` | `id`, `name`, `purpose`, `cadence`, `status`, `chairTitle`, `published`, `publishedBy`, `publishedAt`, `members: CommitteeMember[]`, `meetings`, `lastMeeting` | `cadence` is `monthly`, `quarterly` or `annual`; `status` is `active` or `dormant`. |
+| `CommitteeMember` | `id`, `name`, `memberRole`, `hasAccount` | `memberRole` is `chair`, `secretary`, `member` or `observer`. |
+| `Meeting` | `id`, `committeeId`, `committeeName`, `heldOn`, `attendees`, `minutes`, `minutesStatus`, `approvedBy`, `approvedAt`, `actions: MeetingAction[]` | `minutesStatus` is `draft` or `approved`; approved is final. |
+| `MeetingAction` | `id`, `meetingId`, `committeeId`, `description`, `ownerName`, `mine`, `dueOn`, `status`, `overdue`, `doneBy`, `doneAt` | `mine`: the caller is the linked owner and may mark it done. |
+| `Policy` | `id`, `code`, `title`, `ownerName`, `ownerId`, `category`, `published`, `reviewState`, `current`, `draft`, `versions: PolicyVersion[]` | `reviewState` is `draft`, `current`, `reviewDue` (within 60 days) or `overdue`. |
+| `PolicyVersion` | `id`, `version`, `summary`, `evidenceCode`, `reviewDue`, `status`, `draftedBy`, `approvedBy`, `approvedAt` | `status` is `draft`, `approved` or `superseded`. |
+| `Decision` | `id`, `code`, `committeeId`, `meetingId`, `meetingDate`, `decidedOn`, `summary`, `rationale`, `recordedBy` | |
+| `TransparencySettings` | `enabled`, `contact`, `slug`, `updatedBy`, `updatedAt` | |
+| `PublicTransparency` | university, published committees (chair title only), published policies, contact | From `GET /v1/public/transparency/{slug}`; no personal names. |
 
 ## Vendors (`features/vendors/types.ts`)
 
 | Entity | Key fields | Notes |
 | --- | --- | --- |
-| `Vendor` | `id`, `name`, `service`, `owner`, `risk: VendorRisk`, `dueDiligence: DueDiligenceStatus`, `contractEnd`, `nextReview` | `VendorRisk` is `low`, `medium` or `high`. `DueDiligenceStatus` is `complete`, `pending` or `expired`. |
+| `Vendor` | `id`, `name`, `service`, `ownerName`, `ownerId`, `risk: VendorRisk`, `dueDiligence: DueDiligenceStatus`, `dueDiligenceOn`, `dueDiligenceExpiresOn`, `contractEnd`, `contractState`, `nextReview`, `reviewOverdue`, `notes` | `VendorRisk` is `low`, `medium` or `high`. `DueDiligenceStatus` is `complete`, `pending` or `expired` (12 months after completion). `contractState` is `none`, `active`, `ending` (90 days) or `ended`. |
 
 ## Dashboard (`features/dashboard/types.ts`)
 
@@ -186,13 +220,14 @@ The API's shapes (phase 8); see `docs/API_CONTRACT.md`.
 | --- | --- | --- |
 | `AdminUser` | `id`, `name`, `email`, `role: RoleId`, `program`, `status: AdminUserStatus`, `lastActive`, `accessExpiresOn`, `accessExpired` | `AdminUserStatus` is `active`, `invited` or `suspended`. `accessExpiresOn` is the last day of access (phase 9). |
 | `PilotStatus` | `dataMode`, `installationAllowsRealData`, `universityAccessExpiresOn`, `approval` | Phase 9, from `GET /v1/pilot`. |
-| `AuditEntry` | `id`, `at`, `actor`, `action: AuditAction`, `target` | Append-only. `AuditAction` lists every audited write (48 types in `features/admin/types.ts`). |
+| `AuditEntry` | `id`, `at`, `actor`, `action: AuditAction`, `target` | Append-only. `AuditAction` lists every audited write (107 types in `features/admin/types.ts`). |
 
 ## Relationships
 
 - `Criterion.evidenceIds` → `EvidenceItem.id`
 - `CriterionTag.criterionId` → `Criterion.id`
-- `Committee.id` ← `Meeting.committeeId` and `Decision.committeeId`
+- `Committee.id` ← `Meeting.committeeId` and `Decision.committeeId`; `Meeting.id` ← `MeetingAction.meetingId` and `Decision.meetingId`
+- `PolicyVersion.evidenceCode` → `EvidenceItem.id`
 - `Survey.id` ← survey responses (server only)
 - `FindingSummary.source` → a `QualityAudit`, `Kpi` or `Survey`; `CorrectiveAction.findingId` → `FindingSummary.id`; `CorrectiveAction.evidenceCode` → `EvidenceItem.id`
 - `CourseOffering.clos` → `CloOutcome`; `CloOutcome.contributions` keys → `PloOutcome.code`
@@ -200,4 +235,4 @@ The API's shapes (phase 8); see `docs/API_CONTRACT.md`.
 
 ## Persistence status
 
-Signed in, users, the audit log, evidence, imported frameworks, AI verdicts and reviews, outcomes, course files, the self-study, surveys, KPIs, audits, findings and actions come from the database through the API. Every other module, and the whole app in demo mode, keeps mutable state in the client store (`lib/store/eqms-store.ts`), saved in `localStorage` under `eqms.store.v2` so edits survive reloads in that browser. Every store write goes through `updateAudited`, which appends an `AuditEntry`. The store starts empty. Settings, Privacy and data, Reset demo data clears it.
+Signed in, users, the audit log, evidence, imported frameworks, AI verdicts and reviews, outcomes, course files, academics (curriculum, questions, rubrics, faculty profiles), the self-study, surveys, KPIs, audits, findings and actions plus, since phase 10, plans and invoices, governance (committees, minutes, policies, decisions, the public page) and vendors come from the database through the API. Every other module, and the whole app in demo mode, keeps mutable state in the client store (`lib/store/eqms-store.ts`), saved in `localStorage` under `eqms.store.v2` so edits survive reloads in that browser. Every store write goes through `updateAudited`, which appends an `AuditEntry`. The store starts empty. Settings, Privacy and data, Reset demo data clears it.

@@ -3,11 +3,68 @@
 | | |
 |---|---|
 | Requirement IDs | GOV-1 |
-| Phase | Frontend: 1 (sample screen) · Backend: 10 |
-| Status | Frontend: committees, minutes with actions, policy register with review states, decision log, and the public `/transparency` page; with no data source yet the screen shows the shared empty state (no sample records ship) · Backend: not built |
+| Phase | Frontend: 1 (screens), rebuilt in 10 · Backend: 10, slice 4 |
+| Status | Built: committees and members, meetings with minutes and actions, the policy register, the decision log, and the public page per university. Planned, not built: strategy, workflows, report builder (below) |
+| Plan | Comes with the quality feature (Pro, Enterprise): owner decision, phase 10 |
+
+## What it includes
+- **Committees**: name, purpose, how often it meets (monthly, quarterly, annual), active or dormant, and the chair's **title** (for example "Vice Rector for Quality", never a name). Members are linked to an account or typed by name, each with a role on the committee (chair, secretary, member, observer). A committee can be deleted only while it has no meetings or decisions; otherwise mark it dormant.
+- **Meetings and minutes**: date, number of attendees and the minutes text (up to 20,000 characters).
+  - Minutes are a **draft** until someone with the Approve right approves them.
+  - **Approved minutes are final.** The API refuses any change to them, their actions' wording, owner or due date, and deleting the meeting. Corrections go in the next meeting's minutes. The operator can reopen minutes in the database if a real mistake must be undone, as with course files: `UPDATE meetings SET minutes_status = 'draft', approved_by = NULL, approved_by_label = NULL, approved_at = NULL WHERE id = '<id>';`
+  - The minutes editor shows a notice, in English and Arabic: do not enter personal data beyond the names of those who attended (Known limits).
+  - A draft meeting can be deleted; its decisions stay in the log without the link.
+- **Meeting actions**: what, who (an account or a typed name) and when. Added and edited while the minutes are a draft. **Overdue** means not done and past its due date. The action's linked owner, or anyone with the Edit right, marks it done (or reopens it) at any time.
+- **Policy register**: each policy has a code (`POL-001`), title, owner, category and versions.
+  - A version carries a version number, a summary (up to 2,000 characters), an optional evidence code (`EV-012`) and a review date. The full text lives in the evidence library: the evidence code must exist, the same rule as for corrective actions.
+  - One draft and one approved version at a time. Approving a draft makes it the version in force and marks the previous one **superseded**. A policy that was never approved can be deleted; the next policy takes the next free code.
+  - **Review state**, computed by the API on every read: *not approved* (no version approved yet), *current*, *review due soon* (within 60 days of the review date) or *review overdue* (past it).
+- **Decision log**: code (`D-001`), committee, optionally one of its meetings, date, the decision and its rationale.
+- **Public page** (`/transparency/{slug}`), one per university, off by default:
+  - Shows only approved and published policies (code, title, version in force, approval date), published committees (name, purpose, how often it meets, chair's title) and a contact email for questions about policies, committees and suppliers.
+  - Names no person and claims no accreditation status or certification (rule 3.2.9).
+  - **Nothing is public unless a person approved it**: an administrator switches the page on and sets the contact; an approver approves each policy version; an approver publishes each policy and committee.
+  - An unknown slug, a suspended university, a plan without governance and a switched-off page all give the same 404 (`transparency_unavailable`), as with survey links. The page is server-rendered from `GET /v1/public/transparency/{slug}`, rate limited (60 per window per address; the address is not stored).
+  - The old global `/transparency` page, which read sample frameworks, is gone: that address redirects to `/pricing`.
+- **Dashboard**: overdue meeting actions show with the overdue corrective actions, labelled with their committee and linking to the minutes.
+- **Notifications** (the bell): overdue meeting actions for everyone (External Reviewers only from approved minutes); policies whose review is due soon or overdue for the Edit right.
+
+## Who can do what
+| Right (roles) | May |
+|---|---|
+| Everyone signed in | Read committees, meetings, actions, policies, decisions and the public page settings |
+| Edit (QA Director, Dean, Programme Coordinator, Faculty) | Create and edit committees and members, record meetings and draft minutes, add and edit actions, add policies and draft versions, delete never-approved policies, record and edit decisions |
+| Approve (QA Director, Dean) | Approve minutes and policy versions, publish and unpublish committees and policies, delete committees |
+| Administer (QA Director, University Admin) | Switch the public page on and off, set its contact email |
+| An action's linked owner | Mark that action done or reopen it |
+| External Reviewer | Read only, and only meetings whose minutes are approved |
+
+## Rules kept from earlier phases
+- Tenant tables with row-level security; children reference parents by (university, id) (migration 0013).
+- **Audit log**: 27 actions for governance, vendors and the public page (`docs/DATA_MODEL.md`), each with codes, ids, counts and changed field names only. Never minutes, summaries, rationale, names or the contact address.
+- **"Delete my data"**: the person's name becomes "Deleted user" on committee members, action and policy owners and every who-did-it field (published, created, approved, drafted, recorded, done by), and the link to their account is removed.
+- **Plan gate in one place**: every governance route, the public page and the screens read `GOVERNANCE_FEATURE` only (`api/app/core/plans.py`, mirrored in `frontend/lib/constants.ts`). Setting it to `None` (`null`) would open governance to every plan, Basic included, without touching routes or screens.
+- **Time windows in one place**: `api/app/core/windows.py` (60 days for policy review, mirrored in `frontend/lib/constants.ts` for the words on screen).
 
 ## Files
-`features/governance/*`, `features/transparency/*`, `app/transparency/page.tsx`. Policy review states are computed from the demo date (`lib/clock.ts`).
+- API: `api/app/routers/governance.py`, `api/app/routers/public_transparency.py`, `api/app/services/governance.py`, `api/app/schemas/governance.py`, `api/app/models/governance.py`, `api/migrations/versions/0013_governance.py`, `api/app/core/windows.py`, `GOVERNANCE_FEATURE` in `api/app/core/plans.py`
+- Demo sample (synthetic, placeholder names): `api/app/seed/sample-governance.json`, loaded by `seed-demo` once; the public page stays off
+- Frontend: `features/governance/*` (`use-governance.ts`, `components/*`: committees, minutes, policy register, decision log, public page settings, owner picker), `features/transparency/components/public-transparency.tsx`, `app/(app)/governance/page.tsx`, `app/transparency/[slug]/page.tsx`, `app/transparency/page.tsx` (redirect), `features/dashboard/components/quality-cards.tsx`
 
 ## Tests
-Route, accessibility and mobile coverage in `frontend/tests/e2e`.
+- `api/tests/test_governance.py`: committees and members (account links, another university's account refused), minutes final once approved, overdue actions on the list and in the bell, the owner marks done, External Reviewers see approved minutes only, policy versions and review states, evidence codes checked, decisions tied to the committee's meetings, the public page shows only what was published and the same 404 otherwise, plan gate (402), "Delete my data", no minutes or contact address in the audit log
+- `api/tests/test_route_security.py`: the public route is listed with its reason; every other route needs a session and CSRF
+- `frontend/tests/unit/governance.spec.ts`; e2e route, accessibility and mobile coverage; `routes.spec.ts` checks the `/transparency` redirect and the 404 for an unknown university
+- `frontend/scripts/stack-governance-check.mjs`: the whole flow on the running stack, including the dashboard, the bell, the owner marking done and the public page on and off
+
+## Known limits
+- **Names typed into minutes text are not removed by "Delete my data".** Only the structured name fields are. The minutes editor warns against entering personal data beyond attendee names; the question is listed for the lawyers in `docs/pilot/legal-questions.md`. Owner decision, phase 10: acceptable for now.
+- Approved minutes cannot be corrected in the app (by design); the operator can reopen them in the database.
+- Policy codes can be reused after a never-approved policy is deleted (the audit log keeps both events).
+- No reminders by email for overdue actions or reviews; the dashboard and the bell show them.
+
+## Planned, not built
+Owner decision, phase 10: none of these is in slice 5 (that is SSO). No mock-ups ship.
+- **Strategy** (medium): a strategic plan for a period with goals, objectives linked to existing KPIs, and initiatives with owners and progress, plus a yearly review. Would need about four tables, a progress view built on KPIs, and a decision on who approves the plan.
+- **Workflows** (large): configurable approval chains (steps by role, reminders, deadlines). The fixed flows already built (curriculum steps, minutes and policy approval) are enough for now. Would need a decision on a configurable engine against fixed flows, and touches every module.
+- **Report builder** (large): generated reports (self-study, KPIs, attainment, findings, policies) as PDF or Word in each regulator's layout. Waits until the owner has collected the regulators' official templates. Would need those templates, a PDF library (a new dependency) and decisions on formats; AI drafting would overlap with the assistant (AI-4).

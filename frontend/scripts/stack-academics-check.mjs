@@ -1,0 +1,235 @@
+// Phase 10 stack check (ACD-1, academics), through the screens of a running stack (outbox notifier). A check
+// programme (a copy of samples/outcomes/program.json under its own code) gets both sample marks files. Faculty
+// draft and submit a curriculum version, add a question and fill in their profile; the QA Director approves the
+// version step by step, reviews and approves the question, writes a rubric, sees the early warnings computed from
+// the marks (hand-checked against the sample: 5 of 6 students flagged), checks one student by ID and sets a
+// workload limit. Faculty cannot see early warnings. Run from frontend/: node scripts/stack-academics-check.mjs.
+// The check programme (with everything under it) and the faculty profile are deleted at the end.
+import './localhost-dns.mjs'
+import { chromium } from '@playwright/test'
+import { execSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+
+const BASE = process.env.STACK_URL ?? 'https://eqms.localhost:8443'
+const VM = new URL('../../deploy/vm/', import.meta.url)
+const SAMPLES = new URL('../../samples/outcomes/', import.meta.url)
+const CODE = `CHK${Date.now().toString(36).toUpperCase()}`
+const NAME = `Academics check ${CODE}`
+const FACULTY = 'stack.faculty@example.edu'
+const QA = 'stack.qa@example.edu'
+const QUESTION = `Check question ${CODE}: compare two sorting methods for nearly sorted data.`
+const step = (m) => console.log('ok -', m)
+const fail = (m) => {
+  throw new Error(m)
+}
+
+const psql = (sql) => execSync(`docker compose exec -T db psql -U postgres -d eqms -Atqc "${sql}"`, { cwd: VM }).toString().trim()
+
+function cleanup() {
+  psql(`DELETE FROM programs WHERE code = '${CODE}'`)
+  psql(`DELETE FROM faculty_profiles WHERE user_id = (SELECT id FROM users WHERE email = '${FACULTY}')`)
+}
+
+process.on('uncaughtException', (e) => {
+  console.error(
+    'FAIL -',
+    String(e?.message ?? e)
+      .replace(/token=[A-Za-z0-9_-]+/g, 'token=<redacted>')
+      .replace(/(eqms_[a-z]+)=[^\s;]+/g, '$1=<redacted>'),
+  )
+  try {
+    cleanup()
+  } catch {}
+  process.exit(1)
+})
+
+function linkFor(email) {
+  const out = execSync('docker compose exec -T api tail -40 /data/outbox/outbox.jsonl', { cwd: VM }).toString()
+  const mail = out
+    .trim()
+    .split('\n')
+    .map((l) => JSON.parse(l))
+    .filter((m) => m.to === email && m.kind === 'login_link')
+    .at(-1)
+  return mail ? { at: mail.sent_at, link: mail.body.match(/https:\/\/\S+#token=[A-Za-z0-9_-]+/)[0] } : null
+}
+
+async function signIn(browser, email) {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true })
+  const page = await context.newPage()
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  // The unknown student ID is a deliberate 404; the browser logs it as a failed resource.
+  page.on('console', (m) => m.type() === 'error' && !m.text().includes('status of 404') && errors.push(m.text()))
+  const before = linkFor(email)?.at
+  await page.goto(`${BASE}/sign-in`)
+  await page.getByLabel('Work email').fill(email)
+  await page.getByRole('button', { name: 'Email me a sign-in link' }).click()
+  await page.getByText(/expires after 15 minutes/).waitFor()
+  for (let i = 0; i < 20; i++) {
+    await page.waitForTimeout(250)
+    const found = linkFor(email)
+    if (found && found.at !== before) {
+      await page.goto(found.link)
+      await page.waitForURL(`${BASE}/dashboard`)
+      return { page, errors }
+    }
+  }
+  fail(`no sign-in link for ${email}`)
+}
+
+async function openAcademics(page) {
+  await page.goto(`${BASE}/academics`)
+  await page.getByLabel('Programme', { exact: true }).selectOption({ label: NAME })
+  await page.getByText('No curriculum versions for this programme yet.').or(page.getByRole('heading', { name: /^Version 2026/ })).waitFor()
+}
+
+const browser = await chromium.launch()
+const qa = await signIn(browser, QA)
+
+// 0. The check programme and its marks, over the API as an administrator would; CS101 is taught by Stack Faculty.
+const csrf = (await (await qa.page.request.post(`${BASE}/api/v1/auth/csrf`)).json()).csrfToken
+const headers = { 'x-csrf-token': csrf }
+const program = { ...JSON.parse(readFileSync(new URL('program.json', SAMPLES), 'utf8')), code: CODE, name: NAME }
+const imported = await qa.page.request.post(`${BASE}/api/v1/programs`, { data: program, headers })
+if (imported.status() !== 201) fail(`program import ${imported.status()}`)
+const detail = await imported.json()
+for (const [course, file] of [['CS101', 'marks-cs101.csv'], ['CS201', 'marks-cs201.csv']]) {
+  const id = detail.courses.find((c) => c.code === course).id
+  const csv = readFileSync(new URL(file, SAMPLES), 'utf8')
+  const response = await qa.page.request.post(`${BASE}/api/v1/courses/${id}/marks`, { data: { csv }, headers })
+  if (response.status() !== 201) fail(`marks ${course} ${response.status()}`)
+}
+psql(`UPDATE courses SET instructor = 'Stack Faculty' WHERE code = 'CS101' AND program_id = '${detail.id}'`)
+step(`programme ${CODE} imported with both marks files`)
+
+// 1. Faculty: a curriculum version drafted and submitted, a question, their own profile.
+const faculty = await signIn(browser, FACULTY)
+const fp = faculty.page
+await openAcademics(fp)
+await fp.getByRole('button', { name: 'New version' }).click()
+let dialog = fp.getByRole('dialog')
+await dialog.getByLabel('Version name').fill('2026')
+await dialog.getByLabel('In force from').fill('2026-09-01')
+await dialog.getByLabel('What changes in this version').fill('Adds a capstone project.')
+if ((await dialog.getByLabel('Step 3', { exact: true }).inputValue()) !== 'Academic council') fail('default steps missing')
+await dialog.getByRole('button', { name: 'Save' }).click()
+await fp.getByText('Version 2026 saved.').waitFor()
+await fp.getByRole('button', { name: 'Submit for approval' }).click()
+await fp.getByText('Version 2026 submitted.').waitFor()
+if (await fp.getByRole('button', { name: /^Approve:/ }).count()) fail('faculty can approve a curriculum step')
+step('faculty drafted version 2026 with the default three steps and submitted it')
+
+await fp.getByRole('tab', { name: 'Question bank' }).click()
+await fp.getByRole('button', { name: 'Add question' }).click()
+dialog = fp.getByRole('dialog')
+await dialog.getByLabel('Course', { exact: true }).selectOption({ label: 'CS101 · Programming Fundamentals (2025-26 Fall)' })
+await dialog.getByLabel('Question', { exact: true }).fill(QUESTION)
+await dialog.getByLabel('Bloom level').selectOption('analyze')
+await dialog.getByLabel('Marks').fill('10')
+await dialog.getByRole('button', { name: 'Save' }).click()
+await fp.getByText('Question saved.').waitFor()
+const row = fp.getByRole('row').filter({ hasText: QUESTION })
+await row.getByText('Draft').waitFor()
+if (await row.getByRole('button', { name: 'Mark reviewed' }).count()) fail('author can review their own question')
+step('faculty added an Analyze question on CS101 · CLO1; they cannot review their own')
+
+await fp.getByRole('tab', { name: 'Faculty' }).click()
+await fp.getByRole('button', { name: 'Fill in my profile' }).click()
+dialog = fp.getByRole('dialog')
+await dialog.getByLabel('Academic rank').fill('Lecturer')
+await dialog.getByLabel('Highest qualification').fill('MS Computer Science')
+await dialog.getByLabel('Teaching hours per week').fill('14')
+await dialog.getByRole('button', { name: 'Add output' }).click()
+await dialog.getByLabel('Title of output 1').fill('Synthetic paper on sorting')
+await dialog.getByRole('button', { name: 'Save' }).click()
+await fp.getByText('Profile saved.').waitFor()
+const mine = fp.getByRole('row').filter({ hasText: 'Stack Faculty' })
+await mine.getByText(/CS101 \(2025-26 Fall\)/).waitFor()
+await mine.getByText('Over limit').waitFor() // 14 of the default 12 hours
+await fp.getByRole('tab', { name: 'Early warnings' }).click()
+await fp.getByText('Early warnings are for QA Directors, Deans and Programme Coordinators.').waitFor()
+step('faculty profile saved, linked to CS101 by instructor name, 14 of 12 h over limit; no early warnings for faculty')
+
+// 2. QA Director: approves the version step by step, reviews and approves the question, writes a rubric.
+const page = qa.page
+await openAcademics(page)
+for (const name of ['Department board', 'Faculty board']) {
+  await page.getByRole('button', { name: `Approve: ${name}` }).click()
+  await page.getByText(`${name} approved.`).waitFor()
+}
+await page.getByRole('button', { name: 'Approve: Academic council' }).click()
+await page.getByText('Version 2026 approved.').waitFor()
+const version = page.getByRole('article').filter({ has: page.getByRole('heading', { name: /^Version 2026/ }) })
+await version.getByText('In force', { exact: true }).waitFor()
+if ((await version.getByText(/^Approved by Stack QA on/).count()) !== 3) fail('steps do not name their approver')
+step('QA Director approved the three steps in order; version 2026 is approved and in force')
+
+await page.getByRole('tab', { name: 'Question bank' }).click()
+const qrow = page.getByRole('row').filter({ hasText: QUESTION })
+await qrow.getByRole('button', { name: 'Mark reviewed' }).click()
+await page.getByText('Question marked reviewed.').waitFor()
+await qrow.getByRole('button', { name: 'Approve' }).click()
+await page.getByText('Question approved.').waitFor()
+await qrow.getByText('Approved', { exact: true }).waitFor()
+step('question reviewed and approved by someone other than its author')
+
+await page.getByRole('tab', { name: 'Rubrics' }).click()
+await page.getByRole('button', { name: 'New rubric' }).click()
+dialog = page.getByRole('dialog')
+await dialog.getByLabel('Course', { exact: true }).selectOption({ label: 'CS201 · Software Engineering (2025-26 Spring)' })
+await dialog.getByLabel('Rubric title').fill('Project report')
+await dialog.getByLabel('Criterion 1', { exact: true }).fill('Design')
+await dialog.getByLabel('Weight of criterion 1 (percent)').fill('60')
+await dialog.getByLabel('CLO for criterion 1').selectOption({ label: 'CLO2' })
+await dialog.getByRole('button', { name: 'Add criterion' }).click()
+await dialog.getByLabel('Criterion 2', { exact: true }).fill('Writing')
+await dialog.getByLabel('Weight of criterion 2 (percent)').fill('30')
+await dialog.getByRole('button', { name: 'Save' }).click()
+await dialog.getByText('Weights must be whole numbers that add up to 100.').waitFor()
+await dialog.getByLabel('Weight of criterion 2 (percent)').fill('40')
+await dialog.getByRole('button', { name: 'Save' }).click()
+await page.getByText('Rubric saved.').waitFor()
+await page.getByRole('heading', { name: 'Project report' }).waitFor()
+step('rubric refused at 90%, saved at 100% with Design tied to CLO2')
+
+// 3. Early warnings: the sample's hand-checked result, a lookup by ID, and the workload limit.
+await page.getByRole('tab', { name: 'Early warnings' }).click()
+await page.getByText('5 of 6 students with marks are flagged. Pass mark: 50%.').waitFor()
+const shown = await page.getByRole('tabpanel').locator('tbody th').allInnerTexts()
+if (shown.length !== 5 || !shown.every((code) => /^S-[0-9A-F]{8}$/.test(code))) fail(`codes: ${shown}`)
+const levels = await page.getByRole('tabpanel').locator('tbody tr td:nth-child(2)').allInnerTexts()
+if (levels.join() !== 'Medium,Medium,Low,Low,Low') fail(`levels: ${levels}`)
+await page.getByLabel('Student ID').fill('s03')
+await page.getByRole('button', { name: 'Check' }).click()
+await page.getByText(/^This student is S-[0-9A-F]{8}\.$/).waitFor()
+await page.getByRole('status').getByText('Average fell 10 points or more since last term').waitFor()
+if ((await page.getByLabel('Student ID').inputValue()) !== '') fail('the student ID stayed on screen')
+await page.getByLabel('Student ID').fill('S99')
+await page.getByRole('button', { name: 'Check' }).click()
+await page.getByText('No marks for this student ID in this programme.').waitFor()
+step('early warnings: 5 of 6 flagged (2 medium, 3 low) by code only; S03 found by ID with falling marks')
+
+await page.getByRole('tab', { name: 'Faculty' }).click()
+await page.getByRole('row').filter({ hasText: 'Stack Faculty' }).getByRole('button', { name: /^Set limit/ }).click()
+await page.getByRole('dialog').getByLabel('Teaching hours per week').fill('16')
+await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+await page.getByText('Workload limit saved.').waitFor()
+await page.getByRole('row').filter({ hasText: 'Stack Faculty' }).getByText('Within limit').waitFor()
+step('QA Director raised the workload limit to 16 h; the profile is within limit')
+
+// 4. The audit log names what happened (no question text).
+const audit = psql(
+  "SELECT string_agg(DISTINCT action, ',' ORDER BY action) FROM audit_log WHERE created_at > now() - interval '15 minutes' " +
+    "AND action IN ('curriculumCreated','curriculumSubmitted','curriculumStepApproved','curriculumApproved','questionAdded'," +
+    "'questionReviewed','questionApproved','rubricSaved','facultyProfileUpdated','workloadLimitChanged')",
+)
+if (audit.split(',').length !== 10) fail(`audit: ${audit}`)
+if (psql(`SELECT count(*) FROM audit_log WHERE details::text LIKE '%${CODE}: compare%'`) !== '0') fail('question text in the audit log')
+step('audit log records all ten academics actions, without the question text')
+
+const errors = [...qa.errors, ...faculty.errors]
+if (errors.length) fail(`page errors: ${errors.join(' | ')}`)
+await browser.close()
+cleanup()
+step('cleaned up')

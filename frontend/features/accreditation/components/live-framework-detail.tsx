@@ -17,6 +17,7 @@ import { toCriterion } from '@/features/accreditation/live-utils'
 import { useLiveFramework } from '@/features/accreditation/use-live-framework'
 import { readinessScore } from '@/features/accreditation/utils'
 import { formatDate } from '@/lib/format'
+import { usePlan } from '@/features/auth/use-plan'
 import { usePermissions } from '@/lib/hooks/use-permissions'
 import { useI18n } from '@/lib/i18n/i18n-context'
 
@@ -26,6 +27,7 @@ export function LiveFrameworkDetail({ frameworkId }: { frameworkId: string }) {
   const copy = dict.accreditation
   const live = copy.live
   const { canReview } = usePermissions()
+  const { has } = usePlan()
   const { framework, state, reload, evaluating, evaluateAll } = useLiveFramework(frameworkId)
   const [starting, setStarting] = useState(false)
 
@@ -80,11 +82,12 @@ export function LiveFrameworkDetail({ frameworkId }: { frameworkId: string }) {
             </p>
             <p className="text-xs text-muted-foreground">{live.readinessNote}</p>
           </div>
-          {canReview && (
+          {canReview && has('ai') && (
             <Button onClick={() => void startEvaluation()} disabled={starting || evaluating}>
               {evaluating ? live.evaluatingAll : live.evaluateAll}
             </Button>
           )}
+          {canReview && !has('ai') && <p className="max-w-60 text-xs text-muted-foreground">{dict.plan.aiNotInPlan}</p>}
         </CardContent>
       </Card>
       <Tabs defaultValue="standards">

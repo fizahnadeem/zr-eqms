@@ -4,6 +4,7 @@ import {
   FolderOpen,
   GraduationCap,
   Landmark,
+  Scale,
   LayoutDashboard,
   UserCog,
   type LucideIcon,
@@ -28,6 +29,7 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { key: 'dashboard', href: '/dashboard', icon: LayoutDashboard },
   { key: 'accreditation', href: '/accreditation', icon: ShieldCheck },
+  { key: 'regulator', href: '/regulator', icon: Scale },
   { key: 'outcomes', href: '/outcomes', icon: Target },
   { key: 'academics', href: '/academics', icon: GraduationCap },
   { key: 'courseFiles', href: '/course-files', icon: FolderOpen },

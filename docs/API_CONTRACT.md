@@ -9,7 +9,7 @@ Built in phase 2 (`api/`). The API is never public: Caddy routes to web, and web
 | Method | Path | Response | Notes |
 | --- | --- | --- | --- |
 | `GET` | `/health` | `200 {"status":"ok"}` | Docker liveness. No secret needed and no database call. |
-| `GET` | `/v1/status` | `200 {"status":"ok"\|"unavailable","database":"ok"\|"unavailable","migration":"0009"\|null}` | Readiness. |
+| `GET` | `/v1/status` | `200 {"status":"ok"\|"unavailable","database":"ok"\|"unavailable","migration":"0013"\|null}` | Readiness. |
 
 ### Sign-in (`/v1/auth`, phase 3)
 
@@ -23,7 +23,7 @@ JSON bodies use camelCase. The session is an HttpOnly cookie (`__Host-eqms_sessi
 | `POST` | `/v1/auth/csrf` | none | `200 Me` with a new `csrfToken`. The old token stops working. | `401 unauthenticated` |
 | `POST` | `/v1/auth/logout` | none (CSRF header) | `204`. The session ends and the cookie is deleted. | `401`, `403 csrf_invalid` |
 
-`Me` is `{"userId","email","name","role","universityId","universityName","accessExpiresAt","dataMode"}`. `accessExpiresAt` is the earlier of the user's and the university's end (phase 9). `dataMode` is `"synthetic"` unless the installation allows real data and the university has a written approval in force (phase 9). It matches `frontend/features/auth/types.ts` `SessionUser`.
+`Me` is `{"userId","email","name","role","universityId","universityName","accessExpiresAt","dataMode","plan","features"}`. `accessExpiresAt` is the earlier of the user's and the university's end (phase 9). `dataMode` is `"synthetic"` unless the installation allows real data and the university has a written approval in force (phase 9). `plan` is `basic`, `pro` or `enterprise` and `features` lists what it includes (`ai`, `outcomes`, `quality`, `extraRegulators`, `sso`; phase 10, `docs/features/plans.md`). It matches `frontend/features/auth/types.ts` `SessionUser`.
 
 ### Users and audit log (`/v1`, phase 3)
 
@@ -65,13 +65,12 @@ Any signed-in user reads their own university's evidence. Changes need the Edit 
 
 Allowed files are PDF, DOCX, XLSX, JPG/JPEG, PNG and TIF/TIFF, up to `MAX_UPLOAD_MB` (20). The kind is read from the bytes and must match the extension.
 
-### Frameworks (`/v1/frameworks`, phases 4 and 5)
+### Frameworks (`/v1/frameworks`, phases 4, 5 and 10)
 
 | Method | Path | Request | Response | Errors |
 | --- | --- | --- | --- | --- |
 | `GET` | `/v1/frameworks` | none | `200 FrameworkOut[]`: `{"id","code","name","body","version","importedOn","criteriaCount","criteria":[CriterionOut]}` | |
 | `GET` | `/v1/frameworks/{id}` | none | `200 FrameworkOut` | `404 framework_not_found` |
-| `POST` | `/v1/frameworks` | `{"code","name","body","version","criteria":[{"code","standard","title","weight"?}]}` | `201 FrameworkOut`. Audits `frameworkImported`. Needs the Administer right. | `409 framework_version_exists`, `422 invalid_request`, `403 forbidden` |
 | `POST` | `/v1/frameworks/{id}/evaluate` | none | `202 {"queued","alreadyRunning"}`: one `evaluate_criterion` job per criterion not already queued or running. Audits `evaluationRequested`. Needs the Review right. | `404`, `403 forbidden` |
 
 `CriterionOut`: `{"id","code","standard","title","weight","status","evidenceIds","awaitingReview","evaluating"}`. `status` is the final status of the latest human review, `unclear` until there is one. `evidenceIds` are the codes of accepted evidence links. `awaitingReview` is true when an AI verdict is newer than the latest review.
@@ -105,6 +104,14 @@ Any signed-in user, for themselves only (EVD-3). See `docs/features/settings.md`
 | --- | --- | --- | --- | --- |
 | `POST` | `/v1/me/deletion` | none (CSRF header) | `200 {"requestedAt","completedAt","backupsClearBy","documentsDeleted","filesDeleted"}`. Carried out at once: the documents the caller created (with versions, text, vectors, links and verdicts) and their files are deleted, their name is replaced by "Deleted user" in the audit log, reviews and version uploader, and the account and its sessions are deleted. The session cookie is cleared, a confirmation email is sent, and `deletionRequested` is audited with counts only. `backupsClearBy` is the time plus `BACKUP_RETENTION_DAYS` (3). | `409 last_administrator` (the only active QA Director or University Admin), `403 csrf_invalid`, `401` |
 
+### Notifications (`/v1/notifications`, phase 10)
+
+The top bar's bell, for the signed-in person. Computed on request, stored nowhere. See `docs/features/app-shell.md`.
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/notifications` | none | `200 [{"id","kind","code","title","date","count","target"}]`. `kind`: `evidenceExpiring` and `evidenceExpired` (within 30 days, everyone), `tagsPending` (a count, the Edit right), `actionOverdue` (corrective actions not done and past due, plans with quality operations; `target` is the finding id). At most 20 of each kind. `id` is stable until what it is about changes. | `401` |
+
 ### Outcomes (`/v1`, phase 7)
 
 Everyone in the university can read these. Mapping and marks need the Edit right. Importing a programme needs the Administer right. Attainment figures are exact fractions rounded half up to one decimal; `null` means no marks yet. Method and import formats: `docs/features/outcomes.md`.
@@ -129,6 +136,34 @@ Everyone in the university can read these. Mapping and marks need the Edit right
 | `PUT` | `/v1/course-files/{id}/report` | `{"narrative","sources"?}` | `204`. The status becomes `drafted`, or `empty` if the text is empty. Audits `courseReportSaved`. Needs Edit. | `409 course_file_locked`, `422`, `403` |
 | `POST` | `/v1/course-files/{id}/report/draft` | `{"locale":"en"\|"ar"}` | `200 {"narrative","sources"}`: fixed sentences filled with the course's figures. No AI is used, and nothing is stored. Needs Edit. | `404`, `403` |
 | `POST` | `/v1/course-files/{id}/report/approve` | none | `204`. Locks the checklist, the report and the course's marks. Audits `courseReportApproved`. Needs Approve. | `409 required_items_remaining`, `409 report_not_saved`, `409 course_file_locked`, `403` |
+
+### Academics (`/v1`, phase 10)
+
+ACD-1, `docs/features/academics.md`. Every route needs the `outcomes` plan feature (`402 plan_required` otherwise) and a session; writes need the CSRF header. Another university's records are `404`.
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/programs/{id}/curriculum` | none | `200 CurriculumOut[]`, latest date first | `404 program_not_found` |
+| `POST` | `/v1/programs/{id}/curriculum` | `{"version","effectiveFrom","changes"?,"steps":[1-6 names]}` (Edit) | `201 CurriculumOut` (draft); audits `curriculumCreated` | `409 curriculum_version_exists`, `422` |
+| `PUT`, `DELETE` | `/v1/curriculum/{id}` | `PUT`: as `POST` (Edit) | `200 CurriculumOut` / `204`; audits `curriculumUpdated` / `curriculumDeleted` | `409 curriculum_not_draft`, `404 curriculum_not_found` |
+| `POST` | `/v1/curriculum/{id}/submit` | none (Edit) | `200 CurriculumOut`; audits `curriculumSubmitted` | `409 curriculum_not_draft` |
+| `POST` | `/v1/curriculum/{id}/approve-step` | none (Approve) | `200 CurriculumOut`: the next step done; the last approves the version. Audits `curriculumStepApproved` (and `curriculumApproved`) | `409 curriculum_not_submitted` |
+| `POST` | `/v1/curriculum/{id}/return` | `{"note"}` (Approve) | `200 CurriculumOut` back in draft, steps cleared; audits `curriculumReturned` | `409 curriculum_not_submitted` |
+| `GET` | `/v1/programs/{id}/questions` | none | `200 QuestionOut[]` | `403 forbidden` (External Reviewer) |
+| `POST` | `/v1/courses/{id}/questions` | `{"cloId","text","bloom","marks"}` (Edit) | `201 QuestionOut` (draft); audits `questionAdded` | `404 clo_not_found` (not a CLO of the course), `422` |
+| `PUT` | `/v1/questions/{id}` | as `POST` (author or Review right) | `200 QuestionOut`, back in draft; audits `questionUpdated` | `403`, `404 question_not_found` |
+| `POST` | `/v1/questions/{id}/review` | none (Review right, not the author) | `200 QuestionOut` reviewed; audits `questionReviewed` | `409 own_question`, `409 question_not_draft` |
+| `POST` | `/v1/questions/{id}/approve` | none (Approve) | `200 QuestionOut` approved; audits `questionApproved` | `409 question_not_reviewed` |
+| `DELETE` | `/v1/questions/{id}` | none (author's draft, or Approve) | `204`; audits `questionDeleted` | `403` |
+| `GET` | `/v1/programs/{id}/rubrics` | none | `200 RubricOut[]` | `404` |
+| `POST`, `PUT`, `DELETE` | `/v1/courses/{id}/rubrics`, `/v1/rubrics/{id}` | `{"title","criteria":[{"name","weight","cloId"?,"description"?}]}` (1-12, weights add up to 100; Edit) | `201`/`200 RubricOut`, `204`; audits `rubricSaved` / `rubricDeleted` | `422 clo_not_in_course`, `422`, `404 rubric_not_found` |
+| `GET` | `/v1/faculty` | none | `200 FacultyProfileOut[]`: filled-in profiles of accounts that are not suspended | |
+| `GET`, `PUT` | `/v1/faculty/me` | `PUT`: `{"rank","qualification","specialisation","teachingHours"` (0-80, one decimal)`,"advisees","research":[{"title","year","kind"}]}` | `200 FacultyProfileOut` (`exists: false` before the first save); `PUT` audits `facultyProfileUpdated` | `403` (External Reviewer), `422` |
+| `PUT` | `/v1/faculty/{userId}/workload-limit` | `{"workloadLimit"}` (1-80; Administer) | `200 FacultyProfileOut`; audits `workloadLimitChanged` | `404 profile_not_found` |
+| `GET` | `/v1/programs/{id}/early-warnings` | none (Review right) | `200 {"programId","passThreshold","students","warnings":[EarlyWarningOut]}`, flagged students only | `403`, `404` |
+| `POST` | `/v1/programs/{id}/early-warnings/lookup` | `{"studentId"}` (Review right) | `200 EarlyWarningOut` (flags may be empty). The ID is hashed as at marks import and not stored or logged. | `404 student_not_found` |
+
+`CurriculumOut` is `{"id","programId","version","effectiveFrom","changes","status","current","returnNote","createdBy","createdAt","submittedAt","approvedAt","steps":[{"name","done","doneBy","doneAt"}]}`. `QuestionOut` is `{"id","courseId","courseCode","cloId","cloCode","text","bloom","marks","status","authorId","author","reviewedBy","approvedBy","updatedAt"}`. `RubricOut` is `{"id","courseId","courseCode","title","criteria":[{"name","weight","cloId","cloCode","description"}],"updatedBy","updatedAt"}`. `FacultyProfileOut` is `{"userId","name","role","exists","rank","qualification","specialisation","teachingHours","workloadLimit","advisees","research","courses":[{"code","title","term","programCode"}],"updatedAt"}`. `EarlyWarningOut` is `{"code","flags":["failedCourse"|"missedAssessment"|"fallingMarks"],"level":"low"|"medium"|"high"|null,"courses":[{"code","term","average","failed","missing"}],"terms":[{"term","average"}]}`.
 
 ### Self-study (`/v1`, phase 8)
 
@@ -193,6 +228,75 @@ Everyone in the university can read these. Writes need the Edit right, except cl
 | `GET` | `/v1/actions` | none | `200 [ActionOut]`. `ActionOut` is `{"id","findingId","findingCode","title","ownerName","dueOn","status":"todo"\|"inProgress"\|"done","evidenceCode","completionNote","completedBy","completedAt","overdue"}`. | |
 | `PATCH` | `/v1/actions/{id}` | `{"status"?,"evidenceCode"?,"completionNote"?}` | `200 FindingOut` of the action's finding. Audits `actionCompleted` when it becomes done, otherwise `actionUpdated`. | `409 evidence_required` (done without an evidence code), `404 evidence_not_found`, `409 finding_closed`, `404 action_not_found`, `422`, `403` |
 
+Since phase 10 (REG-1) the list holds only the framework versions the Super Admin switched on for the university, from its allocated regulators. Universities cannot import: `POST /v1/frameworks` answers `405`. Framework versions are imported per regulator in the console (`POST /v1/platform/regulators/{id}/frameworks`) or by `app.cli import-framework FILE --regulator CODE`.
+
+### Governance and vendors (`/v1/governance`, phase 10)
+
+Gated by `GOVERNANCE_FEATURE` (`api/app/core/plans.py`; the quality plans today): without it every route answers `402 plan_required`. Everyone signed in can read; External Reviewers do not see meetings whose minutes are drafts. States (review, expiry, overdue) are computed on every read from `api/app/core/windows.py`. Writes audit codes, ids, counts and field names only. Rules: `docs/features/governance.md`, `docs/features/vendors.md`.
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/governance/people` | none | `200 [{"id","name"}]`: active and invited accounts, External Reviewers excluded, for linking members and owners. Edit right. | `403` |
+| `GET` | `/v1/governance/committees` | none | `200 [CommitteeOut]`: `{"id","name","purpose","cadence":"monthly"\|"quarterly"\|"annual","status":"active"\|"dormant","chairTitle","published","publishedBy","publishedAt","members":[{"id","name","memberRole","hasAccount"}],"meetings","lastMeeting"}` | |
+| `POST` | `/v1/governance/committees` | `{"name","purpose","cadence","status","chairTitle"}` | `201 CommitteeOut`. Edit right. Audits `committeeCreated`. | `409 committee_exists` (same name, any case), `422`, `403` |
+| `PUT` | `/v1/governance/committees/{id}` | as POST | `200 CommitteeOut`. Edit right. Audits `committeeUpdated`. | `404 committee_not_found`, `409 committee_exists` |
+| `DELETE` | `/v1/governance/committees/{id}` | none | `204`. Approve right. Audits `committeeDeleted`. | `409 committee_has_meetings`, `409 committee_has_decisions` |
+| `POST` | `/v1/governance/committees/{id}/publish`, `…/unpublish` | none | `200 CommitteeOut`. Approve right. Audits `committeePublished` / `committeeUnpublished`. | `404` |
+| `POST` | `/v1/governance/committees/{id}/members` | `{"userId"?,"name"?,"memberRole":"chair"\|"secretary"\|"member"\|"observer"}`; with `userId` the account's name is used | `201 CommitteeOut`. Edit right. Audits `memberAdded`. | `422 user_not_found` (not an account of this university, or suspended), `409 member_exists` |
+| `DELETE` | `/v1/governance/committees/{id}/members/{memberId}` | none | `200 CommitteeOut`. Edit right. Audits `memberRemoved`. | `404 member_not_found` |
+| `GET` | `/v1/governance/meetings?committeeId=` | none | `200 [MeetingOut]`: `{"id","committeeId","committeeName","heldOn","attendees","minutes","minutesStatus":"draft"\|"approved","createdBy","updatedAt","approvedBy","approvedAt","actions":[ActionOut]}`, newest first | |
+| `POST` | `/v1/governance/meetings` | `{"committeeId","heldOn","attendees" (0–500),"minutes" (≤ 20,000)}` | `201 MeetingOut`. Edit right. Audits `meetingCreated`. | `404 committee_not_found`, `422` |
+| `PUT` | `/v1/governance/meetings/{id}` | `{"heldOn","attendees","minutes"}` | `200 MeetingOut`. Edit right, draft only. Audits `minutesSaved` (field names and the character count). | `409 minutes_approved`, `404 meeting_not_found` |
+| `DELETE` | `/v1/governance/meetings/{id}` | none | `204`. Edit right, draft only; its decisions lose the link. Audits `meetingDeleted`. | `409 minutes_approved` |
+| `POST` | `/v1/governance/meetings/{id}/approve` | none | `200 MeetingOut`. Approve right. The minutes become final. Audits `minutesApproved` (action count). | `409 minutes_approved`, `409 minutes_empty` |
+| `POST` | `/v1/governance/meetings/{id}/actions` | `{"description","ownerId"?,"ownerName"?,"dueOn"}` | `201 MeetingOut`. Edit right, draft only. Audits `meetingActionAdded`. | `409 minutes_approved`, `422 user_not_found` |
+| `GET` | `/v1/governance/actions?overdue=true` | none | `200 [ActionOut]`: `{"id","meetingId","committeeId","committeeName","heldOn","description","ownerName","mine","dueOn","status":"todo"\|"done","overdue","doneBy","doneAt"}`. `overdue=true`: not done and past due (the dashboard). | |
+| `PATCH` | `/v1/governance/actions/{id}` | any of `{"description","ownerId","ownerName","dueOn","status"}` | `200 MeetingOut`. `status` alone: the Edit right or the action's linked owner, at any time (audits `meetingActionDone` or `meetingActionUpdated`). Other fields: the Edit right, draft minutes only (audits `meetingActionUpdated`). | `403`, `409 minutes_approved`, `404 action_not_found` |
+| `GET` | `/v1/governance/policies` | none | `200 [PolicyOut]`: `{"id","code","title","ownerName","ownerId","category","published","publishedBy","publishedAt","reviewState":"draft"\|"current"\|"reviewDue"\|"overdue","current":VersionOut\|null,"draft":VersionOut\|null,"versions":[VersionOut]}`; `VersionOut` `{"id","version","summary","evidenceCode","reviewDue","status":"draft"\|"approved"\|"superseded","draftedBy","createdAt","approvedBy","approvedAt"}` | |
+| `POST` | `/v1/governance/policies` | `{"title","ownerId"?,"ownerName"?,"category","firstVersion":{"version","summary" (≤ 2,000),"evidenceCode"? (EV-…),"reviewDue"}}` | `201 PolicyOut` with code `POL-…`. Edit right. Audits `policyCreated`. | `404 evidence_not_found`, `422` |
+| `PUT` | `/v1/governance/policies/{id}` | `{"title","ownerId"?,"ownerName"?,"category"}` | `200 PolicyOut`. Edit right. Audits `policyUpdated`. | `404 policy_not_found` |
+| `DELETE` | `/v1/governance/policies/{id}` | none | `204`. Edit right; only a policy never approved. Audits `policyDeleted`. | `409 policy_approved` |
+| `POST` | `/v1/governance/policies/{id}/versions` | `{"version","summary","evidenceCode"?,"reviewDue"}` | `201 PolicyOut`. Edit right. Audits `policyVersionDrafted`. | `409 draft_exists`, `409 version_exists`, `404 evidence_not_found` |
+| `PUT` | `/v1/governance/policy-versions/{id}` | as above | `200 PolicyOut`. Edit right, draft only. Audits `policyVersionDrafted` (field names). | `409 version_not_draft`, `409 version_exists` |
+| `POST` | `/v1/governance/policy-versions/{id}/approve` | none | `200 PolicyOut`. Approve right. The draft is in force; the previous version is superseded. Audits `policyVersionApproved`. | `409 version_not_draft` |
+| `POST` | `/v1/governance/policies/{id}/publish`, `…/unpublish` | none | `200 PolicyOut`. Approve right. Audits `policyPublished` / `policyUnpublished`. | `409 policy_not_approved` (publish without a version in force) |
+| `GET` | `/v1/governance/decisions` | none | `200 [DecisionOut]`: `{"id","code","committeeId","committeeName","meetingId","meetingDate","decidedOn","summary","rationale","recordedBy","createdAt"}` | |
+| `POST` | `/v1/governance/decisions` | `{"committeeId","meetingId"?,"decidedOn","summary" (≤ 1,000),"rationale" (≤ 2,000)}` | `201 DecisionOut` with code `D-…`. Edit right. Audits `decisionRecorded`. | `422 meeting_not_in_committee`, `404 committee_not_found` |
+| `PUT` | `/v1/governance/decisions/{id}` | as POST | `200 DecisionOut`. Edit right. Audits `decisionUpdated`. | `404 decision_not_found` |
+| `GET` | `/v1/governance/vendors` | none | `200 [VendorOut]`: `{"id","name","service","ownerName","ownerId","risk","dueDiligence":"pending"\|"complete"\|"expired","dueDiligenceOn","dueDiligenceExpiresOn","contractEnd","contractState":"none"\|"active"\|"ending"\|"ended","nextReview","reviewOverdue","notes","updatedAt"}` | |
+| `POST` | `/v1/governance/vendors` | `{"name","service","ownerId"?,"ownerName"?,"risk","dueDiligence":"pending"\|"complete","dueDiligenceOn" (required when complete),"contractEnd"?,"nextReview","notes"}` | `201 VendorOut`. Edit right. Audits `vendorAdded`. | `409 vendor_exists`, `422` |
+| `PUT` | `/v1/governance/vendors/{id}` | as POST | `200 VendorOut`. Edit right. Audits `vendorUpdated`. | `404 vendor_not_found`, `409 vendor_exists` |
+| `DELETE` | `/v1/governance/vendors/{id}` | none | `204`. Approve right. Audits `vendorRemoved`. | `404` |
+| `GET` | `/v1/governance/transparency` | none | `200 {"enabled","contact","slug","updatedBy","updatedAt"}` (off until an administrator switches it on) | |
+| `PUT` | `/v1/governance/transparency` | `{"enabled","contact"}`; a contact email is required to switch on | `200` as GET. Administer right. Audits `transparencyChanged` (whether it is on and whether the contact changed, never the address). | `422`, `403` |
+
+### Public transparency page (`/v1/public/transparency`, phase 10)
+
+No session. Rate limited to 60 reads per window per client address (the address is not stored).
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/public/transparency/{slug}` | none | `200 {"university","contact","policies":[{"code","title","version","approvedOn"}],"committees":[{"name","purpose","cadence","chairTitle"}]}`: only published policies with a version in force and published committees; no personal names, no accreditation status. | `404 transparency_unavailable` for an unknown slug, a suspended university, a plan without governance or a switched-off page alike; `429 rate_limited` |
+
+### Regulator (`/v1/regulator`, phase 10)
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/regulator` | none | `200 {"regulators":[{"code","name","region","scope","website","isPrimary","documents":[RegulatorDocumentOut],"frameworks":[FrameworkTemplateOut]}],"contactEmail":"info@zircomium.com"}`: the caller's university's allocated regulators, primary first. Any signed-in role. | `401` |
+| `GET` | `/v1/regulator/documents/{id}/file` | none | `200` the file (PDF or DOCX) as an attachment | `404 document_not_found` (also for a regulator the university does not have) |
+
+`RegulatorDocumentOut` is `{"id","title","edition","language":"en"|"ar"|"both","fileName","kind","sizeBytes","uploadedAt","superseded"}`. `FrameworkTemplateOut` is `{"id","code","name","body","version","criteriaCount","importedOn"}`.
+
+### Plan (`/v1/plan`, phase 10)
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/plan` | none | `200 {"plan","renewsOn","features","limits":{"maxUsers"\|null,"storageGb"},"usage":{"users","storageBytes"},"invoices":[InvoiceOut],"contactEmail":"info@zircomium.com"}`. Only sent, paid and void invoices; drafts stay in the console. | `401`, `403 forbidden` (needs Administer) |
+
+`InvoiceOut` is `{"id","number","periodStart","periodEnd","amount"` (decimal string)`,"currency","plan","status":"draft"\|"sent"\|"paid"\|"void","issuedOn","dueOn","paidOn","notes","createdAt"}`.
+
+**Plan gates (COM-1).** A route outside the university's plan answers `402 {"error":"plan_required"}`: outcomes and course files need `outcomes`; surveys, KPIs, audits, findings and actions need `quality`; `POST …/evaluate` on frameworks and criteria needs `ai`. A public survey link of a university without `quality` answers `404`. Inviting or reactivating a user beyond the plan answers `402 plan_user_limit`; an upload beyond its storage `402 plan_storage_limit`.
+
 ### Pilot readiness (`/v1/pilot`, phase 9)
 
 | Method | Path | Request | Response | Errors |
@@ -200,6 +304,35 @@ Everyone in the university can read these. Writes need the Edit right, except cl
 | `GET` | `/v1/pilot` | none | `200 {"dataMode":"synthetic"\|"real","installationAllowsRealData","universityAccessExpiresOn","approval":null\|{"approvedBy","approverRole","approvedOn","agreementRef","legalReviewRef","securityReviewRef","labelCheckRef","recordedAt"}}`, for the caller's university | `401`, `403 forbidden` (needs Administer) |
 
 The approval, its withdrawal and the university's end date are set only by the operator (`app.cli approve-real-data`, `revoke-real-data`, `set-access-end`; `docs/pilot/README.md`). They audit `realDataApproved`, `realDataRevoked` and `universityAccessChanged`.
+
+### Super Admin console (`/v1/platform`, phase 10)
+
+The zircomium Super Admin's own sign-in and session, separate from every university (REG-1, `docs/features/regulators.md`). The cookie is `__Host-eqms_platform` (`eqms_platform` without HTTPS), HttpOnly, SameSite=Strict. Every route except `link` and `verify` needs it; every write also needs the console's `X-CSRF-Token`. University sessions get `401 unauthenticated`.
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `POST` | `/v1/platform/auth/link` | `{"email"}` | `202 {"linkMinutes":15}`, always. An active Super Admin receives `${PUBLIC_URL}/platform/sign-in/verify#token=…`. | `429 rate_limited` |
+| `POST` | `/v1/platform/auth/verify` | `{"token","code"}` (6-digit authenticator code) | `200 {"adminId","email","name","csrfToken"}` and `Set-Cookie`. The link is used up, also by a wrong code; a code works once. | `400 link_invalid`, `429` |
+| `GET` | `/v1/platform/auth/me` | none | `200 {"adminId","email","name"}` | `401` |
+| `POST` | `/v1/platform/auth/csrf` | none | `200` with a new `csrfToken` | `401` |
+| `POST` | `/v1/platform/auth/logout` | none (CSRF) | `204`; audits `platformSignedOut` | `401`, `403 csrf_invalid` |
+| `GET` | `/v1/platform/regulators` | none | `200 RegulatorOut[]`: `{"id","code","name","region","scope","website","notes","documents","frameworks","universities"}` | |
+| `POST` | `/v1/platform/regulators` | `{"code","name","region","scope"?,"website"?,"notes"?}` (code `^[a-z0-9][a-z0-9-]{1,39}$`, website https or empty) | `201 RegulatorOut`; audits `regulatorAdded` | `409 regulator_code_exists`, `422` |
+| `GET`, `PATCH` | `/v1/platform/regulators/{id}` | `PATCH`: any of `name`, `region`, `scope`, `website`, `notes` | `200 RegulatorOut`; `PATCH` audits `regulatorUpdated` | `404 regulator_not_found` |
+| `POST` | `/v1/platform/regulators/{id}/documents` | multipart: `file` (PDF or DOCX, 20 MB), `title`, `language`, `edition`?, `replaces`? (a current document's id) | `201 RegulatorDocumentOut`; audits `regulatorDocumentAdded` | `413 file_too_large`, `422 file_type_not_allowed` / `file_content_mismatch`, `404` |
+| `GET` | `/v1/platform/documents/{id}/file` | none | `200` the file | `404 document_not_found` |
+| `POST` | `/v1/platform/regulators/{id}/frameworks` | the framework import JSON (ACC-1) | `201 FrameworkTemplateOut`; audits `frameworkTemplateImported` | `409 framework_version_exists`, `422` |
+| `GET` | `/v1/platform/universities` | none | `200 PlatformUniversityOut[]`: `{"id","name","slug","status","accessExpiresOn","plan","planRenewsOn","regulators":[{"regulatorId","code","name","region","isPrimary"}]}` | |
+| `POST` | `/v1/platform/universities` | `{"name","slug","primaryRegulatorId","adminEmail","adminName","plan"?}` (default `basic`) | `201 PlatformUniversityOut` with `frameworks`; the primary regulator's newest versions are switched on and the administrator is invited. Audits `universityCreated`, `regulatorAllocated`, `frameworkActivated`, `userInvited`. | `409 slug_exists`, `409 email_unavailable`, `404 regulator_not_found`, `422` |
+| `GET` | `/v1/platform/universities/{id}` | none | `200 PlatformUniversityOut` with `frameworks: [{"templateId","regulatorCode","code","name","version","active"}]`, `usage: {"users","storageBytes"}` and `invoices: [InvoiceOut]` (newest first, drafts included) | `404 university_not_found` |
+| `PUT` | `/v1/platform/universities/{id}/regulators` | `{"primaryRegulatorId","extraRegulatorIds":[]}` | `200 PlatformUniversityOut`. A removed regulator's framework copies are switched off. Audits `regulatorAllocated` / `regulatorRemoved`. | `402 plan_required` (extras on Basic), `404`, `422` |
+| `PUT` | `/v1/platform/universities/{id}/frameworks/{templateId}` | `{"active":true\|false}` | `200 PlatformUniversityOut`. On: copied into the university (or its earlier copy restored); off: hidden, reviews kept. Audits `frameworkActivated` / `frameworkDeactivated`. | `404 framework_not_found`, `409 regulator_not_allocated` |
+| `PUT` | `/v1/platform/universities/{id}/plan` | `{"plan","renewsOn"?}` | `200 PlatformUniversityOut`; audits `planChanged` | `409 plan_extras_allocated` (Basic with extras), `404`, `422` |
+| `POST` | `/v1/platform/universities/{id}/invoices` | `{"periodStart","periodEnd","amount"` (more than 0, 2 decimals)`,"currency","dueOn"?,"notes"?}` | `201 PlatformUniversityOut` with the new draft first; audits `invoiceCreated` | `404`, `422` |
+| `POST` | `/v1/platform/invoices/{id}/send` | none | `200 PlatformUniversityOut`; emails the university's administrators (University Admin, QA Director) and audits `invoiceSent` | `409 invoice_not_draft`, `409 no_billing_contact`, `404 invoice_not_found` |
+| `POST` | `/v1/platform/invoices/{id}/paid` | `{"paidOn"}` | `200 PlatformUniversityOut`; audits `invoicePaid` | `409 invoice_not_sent`, `404` |
+| `POST` | `/v1/platform/invoices/{id}/void` | none | `200 PlatformUniversityOut`; audits `invoiceVoided` | `409 invoice_closed`, `404` |
+| `GET` | `/v1/platform/activity` | none | `200 [{"id","at","actor","action","target"}]`: the 200 newest audit entries with no university (Super Admin sign-ins, catalogue changes) | |
 
 ## Implemented endpoints (web)
 
@@ -220,7 +353,10 @@ Public health probe (architecture 2.9), served by web from `app/api/health/route
 | `/sign-in` | Public. Invite-only sign-in by emailed link (AUTH-1). | `POST /api/v1/auth/link` |
 | `/sign-in/verify` | Public. Redeems the link token from the URL fragment. | `POST /api/v1/auth/verify` |
 | `/respond/[token]` | Public. Survey respondents, no sign-in. | `GET /v1/public/surveys/{token}` (server-side); answers to `/api/v1/public/surveys/{token}/responses` |
-| `/transparency` | Public. No login. Shows only accreditation status, approved policies, committees and the vendor contact. | `FRAMEWORKS`, `getPolicies`, `getCommittees` |
+| `/platform/sign-in`, `/platform/sign-in/verify` | Public. Super Admin sign-in: link, then authenticator code (REG-1). | `POST /api/v1/platform/auth/link`, `…/verify` |
+| `/pricing` | Public. The three plans and "Ask for a quote" by email; no prices (COM-1). | `PLAN_LIMITS` in `lib/constants.ts` |
+| `/transparency/[slug]` | Public. No login. A university's page, off until its administrator switches it on: published policies in force, published committees (chair's title, no names) and a contact email; no accreditation status (GOV-1). Unknown or switched off: 404. | `GET /v1/public/transparency/{slug}` (server-side) |
+| `/transparency` | Redirects to `/pricing` (the old global page read sample frameworks). | none |
 
 ## Internal pages and their data functions
 
@@ -228,24 +364,26 @@ All internal pages sit under the `(app)` route group and read data through `lib/
 
 | Route | Module | Service functions |
 | --- | --- | --- |
-| `/dashboard` | Dashboard | Signed in: `/api/v1/kpis?mine=true`, `/api/v1/findings`, `/api/v1/actions`. Other cards: `getDashboardData()` (empty) |
-| `/accreditation` | Accreditation | `getFrameworks()` (sample readiness); signed in, also `/api/v1/frameworks` (imported versions) |
-| `/accreditation/[frameworkId]` | Accreditation | `getFramework(id)`; signed in, the self-study tab uses `/api/v1/frameworks/{id}/self-study` and `/api/v1/criteria/{id}/self-study…` |
-| `/accreditation/[frameworkId]/[criterionId]` | Criterion review | `getFramework(id)`; AI suggestions from `features/accreditation/verdicts.ts`; reviews in the client store |
+| `/dashboard` | Dashboard | Signed in: `/api/v1/kpis?mine=true`, `/api/v1/findings`, `/api/v1/actions` (quality), `/api/v1/governance/actions?overdue=true` (governance). Other cards: `getDashboardData()` (empty) |
+| `/accreditation` | Accreditation | Signed in: `/api/v1/frameworks` (the versions switched on for the university). Signed out: empty state |
+| `/accreditation/[frameworkId]` | Accreditation | Signed in only (404 otherwise): `/api/v1/frameworks/{id}`, `POST …/evaluate`; the self-study tab uses `/api/v1/frameworks/{id}/self-study` and `/api/v1/criteria/{id}/self-study…` |
+| `/accreditation/[frameworkId]/[criterionId]` | Criterion review | Signed in only: `/api/v1/criteria/{id}`, `POST …/evaluate`, `POST …/reviews` (AI-2, AI-3) |
 | `/evidence` (`?id=EV-001` opens a record) | Evidence library | Signed in: `/api/v1/evidence`, `/api/v1/frameworks`. Demo: client store, starting empty |
 | `/outcomes` | Outcomes OBE | Signed in: `/api/v1/programs`, `/api/v1/programs/{id}`, `/api/v1/clos/…`, `/api/v1/courses/{id}/marks`. Signed out: empty state |
-| `/academics` | Academics | `getCurriculumVersions()`, `getBankQuestions()`, `getRubrics()`, `getFacultyProfiles()`, `getEarlyWarnings()` |
+| `/academics` | Academics | Signed in: `/api/v1/programs`, `/api/v1/programs/{id}` and its `curriculum`, `questions`, `rubrics`, `early-warnings`; `/api/v1/faculty`, `/api/v1/faculty/me`. Signed out: empty state |
 | `/course-files` (`?id=` opens a file) | Course files | Signed in: `/api/v1/course-files…`. Signed out: empty state |
 | `/course-files/[id]/print` | Course file export | `/api/v1/course-files/{id}`; print or save as PDF |
 | `/audits` (`?finding=<id>` opens a finding) | Audits and actions | Signed in: `/api/v1/audits`, `/api/v1/findings…`, `/api/v1/actions…`. Signed out: empty state |
 | `/surveys` | Surveys | Signed in: `/api/v1/surveys…`. Signed out: empty state |
 | `/kpis` | KPIs | Signed in: `/api/v1/kpis…`. Signed out: empty state |
-| `/governance` | Governance | `getCommittees()`, `getMeetings()`, `getPolicies(referenceDate?)`, `getDecisions()` |
-| `/vendors` | Vendors | `getVendors()` |
-| `/admin` | Administration (QA Director, University Admin) | Signed in: `/api/v1/users`, `/api/v1/audit-log`. Demo: client store (`users`, `auditLog`) |
+| `/governance` (`?tab=minutes`, `policies`, `decisions`, `publicPage`) | Governance | Signed in: `/api/v1/governance/committees`, `…/meetings`, `…/policies`, `…/decisions`, `…/transparency`, `…/people` (Edit right). Signed out: empty state |
+| `/vendors` | Vendors | Signed in: `/api/v1/governance/vendors`, `…/people` (Edit right). Signed out: empty state |
+| `/admin` (`?tab=plan` opens Plan and billing) | Administration (QA Director, University Admin) | Signed in: `/api/v1/users`, `/api/v1/audit-log`, `/api/v1/plan`. Demo: client store (`users`, `auditLog`) |
 | `/settings` | Settings | Profile and university from the session; preferences in the browser |
 
-`getPolicies` accepts an optional reference date (ISO string) and defaults to today. It returns each policy with its computed `reviewState`.
+| `/regulator` | Regulator (every role, read-only) | Signed in: `/api/v1/regulator`, document downloads from `/api/v1/regulator/documents/{id}/file` |
+
+The Super Admin console lives outside `(app)`, under `app/platform/(console)/`. Its layout checks `GET /v1/platform/auth/me` on the server and sends anyone without a console session to `/platform/sign-in`. Pages: `/platform/universities`, `/platform/universities/[id]`, `/platform/regulators`, `/platform/regulators/[id]`, `/platform/activity`, all reading `/api/v1/platform/*` through `features/platform/api.ts` (its own CSRF token).
 
 ## Planned endpoints
 
@@ -253,11 +391,6 @@ These are not implemented. They describe the shape a backend should expose once 
 
 | Method | Path | Purpose | Role |
 | --- | --- | --- | --- |
-| `GET` | `/api/governance/committees` | List committees | Governance readers |
-| `GET` | `/api/governance/meetings?committeeId=` | List meetings and action items | Governance readers |
-| `PATCH` | `/api/governance/meetings/{id}/actions/{actionId}` | Mark an action done | Committee secretary |
-| `GET` | `/api/governance/policies` | List policies with review state | Governance readers |
-| `GET` | `/api/vendors` | List vendors | QA Director, Quality Officer |
 | `GET` | `/api/admin/exports/{dataset}.csv` | Export `users` or `audit-log` as CSV | QA Director |
 
 Conventions for these endpoints:

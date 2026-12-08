@@ -25,6 +25,7 @@ A person can remove themselves and what they put into EQMS, and see when the las
 | Documents the person created | Deleted with every version, extracted text chunk, vector, criterion link and AI verdict quoting them. Files are removed from disk after commit. |
 | Versions they uploaded to someone else's document | The document stays. Their name on the version becomes "Deleted user". |
 | Their name in the audit log and on review decisions | Replaced by "Deleted user". The entries stay, so the history of decisions stands. |
+| Their faculty profile (phase 10) | Deleted with the account. Their name on curriculum approvals, questions and rubrics becomes "Deleted user"; the records stay. |
 | Account, sign-in links, sessions | Deleted. The email address can be invited again. |
 | Backups | Kept 3 days (`BACKUP_RETENTION_DAYS`), so no backup holds the data after `backupsClearBy`, inside the 7-day promise. For an immediate request the operator runs `backup.sh --purge-all` (`deploy/vm/OPERATIONS.md`). |
 
@@ -72,4 +73,4 @@ Kept: a `deletion_requests` row (pseudonymous user id, role, counts, dates) and 
 ## Known limits and next steps
 - An administrator cannot yet delete another person's data from Administration. Today that is the person's own action, or the operator's for a whole university.
 - `documents.owner_name` is free text ("QA Office"). If someone typed a person's name there, it is not changed.
-- Access expiry with automatic deletion 7 days later comes in phase 9 (pilot readiness).
+- Access expiry (phase 9, [pilot.md](pilot.md)) ends a person's access on a date; it does not delete their data. Their data is deleted by their own request, or with the whole university by the operator (`delete-university`). Automatic deletion after expiry is not built.

@@ -35,6 +35,8 @@ class Settings(BaseSettings):
 
     # Evidence files (EVD-1): on the VM disk outside the web root, shared read-only with the worker.
     files_root: Path = Path("/data/files")
+    # Where universities write to report an issue or ask for a regulator change (REG-1, owner decision).
+    support_email: str = "info@zircomium.com"
     max_upload_mb: int = Field(default=20, ge=1, le=100)
 
     # Email. "outbox" writes JSON lines to a local file (development only); "smtp" sends for real.

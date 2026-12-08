@@ -6,21 +6,26 @@ import { FormField } from '@/components/shared/form-field'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import type { FrameworkImport, ImportedFramework } from '@/features/accreditation/use-imported-frameworks'
+import { platformRequest } from '@/features/platform/api'
+import type { FrameworkImport, FrameworkVersion } from '@/features/platform/types'
 import { ApiError } from '@/lib/api/browser-client'
 import { useI18n } from '@/lib/i18n/i18n-context'
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024
 
 interface ImportFrameworkDialogProps {
-  onImport: (body: FrameworkImport) => Promise<ImportedFramework>
+  regulatorId: string
+  onImported: (framework: FrameworkVersion) => void
   onOpenChange: (open: boolean) => void
 }
 
-/** ACC-1: import one framework version from a JSON file. The API validates the format and refuses duplicates. */
-export function ImportFrameworkDialog({ onImport, onOpenChange }: ImportFrameworkDialogProps) {
+/**
+ * REG-1 (was ACC-1 in each university): import one framework version for a regulator from a JSON file. The
+ * API validates the format and refuses duplicates; universities use it once the Super Admin switches it on.
+ */
+export function ImportFrameworkDialog({ regulatorId, onImported, onOpenChange }: ImportFrameworkDialogProps) {
   const { dict, format } = useI18n()
-  const copy = dict.accreditation.imported
+  const copy = dict.platform.importFramework
   const [file, setFile] = useState<File | null>(null)
   const [error, setError] = useState<string | undefined>()
   const [submitting, setSubmitting] = useState(false)
@@ -36,7 +41,11 @@ export function ImportFrameworkDialog({ onImport, onOpenChange }: ImportFramewor
     }
     setSubmitting(true)
     try {
-      const created = await onImport(body)
+      const created = await platformRequest<FrameworkVersion>(`/regulators/${regulatorId}/frameworks`, {
+        method: 'POST',
+        body,
+      })
+      onImported(created)
       toast.success(format(copy.imported, { name: created.name, version: created.version, count: created.criteriaCount }))
       onOpenChange(false)
     } catch (failure) {
@@ -52,8 +61,8 @@ export function ImportFrameworkDialog({ onImport, onOpenChange }: ImportFramewor
       <DialogContent>
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <DialogHeader>
-            <DialogTitle>{copy.dialogTitle}</DialogTitle>
-            <DialogDescription>{copy.dialogDescription}</DialogDescription>
+            <DialogTitle>{copy.title}</DialogTitle>
+            <DialogDescription>{copy.description}</DialogDescription>
           </DialogHeader>
           <FormField id="framework-file" label={copy.file} error={error}>
             <Input

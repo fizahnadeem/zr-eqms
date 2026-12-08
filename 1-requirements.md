@@ -48,10 +48,10 @@ Priority: P1 demo, P2 pilot, P3 later.
 | KPI-1 | KPI library, targets, trends | Dashboard per role | P2 |
 | AUD-1 | Audits, findings, actions | Closing-the-loop history visible | P2 |
 | RSK-1 | Risk register | Heatmap and owners | P3 (deferred: not built in phase 8, see docs/features/audits.md) |
-| ACD-1 | Curriculum, question bank, faculty profiles, early warnings | Linked to outcomes and reports | P3 |
-| GOV-1 | Committees, policies, strategy, workflows, report builder | Actions tracked | P3 |
-| COM-1 | Landing, pricing, plans, invoices, super admin | Plans control features | P3 |
-| REG-1 | Regulators by region: the Super Admin keeps a catalogue of regulators (Pakistan HEC, Saudi NCAAA, UAE CAA, UK OfS and QAA, Ofqual, US institutional accreditors, ABET, AACSB, Oman OAAAQA, Qatar NCQAA) with their frameworks and rule documents, and allocates each university one primary regulator plus optional extras; changes are requested by email to info@zircomium.com, not in the app | A university sees and uses only the frameworks and rule documents of the regulators allocated to it; it cannot import or switch frameworks itself; tested across universities | P3 (phase 10) |
+| ACD-1 | Curriculum, question bank, faculty profiles, early warnings | Linked to outcomes and reports (built in phase 10 on the programmes, courses and CLOs of OBE-1; early warnings from marks, attendance and LMS signals with the LMS; `docs/features/academics.md`) | P3 |
+| GOV-1 | Committees, policies, strategy, workflows, report builder | Actions tracked (committees, minutes with actions, policy register, decision log, vendors and the public transparency page built in phase 10, `docs/features/governance.md` and `docs/features/vendors.md`; strategy, workflows and report builder planned) | P3 |
+| COM-1 | Landing, pricing, plans, invoices, super admin | Plans control features (built in phase 10: Basic, Pro, Enterprise; invoices by email, no online payment; `docs/features/plans.md`) | P3 |
+| REG-1 | Regulators by region: the Super Admin keeps a catalogue of regulators (Pakistan HEC, Saudi NCAAA, UAE CAA, UK OfS and QAA, Ofqual, US institutional accreditors, ABET, AACSB, Oman OAAAQA, Qatar NCQAA) with their frameworks and rule documents, and allocates each university one primary regulator plus optional extras; changes are requested by email to info@zircomium.com, not in the app | A university sees and uses only the frameworks and rule documents of the regulators allocated to it; it cannot import or switch frameworks itself; tested across universities | P3 (phase 10, built) |
 
 ## 1.5 Non-functional requirements
 - English and Arabic with full RTL; Urdu for surveys

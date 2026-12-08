@@ -1,0 +1,36 @@
+{
+  "program": "BSCS",
+  "curriculum": [
+    {
+      "version": "2025",
+      "effectiveFrom": "2025-09-01",
+      "changes": "Synthetic sample. Introduces the outcome-based course outlines.",
+      "steps": ["Department board", "Faculty board", "Academic council"],
+      "approved": true
+    },
+    {
+      "version": "2027",
+      "effectiveFrom": "2027-09-01",
+      "changes": "Synthetic sample. Adds a capstone project and moves Discrete Mathematics to the first year.",
+      "steps": ["Department board", "Faculty board", "Academic council"],
+      "approved": false
+    }
+  ],
+  "questions": [
+    {"course": "CS101", "clo": "CLO1", "text": "Synthetic sample. Define an algorithm and give one everyday example.", "bloom": "remember", "marks": 4, "status": "approved"},
+    {"course": "CS101", "clo": "CLO1", "text": "Synthetic sample. Trace the loop below and write the value printed after each pass.", "bloom": "apply", "marks": 8, "status": "reviewed"},
+    {"course": "CS101", "clo": "CLO2", "text": "Synthetic sample. Compare two ways of storing a list of marks and say which suits frequent insertions.", "bloom": "analyze", "marks": 10, "status": "draft"},
+    {"course": "CS201", "clo": "CLO1", "text": "Synthetic sample. Explain why binary search needs a sorted list.", "bloom": "understand", "marks": 5, "status": "approved"}
+  ],
+  "rubrics": [
+    {
+      "course": "CS201",
+      "title": "Synthetic sample: project report",
+      "criteria": [
+        {"name": "Design", "weight": 40, "clo": "CLO2", "description": "The design meets the stated requirements."},
+        {"name": "Testing", "weight": 30, "clo": "CLO2", "description": "Tests cover normal and edge cases."},
+        {"name": "Writing", "weight": 30, "clo": null, "description": "The report is clear and complete."}
+      ]
+    }
+  ]
+}

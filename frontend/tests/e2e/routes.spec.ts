@@ -10,7 +10,7 @@ test.describe('every route renders (phase 1 exit: all routes reviewed)', () => {
     })
   }
 
-  for (const route of [...APP_ROUTES, '/sign-in', '/transparency']) {
+  for (const route of [...APP_ROUTES, '/sign-in']) {
     test(`${route} in Arabic, dark, right-to-left`, async ({ page }) => {
       await useArabic(page)
       await page.emulateMedia({ colorScheme: 'dark' })
@@ -42,6 +42,14 @@ test.describe('every route renders (phase 1 exit: all routes reviewed)', () => {
       await page.goto(route)
       await expect(page.getByText(/sample data/i), route).toHaveCount(0)
     }
+  })
+
+  test('the old global transparency page goes to the plans; unknown university pages are not found (GOV-1)', async ({ page }) => {
+    await page.goto('/transparency')
+    await expect(page).toHaveURL(/\/pricing$/)
+    const response = await page.goto('/transparency/no-such-university')
+    expect(response?.status()).toBe(404)
+    await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
   })
 
   test('sample framework and survey links no longer exist', async ({ page }) => {
