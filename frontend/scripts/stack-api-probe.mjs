@@ -35,14 +35,16 @@ async function signIn(email) {
   throw new Error(`no link for ${email}`)
 }
 
-async function probe(name, expected, path, { as, method = 'GET', json, form, csrf = true, headers = {} } = {}) {
+async function probe(name, expected, path, { as, method = 'GET', json, form, csrf = true, headers = {}, redirect = 'follow', location } = {}) {
   const h = { ...headers }
   if (as) h.cookie = as.cookie
   if (as && csrf && method !== 'GET') h['x-csrf-token'] = as.csrf
   if (json !== undefined) h['content-type'] = 'application/json'
-  const res = await fetch(`${API}${path}`, { method, headers: h, body: form ?? (json !== undefined ? JSON.stringify(json) : undefined) })
+  const res = await fetch(`${API}${path}`, { method, headers: h, redirect, body: form ?? (json !== undefined ? JSON.stringify(json) : undefined) })
   const body = await res.text()
-  const ok = Array.isArray(expected) ? expected.includes(res.status) : res.status === expected
+  const statusOk = Array.isArray(expected) ? expected.includes(res.status) : res.status === expected
+  // For redirects: where it sends the browser.
+  const ok = statusOk && (location === undefined || res.headers.get('location') === location)
   if (!ok || res.status >= 500) {
     failures.push(`${name}: expected ${expected}, got ${res.status} ${body.slice(0, 160)}`)
     console.log(`FAIL - ${name}: expected ${expected}, got ${res.status} ${body.slice(0, 160)}`)
@@ -115,7 +117,8 @@ if (filename?.fileName && /[\\/]|\.\./.test(filename.fileName)) failures.push(`f
 await probe('faculty: list users', 403, '/users', { as: faculty })
 await probe('faculty: audit log', 403, '/audit-log', { as: faculty })
 await probe('faculty: invite', 403, '/users', { as: faculty, method: 'POST', json: { name: 'X', email: 'x@example.edu', role: 'qaDirector' } })
-await probe('faculty: import framework', 403, '/frameworks', { as: faculty, method: 'POST', json: {} })
+// Since REG-1 only the Super Admin console imports frameworks: the route refuses the method for everyone.
+await probe('faculty: import framework', [403, 405], '/frameworks', { as: faculty, method: 'POST', json: {} })
 const frameworks = await probe('qa: list frameworks', 200, '/frameworks', { as: qa })
 const fw = await probe('qa: framework detail', 200, `/frameworks/${frameworks[0].id}`, { as: qa })
 const criterionId = fw.standards?.[0]?.criteria?.[0]?.id ?? fw.criteria?.[0]?.id
@@ -130,6 +133,30 @@ await probe('qa: cannot change own role', [403, 409, 422], `/users/${me.id}`, { 
 await probe('qa: cannot suspend self', [403, 409, 422], `/users/${me.id}`, { as: qa, method: 'PATCH', json: { status: 'suspended' } })
 await probe('qa: invite with bad role', 422, '/users', { as: qa, method: 'POST', json: { name: 'X', email: 'x@example.edu', role: 'god' } })
 await probe('qa: invite existing address', 409, '/users', { as: qa, method: 'POST', json: { name: 'Dup', email: 'stack.faculty@example.edu', role: 'faculty' } })
+
+// Single sign-on (AUTH-3). No university here has it set up, so every start and callback is refused, without a 5xx;
+// the refusal page is told only a short reason (unavailable, expired), never anything about an account.
+const refusedAt = (reason) => `/sign-in/sso-refused?reason=${reason}`
+await probe('sso: discover an unconfigured domain', 200, '/auth/sso/discover', { method: 'POST', json: { email: 'stack.qa@example.edu' } })
+await probe('sso: discover a non-address', 200, '/auth/sso/discover', { method: 'POST', json: { email: 'not an address' } })
+await probe('sso: discover an oversized address', 422, '/auth/sso/discover', { method: 'POST', json: { email: `${'x'.repeat(400)}@example.edu` } })
+await probe('sso: start for an unconfigured domain', 303, '/auth/sso/start?domain=example.edu', { redirect: 'manual', location: refusedAt('unavailable') })
+await probe('sso: start with a hostile domain', 303, `/auth/sso/start?domain=${encodeURIComponent('../../evil.example\r\nx')}`, { redirect: 'manual', location: refusedAt('unavailable') })
+await probe('sso: forged callback', 303, '/auth/sso/callback?state=forged&code=forged', { redirect: 'manual', location: refusedAt('expired') })
+await probe('sso: callback without state or cookie', 303, '/auth/sso/callback', { redirect: 'manual', location: refusedAt('expired') })
+await probe('sso: callback with an oversized state', 303, `/auth/sso/callback?state=${'s'.repeat(5000)}&code=x`, { redirect: 'manual', location: refusedAt('expired') })
+await probe('sso: callback with a forged browser cookie', 303, '/auth/sso/callback?state=forged&code=x', {
+  redirect: 'manual', location: refusedAt('expired'), headers: { cookie: '__Host-eqms_sso=forged; eqms_sso=forged' },
+})
+await probe('sso: faculty cannot read the set-up', 403, '/sso', { as: faculty })
+await probe('sso: qa reads the set-up', 200, '/sso', { as: qa })
+await probe('sso: a university session cannot set up single sign-on', 401, `/platform/universities/${me.id}/sso`, {
+  as: qa, method: 'PUT', json: { provider: 'entra', tenant: 'common', clientId: 'x', clientSecret: 'x', domains: ['example.edu'] },
+})
+const facultyUser = users.find((u) => u.email === 'stack.faculty@example.edu')
+await probe('sso: faculty cannot clear a link', 403, `/users/${facultyUser.id}/sso-link`, { as: faculty, method: 'DELETE' })
+await probe('sso: clearing an unlinked person is refused', 409, `/users/${facultyUser.id}/sso-link`, { as: qa, method: 'DELETE' })
+await probe('sso: clearing without CSRF is refused', 403, `/users/${facultyUser.id}/sso-link`, { as: qa, method: 'DELETE', csrf: false })
 
 // Clean up what the probe created.
 for (const doc of [xss, filename]) if (doc?.id) await probe(`cleanup ${doc.id}`, 204, `/evidence/${doc.id}`, { as: qa, method: 'DELETE' })
