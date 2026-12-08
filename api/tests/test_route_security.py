@@ -31,6 +31,8 @@ PUBLIC: dict[tuple[str, str], str] = {
     ("POST", "/v1/auth/dev-sign-in"): "local quick sign-in, refused unless DEV_SIGN_IN on a local site",
     ("GET", "/v1/public/surveys/{token}"): "anonymous survey by unguessable link token",
     ("POST", "/v1/public/surveys/{token}/responses"): "anonymous survey answer; rate limited, no session to forge",
+    ("GET", "/v1/public/transparency/{slug}"): "a university's published policies and committees; rate limited, "
+    "the same 404 for unknown and switched-off pages",
     ("POST", "/v1/platform/auth/link"): "requests a Super Admin sign-in link; rate limited, same answer for everyone",
     ("POST", "/v1/platform/auth/verify"): "link token plus authenticator code for a console session; rate limited",
 }

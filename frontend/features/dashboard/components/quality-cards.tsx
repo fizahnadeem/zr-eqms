@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import type { CorrectiveAction, FindingSummary } from '@/features/audits/types'
 import { FINDING_STATUS_TONE } from '@/features/audits/utils'
 import { useSession } from '@/features/auth/session-context'
+import type { MeetingAction } from '@/features/governance/types'
 import { usePlan } from '@/features/auth/use-plan'
 import { KpiStatusBadge } from '@/features/kpis/components/kpi-status-badge'
 import type { Kpi } from '@/features/kpis/types'
@@ -18,38 +19,55 @@ import { formatDate } from '@/lib/format'
 import { interpolate } from '@/lib/i18n/dictionaries'
 import { useI18n } from '@/lib/i18n/i18n-context'
 
+interface Loop {
+  findings: FindingSummary[]
+  actions: CorrectiveAction[]
+  /** Overdue governance meeting actions (GOV-1), shown with the overdue corrective actions. */
+  meetingActions: MeetingAction[]
+}
+
 /**
- * The signed-in part of the dashboard (KPI-1 "a dashboard per role", AUD-1): the KPIs the user's role owns (QA
- * Director and University Admin see all) and the findings and actions still open. Signed out it shows `fallback`.
+ * The signed-in part of the dashboard (KPI-1 "a dashboard per role", AUD-1, GOV-1): the KPIs the user's role owns
+ * (QA Director and University Admin see all), the findings still open, and the overdue actions, corrective and from
+ * committee meetings. Each part follows the plan. Signed out it shows `fallback`.
  */
 export function QualityCards({ fallback }: { fallback: ReactNode }) {
   const session = useSession()
-  const { has } = usePlan()
-  // KPIs, findings and actions come with plans that include quality operations (phase 10).
-  if (!session || !has('quality')) return fallback
-  return <LiveQualityCards />
+  const { has, hasGovernance } = usePlan()
+  const quality = has('quality')
+  if (!session || (!quality && !hasGovernance)) return fallback
+  return <LiveQualityCards quality={quality} governance={hasGovernance} />
 }
 
-function LiveQualityCards() {
-  const kpis = useKpis(true)
-  const [loop, setLoop] = useState<{ findings: FindingSummary[]; actions: CorrectiveAction[] } | 'error' | null>(null)
+function LiveQualityCards({ quality, governance }: { quality: boolean; governance: boolean }) {
+  const [loop, setLoop] = useState<Loop | 'error' | null>(null)
 
   useEffect(() => {
     let active = true
-    Promise.all([apiRequest<FindingSummary[]>('/findings'), apiRequest<CorrectiveAction[]>('/actions')])
-      .then(([findings, actions]) => active && setLoop({ findings, actions }))
+    Promise.all([
+      quality ? apiRequest<FindingSummary[]>('/findings') : Promise.resolve([]),
+      quality ? apiRequest<CorrectiveAction[]>('/actions') : Promise.resolve([]),
+      governance ? apiRequest<MeetingAction[]>('/governance/actions?overdue=true') : Promise.resolve([]),
+    ])
+      .then(([findings, actions, meetingActions]) => active && setLoop({ findings, actions, meetingActions }))
       .catch(() => active && setLoop('error'))
     return () => {
       active = false
     }
-  }, [])
+  }, [quality, governance])
 
   return (
     <div className="grid gap-6 xl:grid-cols-2">
-      {kpis.state === 'error' ? <ErrorState onRetry={() => void kpis.reload()} /> : <MyKpisCard kpis={kpis.state === 'ready' ? kpis.kpis : null} />}
-      {loop === 'error' ? <ErrorState onRetry={() => setLoop(null)} /> : <OpenLoopCard data={loop} />}
+      {quality && <LiveKpis />}
+      {loop === 'error' ? <ErrorState onRetry={() => setLoop(null)} /> : <OpenLoopCard data={loop} quality={quality} />}
     </div>
   )
+}
+
+function LiveKpis() {
+  const kpis = useKpis(true)
+  if (kpis.state === 'error') return <ErrorState onRetry={() => void kpis.reload()} />
+  return <MyKpisCard kpis={kpis.state === 'ready' ? kpis.kpis : null} />
 }
 
 function Loading() {
@@ -97,21 +115,22 @@ function MyKpisCard({ kpis }: { kpis: Kpi[] | null }) {
   )
 }
 
-function OpenLoopCard({ data }: { data: { findings: FindingSummary[]; actions: CorrectiveAction[] } | null }) {
+function OpenLoopCard({ data, quality }: { data: Loop | null; quality: boolean }) {
   const { dict, locale } = useI18n()
   const copy = dict.dashboard.openLoop
   const open = data?.findings.filter((finding) => finding.status !== 'closed') ?? []
   const overdue = data?.actions.filter((action) => action.overdue) ?? []
+  const meetingOverdue = data?.meetingActions ?? []
   return (
     <Card data-testid="open-loop">
       <CardHeader>
         <CardTitle>{copy.title}</CardTitle>
-        <CardDescription>{interpolate(copy.summary, { findings: open.length, overdue: overdue.length })}</CardDescription>
+        <CardDescription>{interpolate(copy.summary, { findings: open.length, overdue: overdue.length + meetingOverdue.length })}</CardDescription>
       </CardHeader>
       <CardContent>
         {data === null ? (
           <Loading />
-        ) : open.length === 0 ? (
+        ) : !quality ? null : open.length === 0 ? (
           <p className="text-sm text-muted-foreground">{copy.empty}</p>
         ) : (
           <ul className="divide-y divide-border">
@@ -125,8 +144,8 @@ function OpenLoopCard({ data }: { data: { findings: FindingSummary[]; actions: C
             ))}
           </ul>
         )}
-        {overdue.length > 0 && (
-          <div className="mt-4">
+        {overdue.length + meetingOverdue.length > 0 && (
+          <div className="mt-4" data-testid="overdue-actions">
             <p className="text-sm font-medium">{copy.overdueTitle}</p>
             <ul className="mt-1 space-y-1">
               {overdue.slice(0, 5).map((action) => (
@@ -141,12 +160,33 @@ function OpenLoopCard({ data }: { data: { findings: FindingSummary[]; actions: C
                   </Link>
                 </li>
               ))}
+              {meetingOverdue.slice(0, 5).map((action) => (
+                <li key={action.id} className="text-sm">
+                  <Link href="/governance?tab=minutes" className="hover:underline">
+                    {interpolate(copy.meetingOverdueLine, {
+                      committee: action.committeeName,
+                      title: action.description,
+                      owner: action.ownerName,
+                      date: formatDate(action.dueOn, locale),
+                    })}
+                  </Link>
+                </li>
+              ))}
             </ul>
           </div>
         )}
-        <Link href="/audits" className="mt-3 inline-block text-sm font-medium text-brand underline-offset-4 hover:underline">
-          {copy.open}
-        </Link>
+        <div className="mt-3 flex flex-wrap gap-4">
+          {quality && (
+            <Link href="/audits" className="text-sm font-medium text-brand underline-offset-4 hover:underline">
+              {copy.open}
+            </Link>
+          )}
+          {meetingOverdue.length > 0 && (
+            <Link href="/governance?tab=minutes" className="text-sm font-medium text-brand underline-offset-4 hover:underline">
+              {copy.openGovernance}
+            </Link>
+          )}
+        </div>
       </CardContent>
     </Card>
   )

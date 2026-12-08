@@ -15,6 +15,11 @@ export function notificationHref(item: ApiNotification): string {
       return '/evidence'
     case 'actionOverdue':
       return item.target ? `/audits?finding=${encodeURIComponent(item.target)}` : '/audits'
+    case 'meetingActionOverdue':
+      return '/governance?tab=minutes'
+    case 'policyReviewDue':
+    case 'policyOverdue':
+      return '/governance?tab=policies'
   }
 }
 
@@ -30,6 +35,9 @@ export function toNotificationItems(
     evidenceExpired: copy.notificationExpired,
     tagsPending: copy.notificationTags,
     actionOverdue: copy.notificationActionOverdue,
+    meetingActionOverdue: copy.notificationMeetingActionOverdue,
+    policyReviewDue: copy.notificationPolicyReviewDue,
+    policyOverdue: copy.notificationPolicyOverdue,
   }
   return items.map((item) => ({
     id: item.id,

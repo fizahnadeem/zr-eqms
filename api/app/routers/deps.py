@@ -15,7 +15,7 @@ from app.core.clock import get_clock
 from app.core.config import Settings, get_settings
 from app.core.errors import ApiError
 from app.core.permissions import Right, Role, has_right
-from app.core.plans import Feature, has_feature
+from app.core.plans import Feature, has_feature, has_governance
 from app.core.principal import Principal
 from app.core.ratelimit import RateLimiter
 from app.db.session import auth_session
@@ -139,6 +139,13 @@ def require_feature(feature: Feature) -> Callable[[Principal], Coroutine[Any, An
         return principal
 
     return check
+
+
+async def require_governance(principal: CurrentPrincipal) -> Principal:
+    """Governance and vendors follow GOVERNANCE_FEATURE (app/core/plans.py); otherwise 402 plan_required."""
+    if not has_governance(principal.plan):
+        raise ApiError(402, "plan_required")
+    return principal
 
 
 # --- The Super Admin (REG-1): its own cookie and sessions, no university ---

@@ -9,7 +9,7 @@ Built in phase 2 (`api/`). The API is never public: Caddy routes to web, and web
 | Method | Path | Response | Notes |
 | --- | --- | --- | --- |
 | `GET` | `/health` | `200 {"status":"ok"}` | Docker liveness. No secret needed and no database call. |
-| `GET` | `/v1/status` | `200 {"status":"ok"\|"unavailable","database":"ok"\|"unavailable","migration":"0012"\|null}` | Readiness. |
+| `GET` | `/v1/status` | `200 {"status":"ok"\|"unavailable","database":"ok"\|"unavailable","migration":"0013"\|null}` | Readiness. |
 
 ### Sign-in (`/v1/auth`, phase 3)
 
@@ -230,6 +230,54 @@ Everyone in the university can read these. Writes need the Edit right, except cl
 
 Since phase 10 (REG-1) the list holds only the framework versions the Super Admin switched on for the university, from its allocated regulators. Universities cannot import: `POST /v1/frameworks` answers `405`. Framework versions are imported per regulator in the console (`POST /v1/platform/regulators/{id}/frameworks`) or by `app.cli import-framework FILE --regulator CODE`.
 
+### Governance and vendors (`/v1/governance`, phase 10)
+
+Gated by `GOVERNANCE_FEATURE` (`api/app/core/plans.py`; the quality plans today): without it every route answers `402 plan_required`. Everyone signed in can read; External Reviewers do not see meetings whose minutes are drafts. States (review, expiry, overdue) are computed on every read from `api/app/core/windows.py`. Writes audit codes, ids, counts and field names only. Rules: `docs/features/governance.md`, `docs/features/vendors.md`.
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/governance/people` | none | `200 [{"id","name"}]`: active and invited accounts, External Reviewers excluded, for linking members and owners. Edit right. | `403` |
+| `GET` | `/v1/governance/committees` | none | `200 [CommitteeOut]`: `{"id","name","purpose","cadence":"monthly"\|"quarterly"\|"annual","status":"active"\|"dormant","chairTitle","published","publishedBy","publishedAt","members":[{"id","name","memberRole","hasAccount"}],"meetings","lastMeeting"}` | |
+| `POST` | `/v1/governance/committees` | `{"name","purpose","cadence","status","chairTitle"}` | `201 CommitteeOut`. Edit right. Audits `committeeCreated`. | `409 committee_exists` (same name, any case), `422`, `403` |
+| `PUT` | `/v1/governance/committees/{id}` | as POST | `200 CommitteeOut`. Edit right. Audits `committeeUpdated`. | `404 committee_not_found`, `409 committee_exists` |
+| `DELETE` | `/v1/governance/committees/{id}` | none | `204`. Approve right. Audits `committeeDeleted`. | `409 committee_has_meetings`, `409 committee_has_decisions` |
+| `POST` | `/v1/governance/committees/{id}/publish`, `…/unpublish` | none | `200 CommitteeOut`. Approve right. Audits `committeePublished` / `committeeUnpublished`. | `404` |
+| `POST` | `/v1/governance/committees/{id}/members` | `{"userId"?,"name"?,"memberRole":"chair"\|"secretary"\|"member"\|"observer"}`; with `userId` the account's name is used | `201 CommitteeOut`. Edit right. Audits `memberAdded`. | `422 user_not_found` (not an account of this university, or suspended), `409 member_exists` |
+| `DELETE` | `/v1/governance/committees/{id}/members/{memberId}` | none | `200 CommitteeOut`. Edit right. Audits `memberRemoved`. | `404 member_not_found` |
+| `GET` | `/v1/governance/meetings?committeeId=` | none | `200 [MeetingOut]`: `{"id","committeeId","committeeName","heldOn","attendees","minutes","minutesStatus":"draft"\|"approved","createdBy","updatedAt","approvedBy","approvedAt","actions":[ActionOut]}`, newest first | |
+| `POST` | `/v1/governance/meetings` | `{"committeeId","heldOn","attendees" (0–500),"minutes" (≤ 20,000)}` | `201 MeetingOut`. Edit right. Audits `meetingCreated`. | `404 committee_not_found`, `422` |
+| `PUT` | `/v1/governance/meetings/{id}` | `{"heldOn","attendees","minutes"}` | `200 MeetingOut`. Edit right, draft only. Audits `minutesSaved` (field names and the character count). | `409 minutes_approved`, `404 meeting_not_found` |
+| `DELETE` | `/v1/governance/meetings/{id}` | none | `204`. Edit right, draft only; its decisions lose the link. Audits `meetingDeleted`. | `409 minutes_approved` |
+| `POST` | `/v1/governance/meetings/{id}/approve` | none | `200 MeetingOut`. Approve right. The minutes become final. Audits `minutesApproved` (action count). | `409 minutes_approved`, `409 minutes_empty` |
+| `POST` | `/v1/governance/meetings/{id}/actions` | `{"description","ownerId"?,"ownerName"?,"dueOn"}` | `201 MeetingOut`. Edit right, draft only. Audits `meetingActionAdded`. | `409 minutes_approved`, `422 user_not_found` |
+| `GET` | `/v1/governance/actions?overdue=true` | none | `200 [ActionOut]`: `{"id","meetingId","committeeId","committeeName","heldOn","description","ownerName","mine","dueOn","status":"todo"\|"done","overdue","doneBy","doneAt"}`. `overdue=true`: not done and past due (the dashboard). | |
+| `PATCH` | `/v1/governance/actions/{id}` | any of `{"description","ownerId","ownerName","dueOn","status"}` | `200 MeetingOut`. `status` alone: the Edit right or the action's linked owner, at any time (audits `meetingActionDone` or `meetingActionUpdated`). Other fields: the Edit right, draft minutes only (audits `meetingActionUpdated`). | `403`, `409 minutes_approved`, `404 action_not_found` |
+| `GET` | `/v1/governance/policies` | none | `200 [PolicyOut]`: `{"id","code","title","ownerName","ownerId","category","published","publishedBy","publishedAt","reviewState":"draft"\|"current"\|"reviewDue"\|"overdue","current":VersionOut\|null,"draft":VersionOut\|null,"versions":[VersionOut]}`; `VersionOut` `{"id","version","summary","evidenceCode","reviewDue","status":"draft"\|"approved"\|"superseded","draftedBy","createdAt","approvedBy","approvedAt"}` | |
+| `POST` | `/v1/governance/policies` | `{"title","ownerId"?,"ownerName"?,"category","firstVersion":{"version","summary" (≤ 2,000),"evidenceCode"? (EV-…),"reviewDue"}}` | `201 PolicyOut` with code `POL-…`. Edit right. Audits `policyCreated`. | `404 evidence_not_found`, `422` |
+| `PUT` | `/v1/governance/policies/{id}` | `{"title","ownerId"?,"ownerName"?,"category"}` | `200 PolicyOut`. Edit right. Audits `policyUpdated`. | `404 policy_not_found` |
+| `DELETE` | `/v1/governance/policies/{id}` | none | `204`. Edit right; only a policy never approved. Audits `policyDeleted`. | `409 policy_approved` |
+| `POST` | `/v1/governance/policies/{id}/versions` | `{"version","summary","evidenceCode"?,"reviewDue"}` | `201 PolicyOut`. Edit right. Audits `policyVersionDrafted`. | `409 draft_exists`, `409 version_exists`, `404 evidence_not_found` |
+| `PUT` | `/v1/governance/policy-versions/{id}` | as above | `200 PolicyOut`. Edit right, draft only. Audits `policyVersionDrafted` (field names). | `409 version_not_draft`, `409 version_exists` |
+| `POST` | `/v1/governance/policy-versions/{id}/approve` | none | `200 PolicyOut`. Approve right. The draft is in force; the previous version is superseded. Audits `policyVersionApproved`. | `409 version_not_draft` |
+| `POST` | `/v1/governance/policies/{id}/publish`, `…/unpublish` | none | `200 PolicyOut`. Approve right. Audits `policyPublished` / `policyUnpublished`. | `409 policy_not_approved` (publish without a version in force) |
+| `GET` | `/v1/governance/decisions` | none | `200 [DecisionOut]`: `{"id","code","committeeId","committeeName","meetingId","meetingDate","decidedOn","summary","rationale","recordedBy","createdAt"}` | |
+| `POST` | `/v1/governance/decisions` | `{"committeeId","meetingId"?,"decidedOn","summary" (≤ 1,000),"rationale" (≤ 2,000)}` | `201 DecisionOut` with code `D-…`. Edit right. Audits `decisionRecorded`. | `422 meeting_not_in_committee`, `404 committee_not_found` |
+| `PUT` | `/v1/governance/decisions/{id}` | as POST | `200 DecisionOut`. Edit right. Audits `decisionUpdated`. | `404 decision_not_found` |
+| `GET` | `/v1/governance/vendors` | none | `200 [VendorOut]`: `{"id","name","service","ownerName","ownerId","risk","dueDiligence":"pending"\|"complete"\|"expired","dueDiligenceOn","dueDiligenceExpiresOn","contractEnd","contractState":"none"\|"active"\|"ending"\|"ended","nextReview","reviewOverdue","notes","updatedAt"}` | |
+| `POST` | `/v1/governance/vendors` | `{"name","service","ownerId"?,"ownerName"?,"risk","dueDiligence":"pending"\|"complete","dueDiligenceOn" (required when complete),"contractEnd"?,"nextReview","notes"}` | `201 VendorOut`. Edit right. Audits `vendorAdded`. | `409 vendor_exists`, `422` |
+| `PUT` | `/v1/governance/vendors/{id}` | as POST | `200 VendorOut`. Edit right. Audits `vendorUpdated`. | `404 vendor_not_found`, `409 vendor_exists` |
+| `DELETE` | `/v1/governance/vendors/{id}` | none | `204`. Approve right. Audits `vendorRemoved`. | `404` |
+| `GET` | `/v1/governance/transparency` | none | `200 {"enabled","contact","slug","updatedBy","updatedAt"}` (off until an administrator switches it on) | |
+| `PUT` | `/v1/governance/transparency` | `{"enabled","contact"}`; a contact email is required to switch on | `200` as GET. Administer right. Audits `transparencyChanged` (whether it is on and whether the contact changed, never the address). | `422`, `403` |
+
+### Public transparency page (`/v1/public/transparency`, phase 10)
+
+No session. Rate limited to 60 reads per window per client address (the address is not stored).
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/public/transparency/{slug}` | none | `200 {"university","contact","policies":[{"code","title","version","approvedOn"}],"committees":[{"name","purpose","cadence","chairTitle"}]}`: only published policies with a version in force and published committees; no personal names, no accreditation status. | `404 transparency_unavailable` for an unknown slug, a suspended university, a plan without governance or a switched-off page alike; `429 rate_limited` |
+
 ### Regulator (`/v1/regulator`, phase 10)
 
 | Method | Path | Request | Response | Errors |
@@ -307,7 +355,8 @@ Public health probe (architecture 2.9), served by web from `app/api/health/route
 | `/respond/[token]` | Public. Survey respondents, no sign-in. | `GET /v1/public/surveys/{token}` (server-side); answers to `/api/v1/public/surveys/{token}/responses` |
 | `/platform/sign-in`, `/platform/sign-in/verify` | Public. Super Admin sign-in: link, then authenticator code (REG-1). | `POST /api/v1/platform/auth/link`, `…/verify` |
 | `/pricing` | Public. The three plans and "Ask for a quote" by email; no prices (COM-1). | `PLAN_LIMITS` in `lib/constants.ts` |
-| `/transparency` | Public. No login. Shows only accreditation status, approved policies, committees and the vendor contact. | `FRAMEWORKS`, `getPolicies`, `getCommittees` |
+| `/transparency/[slug]` | Public. No login. A university's page, off until its administrator switches it on: published policies in force, published committees (chair's title, no names) and a contact email; no accreditation status (GOV-1). Unknown or switched off: 404. | `GET /v1/public/transparency/{slug}` (server-side) |
+| `/transparency` | Redirects to `/pricing` (the old global page read sample frameworks). | none |
 
 ## Internal pages and their data functions
 
@@ -315,7 +364,7 @@ All internal pages sit under the `(app)` route group and read data through `lib/
 
 | Route | Module | Service functions |
 | --- | --- | --- |
-| `/dashboard` | Dashboard | Signed in: `/api/v1/kpis?mine=true`, `/api/v1/findings`, `/api/v1/actions`. Other cards: `getDashboardData()` (empty) |
+| `/dashboard` | Dashboard | Signed in: `/api/v1/kpis?mine=true`, `/api/v1/findings`, `/api/v1/actions` (quality), `/api/v1/governance/actions?overdue=true` (governance). Other cards: `getDashboardData()` (empty) |
 | `/accreditation` | Accreditation | Signed in: `/api/v1/frameworks` (the versions switched on for the university). Signed out: empty state |
 | `/accreditation/[frameworkId]` | Accreditation | Signed in only (404 otherwise): `/api/v1/frameworks/{id}`, `POST …/evaluate`; the self-study tab uses `/api/v1/frameworks/{id}/self-study` and `/api/v1/criteria/{id}/self-study…` |
 | `/accreditation/[frameworkId]/[criterionId]` | Criterion review | Signed in only: `/api/v1/criteria/{id}`, `POST …/evaluate`, `POST …/reviews` (AI-2, AI-3) |
@@ -327,8 +376,8 @@ All internal pages sit under the `(app)` route group and read data through `lib/
 | `/audits` (`?finding=<id>` opens a finding) | Audits and actions | Signed in: `/api/v1/audits`, `/api/v1/findings…`, `/api/v1/actions…`. Signed out: empty state |
 | `/surveys` | Surveys | Signed in: `/api/v1/surveys…`. Signed out: empty state |
 | `/kpis` | KPIs | Signed in: `/api/v1/kpis…`. Signed out: empty state |
-| `/governance` | Governance | `getCommittees()`, `getMeetings()`, `getPolicies(referenceDate?)`, `getDecisions()` |
-| `/vendors` | Vendors | `getVendors()` |
+| `/governance` (`?tab=minutes`, `policies`, `decisions`, `publicPage`) | Governance | Signed in: `/api/v1/governance/committees`, `…/meetings`, `…/policies`, `…/decisions`, `…/transparency`, `…/people` (Edit right). Signed out: empty state |
+| `/vendors` | Vendors | Signed in: `/api/v1/governance/vendors`, `…/people` (Edit right). Signed out: empty state |
 | `/admin` (`?tab=plan` opens Plan and billing) | Administration (QA Director, University Admin) | Signed in: `/api/v1/users`, `/api/v1/audit-log`, `/api/v1/plan`. Demo: client store (`users`, `auditLog`) |
 | `/settings` | Settings | Profile and university from the session; preferences in the browser |
 
@@ -336,19 +385,12 @@ All internal pages sit under the `(app)` route group and read data through `lib/
 
 The Super Admin console lives outside `(app)`, under `app/platform/(console)/`. Its layout checks `GET /v1/platform/auth/me` on the server and sends anyone without a console session to `/platform/sign-in`. Pages: `/platform/universities`, `/platform/universities/[id]`, `/platform/regulators`, `/platform/regulators/[id]`, `/platform/activity`, all reading `/api/v1/platform/*` through `features/platform/api.ts` (its own CSRF token).
 
-`getPolicies` accepts an optional reference date (ISO string) and defaults to today. It returns each policy with its computed `reviewState`.
-
 ## Planned endpoints
 
 These are not implemented. They describe the shape a backend should expose once a database is connected. Each resource is scoped to the caller's role.
 
 | Method | Path | Purpose | Role |
 | --- | --- | --- | --- |
-| `GET` | `/api/governance/committees` | List committees | Governance readers |
-| `GET` | `/api/governance/meetings?committeeId=` | List meetings and action items | Governance readers |
-| `PATCH` | `/api/governance/meetings/{id}/actions/{actionId}` | Mark an action done | Committee secretary |
-| `GET` | `/api/governance/policies` | List policies with review state | Governance readers |
-| `GET` | `/api/vendors` | List vendors | QA Director, Quality Officer |
 | `GET` | `/api/admin/exports/{dataset}.csv` | Export `users` or `audit-log` as CSV | QA Director |
 
 Conventions for these endpoints:

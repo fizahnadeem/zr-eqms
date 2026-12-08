@@ -4,7 +4,7 @@ export const enPlan = {
   features: {
     ai: 'AI evaluation and evidence tagging',
     outcomes: 'Outcomes, course files and academics',
-    quality: 'Surveys, KPIs, audits and actions',
+    quality: 'Surveys, KPIs, audits and actions, governance and vendors',
     extraRegulators: 'Programme accreditors beside the main regulator',
     sso: 'Single sign-on with your identity provider',
   },

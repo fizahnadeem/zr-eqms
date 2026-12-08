@@ -1,40 +1,27 @@
 export const enTransparency = {
   eyebrow: 'Quality assurance transparency',
-  title: 'How this programme keeps its quality under review',
+  title: 'How {university} keeps its quality under review',
   description:
-    'Accreditation status, approved policies and the committees that oversee them, published for students, staff and partners.',
-  accreditation: {
-    title: 'Accreditation status',
-    description: 'Criteria met, partly met, missing or unclear for each framework.',
-    statuses: {
-      met: 'Met',
-      partial: 'Partly met',
-      missing: 'Missing',
-      unclear: 'Unclear',
-    },
-  },
+    'Policies in force and the committees that oversee quality, published by the university for students, staff and partners.',
   policies: {
     title: 'Approved policies',
-    description: 'Current versions of the policies in force.',
-    version: 'Version',
-    approvedOn: 'Approved on',
+    description: 'The version of each policy currently in force.',
+    none: 'No policies are published yet.',
+    version: 'Version {version}',
+    approvedOn: 'Approved on {date}',
   },
   committees: {
     title: 'Oversight committees',
     description: 'Who reviews quality matters and how often they meet.',
-    chair: 'Chair',
-    cadence: 'Meets',
-    cadenceLabels: {
-      monthly: 'Monthly',
-      quarterly: 'Quarterly',
-      annual: 'Annually',
-    },
+    none: 'No committees are published yet.',
+    chair: 'Chaired by the {title}',
+    cadence: 'Meets {cadence}',
+    cadenceLabels: { monthly: 'monthly', quarterly: 'quarterly', annual: 'annually' },
   },
-  vendors: {
-    title: 'Suppliers and vendors',
-    description:
-      'Providers of quality-relevant services are assessed before contracting and reviewed on a fixed cycle. Ask the quality office for the current assessment summary.',
-    contactLabel: 'Email the quality office',
-    email: 'quality@zircomium.example',
+  contact: {
+    title: 'Questions',
+    description: 'For questions about these policies, the committees or the suppliers the university relies on, write to the university.',
+    label: 'Email {email}',
   },
+  footer: 'Published by the university with zircomium EQMS. Only items the university approved and published appear here.',
 }

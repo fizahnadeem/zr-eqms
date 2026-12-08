@@ -7,11 +7,14 @@ import { usePlan } from '@/features/auth/use-plan'
 import { SUPPORT_EMAIL } from '@/lib/constants'
 import { useI18n } from '@/lib/i18n/i18n-context'
 
-/** Shows the module when the university's plan includes it; otherwise says which plans do and how to change. */
-export function PlanGate({ feature, children }: { feature: PlanFeature; children: React.ReactNode }) {
+/**
+ * Shows the module when the university's plan includes it; otherwise says which plans do and how to change. A null
+ * feature means every plan (see GOVERNANCE_FEATURE in lib/constants.ts).
+ */
+export function PlanGate({ feature, children }: { feature: PlanFeature | null; children: React.ReactNode }) {
   const { dict, format } = useI18n()
   const { plan, has } = usePlan()
-  if (has(feature)) return <>{children}</>
+  if (feature === null || has(feature)) return <>{children}</>
   const copy = dict.plan.gate
   const [before, after = ''] = copy.contact.split('{email}')
 

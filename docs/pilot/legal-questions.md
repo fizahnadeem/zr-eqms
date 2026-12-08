@@ -36,3 +36,11 @@ advice: it describes what the software does, so the lawyers can decide what is a
    handed to the university first?
 9. **AI use.** Must people be told that AI suggests labels and verdicts? EQMS shows AI output as suggestions that
    a person accepts or rejects, and never decides alone.
+10. **Names in meeting minutes.** Committee minutes are free text. "Delete my data" replaces a person's name in
+    every structured field (members, owners, who approved or recorded), but not in names typed into the minutes,
+    and approved minutes are final. The editor asks writers not to enter personal data beyond attendee names. Is
+    that enough, or must erasure also reach minutes text (for example by redacting on request through the
+    operator)?
+11. **Public transparency page.** A university can publish approved policies, committees (with the chair's title,
+    no names) and a contact email at `/transparency/{slug}`. Is a university-chosen office address on a public
+    page acceptable, and does publishing need any notice?

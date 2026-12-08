@@ -1,5 +1,12 @@
 /** Matches api/app/schemas/notifications.py. Computed by the API for the signed-in person. */
-export type NotificationKind = 'evidenceExpiring' | 'evidenceExpired' | 'tagsPending' | 'actionOverdue'
+export type NotificationKind =
+  | 'evidenceExpiring'
+  | 'evidenceExpired'
+  | 'tagsPending'
+  | 'actionOverdue'
+  | 'meetingActionOverdue'
+  | 'policyReviewDue'
+  | 'policyOverdue'
 
 export interface ApiNotification {
   /** Stable while what it is about stays the same; the bell remembers read ids per person. */

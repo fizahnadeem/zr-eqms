@@ -8,6 +8,17 @@ from app.models.deletion import DeletionRequest
 from app.models.evaluation import CriterionReview, Verdict
 from app.models.evidence import Chunk, Document, DocumentVersion, EvidenceLink
 from app.models.framework import Criterion, Framework
+from app.models.governance import (
+    Committee,
+    CommitteeMember,
+    Decision,
+    Meeting,
+    MeetingAction,
+    Policy,
+    PolicyVersion,
+    TransparencySettings,
+    Vendor,
+)
 from app.models.job import Job, JobStatus
 from app.models.llm_usage import LlmUsage
 from app.models.outcomes import Clo, CloPloLink, Course, CourseFile, CourseFileItem, Mark, MarkImport, Peo, Plo, Program
@@ -40,6 +51,8 @@ __all__ = [
     "Chunk",
     "Clo",
     "CloPloLink",
+    "Committee",
+    "CommitteeMember",
     "CorrectiveAction",
     "Course",
     "CourseFile",
@@ -49,6 +62,7 @@ __all__ = [
     "CriterionTemplate",
     "CurriculumStep",
     "CurriculumVersion",
+    "Decision",
     "DeletionRequest",
     "Document",
     "DocumentVersion",
@@ -67,11 +81,15 @@ __all__ = [
     "LoginToken",
     "Mark",
     "MarkImport",
+    "Meeting",
+    "MeetingAction",
     "Peo",
     "PlatformAdmin",
     "PlatformLoginToken",
     "PlatformSession",
     "Plo",
+    "Policy",
+    "PolicyVersion",
     "Program",
     "QualityAudit",
     "RealDataApproval",
@@ -81,10 +99,12 @@ __all__ = [
     "SelfStudySection",
     "Survey",
     "SurveyResponse",
+    "TransparencySettings",
     "University",
     "UniversityRegulator",
     "User",
     "UserSession",
     "UserStatus",
+    "Vendor",
     "Verdict",
 ]

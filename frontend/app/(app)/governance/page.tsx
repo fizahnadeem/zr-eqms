@@ -1,26 +1,22 @@
+import { Suspense } from 'react'
 import { PageHeader } from '@/components/shared/page-header'
-import { EmptyState } from '@/components/shared/empty-state'
+import { PlanGate } from '@/components/shared/plan-gate'
 import { GovernanceView } from '@/features/governance/components/governance-view'
+import { GOVERNANCE_FEATURE } from '@/lib/constants'
 import { getServerDictionary } from '@/lib/i18n/server'
-import { getCommittees, getDecisions, getMeetings, getPolicies } from '@/lib/services/governance'
 
 export default async function GovernancePage() {
-  const [{ dict }, committees, meetings, policies, decisions] = await Promise.all([
-    getServerDictionary(),
-    getCommittees(),
-    getMeetings(),
-    getPolicies(),
-    getDecisions(),
-  ])
+  const { dict } = await getServerDictionary()
 
   return (
     <div className="space-y-6">
       <PageHeader title={dict.governance.title} description={dict.governance.description} />
-      {committees.length || meetings.length || policies.length || decisions.length ? (
-        <GovernanceView committees={committees} meetings={meetings} policies={policies} decisions={decisions} />
-      ) : (
-        <EmptyState title={dict.common.emptyTitle} description={dict.common.notConnected} />
-      )}
+      {/* The plan gate reads GOVERNANCE_FEATURE only, so moving governance to another plan touches no screen. */}
+      <PlanGate feature={GOVERNANCE_FEATURE}>
+        <Suspense>
+          <GovernanceView />
+        </Suspense>
+      </PlanGate>
     </div>
   )
 }

@@ -63,6 +63,15 @@ PostgreSQL 17 with pgvector. Migrations are in `api/migrations/` and are the onl
 | `platform_login_tokens` | no | `token_hash`, `admin_id`, `expires_at`, `used_at` | Phase 10. Single-use links; a wrong code uses the link up. |
 | `platform_sessions` | no | `token_hash`, `csrf_hash`, `admin_id`, `last_seen_at`, `expires_at`, `revoked_at` | Phase 10. Console sessions, same limits as university sessions. |
 | `invoices` | yes | `number` (`INV-000001`, from `invoice_number_seq`, unique), `period_start`, `period_end`, `amount` (`numeric(12,2)`, more than 0), `currency` (USD, PKR, SAR, AED, GBP, QAR, OMR, EUR), `plan`, `status` (`draft`, `sent`, `paid`, `void`), `issued_on`, `due_on`, `paid_on`, `notes`, `created_by_label` | Phase 10 (COM-1). Written only in Super Admin sessions (`platform_all`); university sessions read rows that are not drafts (`tenant_reads`). |
+| `committees` | yes | `name` (unique, case ignored), `purpose`, `cadence` (`monthly`, `quarterly`, `annual`), `status` (`active`, `dormant`), `chair_title`, `published`, `published_by`, `published_by_label`, `published_at` | Phase 10 (GOV-1). The public page shows `chair_title`, never a name. |
+| `committee_members` | yes | `committee_id`, `user_id` (optional account), `name`, `member_role` (`chair`, `secretary`, `member`, `observer`), `position` | Phase 10. |
+| `meetings` | yes | `committee_id`, `held_on`, `attendees`, `minutes` (20,000 characters at most), `minutes_status` (`draft`, `approved`), `approved_by`, `approved_by_label`, `approved_at` | Phase 10. Approved minutes are final; corrections go in the next meeting's minutes (the operator can reopen them, see `docs/features/governance.md`). Minutes text never goes in logs or the audit log. External Reviewers see approved minutes only. |
+| `meeting_actions` | yes | `meeting_id`, `description`, `owner_name`, `owner_id`, `due_on`, `status` (`todo`, `done`), `done_by`, `done_by_label`, `done_at` | Phase 10. |
+| `policies` | yes | `code` (`POL-001`, unique), `title`, `owner_name`, `owner_id`, `category`, `created_by`, `created_by_label`, published fields | Phase 10. Publishable only with an approved version in force. |
+| `policy_versions` | yes | `policy_id`, `version` (unique per policy), `summary`, `evidence_code` (an existing evidence code, optional), `review_due`, `status` (`draft`, `approved`, `superseded`), `drafted_by`, `drafted_by_label`, `approved_by`, `approved_by_label`, `approved_at` | Phase 10. At most one draft and one approved version per policy (unique partial indexes); approving a draft supersedes the current one. |
+| `decisions` | yes | `code` (`DEC-001`, unique), `committee_id`, `meeting_id` (optional, same university), `decided_on`, `summary`, `rationale`, `recorded_by`, `recorded_by_label`, `updated_at` | Phase 10. Deleting a meeting clears `meeting_id`. |
+| `vendors` | yes | `name` (unique, case ignored), `service`, `owner_name`, `owner_id`, `risk` (`low`, `medium`, `high`), `due_diligence` (`pending`, `complete`), `due_diligence_on` (required when complete), `contract_end`, `next_review`, `notes`, `updated_at` | Phase 10. "Expired" due diligence (more than 12 months old) and the contract state (ending within 90 days) are computed by the API from `api/app/core/windows.py`. |
+| `transparency_settings` | yes | `enabled` (off by default), `contact` (required when enabled), `updated_by`, `updated_by_label`, `updated_at` | Phase 10. One row per university. The public page `/transparency/{slug}` reads it with the university found by a plain lookup of `universities.slug`; an unknown slug and a switched-off page give the same 404. |
 | `audit_log` | yes | `actor_id`, `actor_label`, `action`, `target_type`, `target_id`, `details` | Append-only for every service role. `action` uses the frontend's `AUDIT_ACTIONS` names. `university_id` may be null only for actions with no tenant: `universityDeleted` (operator), and since phase 10 Super Admin sign-ins and catalogue changes, which the console's Activity page reads (`platform_reads`). Only `erase_user()` may rewrite `actor_label`, to "Deleted user". |
 
 `erase_user(user_id)` (migration 0005) is a `SECURITY DEFINER` function owned by `eqms_owner` and executable by `eqms_app`. Inside the caller's university only, it deletes the documents the person created (cascading to versions, chunks, vectors, links and verdicts), replaces their name in `audit_log`, `criterion_reviews` and `document_versions.uploaded_by_label`, deletes the user row (cascading to sign-in links and sessions) and returns the file keys to remove. Since phases 7 and 8, `services/privacy.py` also replaces the person's name in `mark_imports`, `self_study_sections`, `kpi_values`, `findings`, `corrective_actions` and `finding_events`, in the same transaction. A whole university is erased by the operator command `delete-university` (`ON DELETE CASCADE` from `universities`, then its files folder).
@@ -176,20 +185,25 @@ The API's shapes (phase 8); see `docs/API_CONTRACT.md`.
 
 ## Governance (`features/governance/types.ts`)
 
+Phase 10 (GOV-1): served by `/v1/governance/*`; the types match `api/app/schemas/governance.py`. States are computed by the API.
+
 | Entity | Key fields | Notes |
 | --- | --- | --- |
-| `Committee` | `id`, `name`, `purpose`, `chair`, `cadence`, `nextMeeting`, `status`, `members: CommitteeMember[]` | `cadence` is `monthly`, `quarterly` or `annual`. |
-| `Meeting` | `id`, `committeeId`, `date`, `attendees`, `minutesStatus`, `actions: MeetingAction[]` | `minutesStatus` is `draft` or `approved`. |
-| `MeetingAction` | `id`, `description`, `owner`, `due`, `done` | |
-| `Policy` | `id`, `title`, `owner`, `version`, `reviewDue`, `approvedOn` | |
-| `PolicyWithReview` | extends `Policy` with `reviewState` | Computed by `policyReviewState` in `features/governance/utils.ts`: `current`, `reviewDue` or `overdue`. |
-| `Decision` | `id`, `committeeId`, `date`, `summary`, `rationale` | |
+| `Committee` | `id`, `name`, `purpose`, `cadence`, `status`, `chairTitle`, `published`, `publishedBy`, `publishedAt`, `members: CommitteeMember[]`, `meetings`, `lastMeeting` | `cadence` is `monthly`, `quarterly` or `annual`; `status` is `active` or `dormant`. |
+| `CommitteeMember` | `id`, `name`, `memberRole`, `hasAccount` | `memberRole` is `chair`, `secretary`, `member` or `observer`. |
+| `Meeting` | `id`, `committeeId`, `committeeName`, `heldOn`, `attendees`, `minutes`, `minutesStatus`, `approvedBy`, `approvedAt`, `actions: MeetingAction[]` | `minutesStatus` is `draft` or `approved`; approved is final. |
+| `MeetingAction` | `id`, `meetingId`, `committeeId`, `description`, `ownerName`, `mine`, `dueOn`, `status`, `overdue`, `doneBy`, `doneAt` | `mine`: the caller is the linked owner and may mark it done. |
+| `Policy` | `id`, `code`, `title`, `ownerName`, `ownerId`, `category`, `published`, `reviewState`, `current`, `draft`, `versions: PolicyVersion[]` | `reviewState` is `draft`, `current`, `reviewDue` (within 60 days) or `overdue`. |
+| `PolicyVersion` | `id`, `version`, `summary`, `evidenceCode`, `reviewDue`, `status`, `draftedBy`, `approvedBy`, `approvedAt` | `status` is `draft`, `approved` or `superseded`. |
+| `Decision` | `id`, `code`, `committeeId`, `meetingId`, `meetingDate`, `decidedOn`, `summary`, `rationale`, `recordedBy` | |
+| `TransparencySettings` | `enabled`, `contact`, `slug`, `updatedBy`, `updatedAt` | |
+| `PublicTransparency` | university, published committees (chair title only), published policies, contact | From `GET /v1/public/transparency/{slug}`; no personal names. |
 
 ## Vendors (`features/vendors/types.ts`)
 
 | Entity | Key fields | Notes |
 | --- | --- | --- |
-| `Vendor` | `id`, `name`, `service`, `owner`, `risk: VendorRisk`, `dueDiligence: DueDiligenceStatus`, `contractEnd`, `nextReview` | `VendorRisk` is `low`, `medium` or `high`. `DueDiligenceStatus` is `complete`, `pending` or `expired`. |
+| `Vendor` | `id`, `name`, `service`, `ownerName`, `ownerId`, `risk: VendorRisk`, `dueDiligence: DueDiligenceStatus`, `dueDiligenceOn`, `dueDiligenceExpiresOn`, `contractEnd`, `contractState`, `nextReview`, `reviewOverdue`, `notes` | `VendorRisk` is `low`, `medium` or `high`. `DueDiligenceStatus` is `complete`, `pending` or `expired` (12 months after completion). `contractState` is `none`, `active`, `ending` (90 days) or `ended`. |
 
 ## Dashboard (`features/dashboard/types.ts`)
 
@@ -206,13 +220,14 @@ The API's shapes (phase 8); see `docs/API_CONTRACT.md`.
 | --- | --- | --- |
 | `AdminUser` | `id`, `name`, `email`, `role: RoleId`, `program`, `status: AdminUserStatus`, `lastActive`, `accessExpiresOn`, `accessExpired` | `AdminUserStatus` is `active`, `invited` or `suspended`. `accessExpiresOn` is the last day of access (phase 9). |
 | `PilotStatus` | `dataMode`, `installationAllowsRealData`, `universityAccessExpiresOn`, `approval` | Phase 9, from `GET /v1/pilot`. |
-| `AuditEntry` | `id`, `at`, `actor`, `action: AuditAction`, `target` | Append-only. `AuditAction` lists every audited write (80 types in `features/admin/types.ts`). |
+| `AuditEntry` | `id`, `at`, `actor`, `action: AuditAction`, `target` | Append-only. `AuditAction` lists every audited write (107 types in `features/admin/types.ts`). |
 
 ## Relationships
 
 - `Criterion.evidenceIds` → `EvidenceItem.id`
 - `CriterionTag.criterionId` → `Criterion.id`
-- `Committee.id` ← `Meeting.committeeId` and `Decision.committeeId`
+- `Committee.id` ← `Meeting.committeeId` and `Decision.committeeId`; `Meeting.id` ← `MeetingAction.meetingId` and `Decision.meetingId`
+- `PolicyVersion.evidenceCode` → `EvidenceItem.id`
 - `Survey.id` ← survey responses (server only)
 - `FindingSummary.source` → a `QualityAudit`, `Kpi` or `Survey`; `CorrectiveAction.findingId` → `FindingSummary.id`; `CorrectiveAction.evidenceCode` → `EvidenceItem.id`
 - `CourseOffering.clos` → `CloOutcome`; `CloOutcome.contributions` keys → `PloOutcome.code`
@@ -220,4 +235,4 @@ The API's shapes (phase 8); see `docs/API_CONTRACT.md`.
 
 ## Persistence status
 
-Signed in, users, the audit log, evidence, imported frameworks, AI verdicts and reviews, outcomes, course files, academics (curriculum, questions, rubrics, faculty profiles), the self-study, surveys, KPIs, audits, findings and actions plus, since phase 10, plans and invoices come from the database through the API. Every other module, and the whole app in demo mode, keeps mutable state in the client store (`lib/store/eqms-store.ts`), saved in `localStorage` under `eqms.store.v2` so edits survive reloads in that browser. Every store write goes through `updateAudited`, which appends an `AuditEntry`. The store starts empty. Settings, Privacy and data, Reset demo data clears it.
+Signed in, users, the audit log, evidence, imported frameworks, AI verdicts and reviews, outcomes, course files, academics (curriculum, questions, rubrics, faculty profiles), the self-study, surveys, KPIs, audits, findings and actions plus, since phase 10, plans and invoices, governance (committees, minutes, policies, decisions, the public page) and vendors come from the database through the API. Every other module, and the whole app in demo mode, keeps mutable state in the client store (`lib/store/eqms-store.ts`), saved in `localStorage` under `eqms.store.v2` so edits survive reloads in that browser. Every store write goes through `updateAudited`, which appends an `AuditEntry`. The store starts empty. Settings, Privacy and data, Reset demo data clears it.

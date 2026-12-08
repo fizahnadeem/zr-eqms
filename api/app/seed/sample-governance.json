@@ -1,0 +1,135 @@
+{
+  "_comment": "Synthetic governance sample for the demo university (phase 10, GOV-1). Dates are days from the day the seed runs. No real people: members are named by placeholder. The public page stays switched off; an administrator turns it on.",
+  "committees": [
+    {
+      "name": "Quality Assurance Council",
+      "purpose": "Oversees the quality cycle: self-study, KPIs, audits and the actions that follow.",
+      "cadence": "quarterly",
+      "chairTitle": "Vice Rector for Quality",
+      "published": true,
+      "members": [
+        { "name": "Sample Member A", "role": "chair" },
+        { "name": "Sample Member B", "role": "secretary" },
+        { "name": "Sample Member C", "role": "member" }
+      ]
+    },
+    {
+      "name": "Academic Board",
+      "purpose": "Approves programmes, curricula and academic regulations.",
+      "cadence": "monthly",
+      "chairTitle": "Rector",
+      "published": false,
+      "members": [
+        { "name": "Sample Member D", "role": "chair" },
+        { "name": "Sample Member E", "role": "member" }
+      ]
+    }
+  ],
+  "meetings": [
+    {
+      "committee": "Quality Assurance Council",
+      "heldOn": -40,
+      "attendees": 9,
+      "approved": true,
+      "minutes": "Sample minutes. The council reviewed the course satisfaction KPI and the internal audit plan. It agreed the actions below.",
+      "actions": [
+        { "description": "Share the survey results with programme coordinators", "owner": "QA Office", "dueOn": -10, "done": false },
+        { "description": "Schedule the spring internal audit", "owner": "QA Office", "dueOn": -20, "done": true },
+        { "description": "Draft the annual quality report", "owner": "Dean's Office", "dueOn": 45, "done": false }
+      ]
+    },
+    {
+      "committee": "Academic Board",
+      "heldOn": -5,
+      "attendees": 6,
+      "approved": false,
+      "minutes": "Sample draft minutes. The board discussed the 2027 curriculum version.",
+      "actions": [
+        { "description": "Collect department comments on the curriculum", "owner": "Programme Coordinator", "dueOn": 20, "done": false }
+      ]
+    }
+  ],
+  "policies": [
+    {
+      "title": "Quality Assurance Policy",
+      "owner": "QA Office",
+      "category": "Quality",
+      "version": "2.0",
+      "summary": "Sets the annual quality cycle and who approves each step.",
+      "reviewDue": 40,
+      "approved": true,
+      "published": true
+    },
+    {
+      "title": "Academic Integrity Policy",
+      "owner": "Dean's Office",
+      "category": "Academic",
+      "version": "1.1",
+      "summary": "Defines academic misconduct and the process for handling it.",
+      "reviewDue": 300,
+      "approved": true,
+      "published": false
+    },
+    {
+      "title": "Data Protection Policy",
+      "owner": "IT Office",
+      "category": "Information",
+      "version": "0.9",
+      "summary": "How personal data of students and staff is collected, kept and deleted.",
+      "reviewDue": 365,
+      "approved": false,
+      "published": false
+    }
+  ],
+  "decisions": [
+    {
+      "committee": "Quality Assurance Council",
+      "meeting": true,
+      "decidedOn": -40,
+      "summary": "Adopt course satisfaction as a university KPI with a target of 4.0.",
+      "rationale": "Survey results over two terms were below the regional benchmark."
+    },
+    {
+      "committee": "Academic Board",
+      "meeting": false,
+      "decidedOn": -60,
+      "summary": "Require a capstone project in every undergraduate programme from 2027.",
+      "rationale": "Employer feedback and the regulator's curriculum standard."
+    }
+  ],
+  "vendors": [
+    {
+      "name": "Sample Cloud LMS",
+      "service": "Learning management system",
+      "owner": "IT Office",
+      "risk": "high",
+      "dueDiligence": "complete",
+      "dueDiligenceOn": -400,
+      "contractEnd": 60,
+      "nextReview": -15,
+      "notes": "Holds student coursework."
+    },
+    {
+      "name": "Sample Print Services",
+      "service": "Exam printing",
+      "owner": "Registrar",
+      "risk": "medium",
+      "dueDiligence": "complete",
+      "dueDiligenceOn": -90,
+      "contractEnd": 500,
+      "nextReview": 200,
+      "notes": ""
+    },
+    {
+      "name": "Sample Catering",
+      "service": "Campus catering",
+      "owner": "Facilities",
+      "risk": "low",
+      "dueDiligence": "pending",
+      "dueDiligenceOn": null,
+      "contractEnd": null,
+      "nextReview": 120,
+      "notes": ""
+    }
+  ]
+}

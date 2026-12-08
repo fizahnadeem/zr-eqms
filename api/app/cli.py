@@ -51,15 +51,23 @@ from app.db.session import dispose_engine, system_session
 from app.models import (
     BankQuestion,
     Clo,
+    Committee,
+    CommitteeMember,
     Course,
     CurriculumStep,
     CurriculumVersion,
+    Decision,
     Kpi,
     KpiValue,
+    Meeting,
+    MeetingAction,
+    Policy,
+    PolicyVersion,
     Program,
     QualityAudit,
     Rubric,
     Survey,
+    Vendor,
 )
 from app.routers.deps import build_notifier
 from app.schemas.frameworks import FrameworkImport
@@ -88,6 +96,7 @@ SAMPLE_PROGRAM = Path(__file__).parent / "seed" / "sample-program.json"
 SAMPLE_QUALITY = Path(__file__).parent / "seed" / "sample-quality.json"
 # Synthetic curriculum versions, questions and a rubric for the demo programme (phase 10, ACD-1).
 SAMPLE_ACADEMICS = Path(__file__).parent / "seed" / "sample-academics.json"
+SAMPLE_GOVERNANCE = Path(__file__).parent / "seed" / "sample-governance.json"
 
 
 async def _university_id(slug: str) -> uuid.UUID:
@@ -157,6 +166,7 @@ async def seed_demo() -> None:
     programs = await _import_program(university_id, ProgramImport.model_validate_json(program))
     quality = await _seed_quality(university_id)
     academics = await _seed_academics(university_id)
+    governance = await _seed_governance(university_id)
     print(
         json.dumps(
             {
@@ -165,9 +175,144 @@ async def seed_demo() -> None:
                 "programsImported": programs,
                 "quality": quality,
                 "academics": academics,
+                "governance": governance,
             }
         )
     )
+
+
+async def _seed_governance(university_id: uuid.UUID) -> bool:
+    """Adds the sample committees, meetings, policies, decisions and vendors once: skipped when the university has
+    any committee. Dates are relative to today, so review and overdue states stay meaningful. The public page is
+    left switched off (an administrator turns it on)."""
+    sample = json.loads(await asyncio.to_thread(SAMPLE_GOVERNANCE.read_text, encoding="utf-8"))
+    now = utcnow()
+    today = now.date()
+    label = "Sample data"
+
+    def day(offset: int | None) -> date | None:
+        return None if offset is None else today + timedelta(days=offset)
+
+    async with system_session() as session:
+        found = await session.execute(
+            text("SELECT 1 FROM committees WHERE university_id = :u LIMIT 1"), {"u": university_id}
+        )
+        if found.first():
+            return False
+        committees: dict[str, Committee] = {}
+        for item in sample["committees"]:
+            committee = Committee(
+                university_id=university_id,
+                name=item["name"],
+                purpose=item["purpose"],
+                cadence=item["cadence"],
+                status="active",
+                chair_title=item["chairTitle"],
+                published=item["published"],
+                published_by_label=label if item["published"] else None,
+                published_at=now if item["published"] else None,
+            )
+            session.add(committee)
+            await session.flush()
+            committees[committee.name] = committee
+            for position, member in enumerate(item["members"]):
+                session.add(
+                    CommitteeMember(
+                        university_id=university_id,
+                        committee_id=committee.id,
+                        name=member["name"],
+                        member_role=member["role"],
+                        position=position,
+                    )
+                )
+        meetings: dict[str, Meeting] = {}
+        for item in sample["meetings"]:
+            meeting = Meeting(
+                university_id=university_id,
+                committee_id=committees[item["committee"]].id,
+                held_on=day(item["heldOn"]),
+                attendees=item["attendees"],
+                minutes=item["minutes"],
+                minutes_status="approved" if item["approved"] else "draft",
+                created_by_label=label,
+                updated_at=now,
+                approved_by_label=label if item["approved"] else None,
+                approved_at=now if item["approved"] else None,
+            )
+            session.add(meeting)
+            await session.flush()
+            meetings[item["committee"]] = meeting
+            for action in item["actions"]:
+                session.add(
+                    MeetingAction(
+                        university_id=university_id,
+                        meeting_id=meeting.id,
+                        description=action["description"],
+                        owner_name=action["owner"],
+                        due_on=day(action["dueOn"]),
+                        status="done" if action["done"] else "todo",
+                        done_by_label=label if action["done"] else None,
+                        done_at=now if action["done"] else None,
+                    )
+                )
+        for number, item in enumerate(sample["policies"], start=1):
+            policy = Policy(
+                university_id=university_id,
+                code=f"POL-{number:03d}",
+                title=item["title"],
+                owner_name=item["owner"],
+                category=item["category"],
+                published=item["published"],
+                published_by_label=label if item["published"] else None,
+                published_at=now if item["published"] else None,
+                created_by_label=label,
+            )
+            session.add(policy)
+            await session.flush()
+            session.add(
+                PolicyVersion(
+                    university_id=university_id,
+                    policy_id=policy.id,
+                    version=item["version"],
+                    summary=item["summary"],
+                    review_due=day(item["reviewDue"]),
+                    status="approved" if item["approved"] else "draft",
+                    drafted_by_label=label,
+                    approved_by_label=label if item["approved"] else None,
+                    approved_at=now if item["approved"] else None,
+                )
+            )
+        for number, item in enumerate(sample["decisions"], start=1):
+            session.add(
+                Decision(
+                    university_id=university_id,
+                    code=f"D-{number:03d}",
+                    committee_id=committees[item["committee"]].id,
+                    meeting_id=meetings[item["committee"]].id if item["meeting"] else None,
+                    decided_on=day(item["decidedOn"]),
+                    summary=item["summary"],
+                    rationale=item["rationale"],
+                    recorded_by_label=label,
+                    updated_at=now,
+                )
+            )
+        for item in sample["vendors"]:
+            session.add(
+                Vendor(
+                    university_id=university_id,
+                    name=item["name"],
+                    service=item["service"],
+                    owner_name=item["owner"],
+                    risk=item["risk"],
+                    due_diligence=item["dueDiligence"],
+                    due_diligence_on=day(item["dueDiligenceOn"]),
+                    contract_end=day(item["contractEnd"]),
+                    next_review=day(item["nextReview"]),
+                    notes=item["notes"],
+                    updated_at=now,
+                )
+            )
+    return True
 
 
 async def _seed_academics(university_id: uuid.UUID) -> bool:

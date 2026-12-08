@@ -18,6 +18,7 @@ from app.routers import (
     criteria,
     evidence,
     frameworks,
+    governance,
     health,
     me,
     notifications,
@@ -26,6 +27,7 @@ from app.routers import (
     plan,
     platform,
     public_surveys,
+    public_transparency,
     quality,
     regulator,
     users,
@@ -68,6 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(outcomes.router)
     app.include_router(course_files.router)
     app.include_router(academics.router)
+    app.include_router(governance.router)
     app.include_router(quality.router)
     app.include_router(pilot.router)
     app.include_router(plan.router)
@@ -75,6 +78,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(platform.auth_router)
     app.include_router(platform.router)
     app.include_router(public_surveys.router)
+    app.include_router(public_transparency.router)
 
     # Order: the request log wraps everything, so refused requests are logged too.
     app.add_middleware(ProxySecretMiddleware, secret=settings.proxy_secret.get_secret_value())

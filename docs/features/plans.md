@@ -17,7 +17,7 @@ EQMS is sold by subscription. A university's plan decides which modules it can u
 | Accreditation, criterion review and self-study, evidence library, Regulator page, administration and audit log | yes | yes | yes |
 | AI evaluation and evidence tagging (`ai`) | no | yes | yes |
 | Outcomes, course files and academics (`outcomes`) | no | yes | yes |
-| Surveys, KPIs, audits and actions (`quality`) | no | yes | yes |
+| Surveys, KPIs, audits and actions, governance and vendors (`quality`; governance through `GOVERNANCE_FEATURE`) | no | yes | yes |
 | Regulators beside the primary one (`extraRegulators`) | no | yes | yes |
 | Single sign-on (`sso`, AUTH-3, coming) | no | no | yes |
 | Users (suspended accounts do not count) | 25 | 150 | no limit |
@@ -34,7 +34,7 @@ A new university starts on Basic unless the Super Admin picks another plan when 
    2. **Send**: the invoice gets today's issue date and is emailed (English and Arabic) to every University Admin and QA Director of the university who is not suspended. With nobody to send to, it is refused ("no billing contact").
    3. **Mark paid** with the date the money arrived, or **Void** a draft or sent invoice. Paid and void invoices are closed.
 3. **University administrators** (QA Director, University Admin) open Administration → **Plan and billing**: plan, what it includes, renewal date, users and storage used against the limits, and sent invoices read-only. Changes and questions go to info@zircomium.com. The invoice email links to `/admin?tab=plan`.
-4. **Plan gates**: a page outside the plan (Outcomes, Course files, Surveys, KPIs, Audits) shows "Not in your plan", which plans include it, the contact address and a link to `/pricing`. Dashboard quality cards are hidden. Without AI, the evaluate buttons are replaced by a note. The API refuses the same calls with `402`, so hiding a button is never the only guard.
+4. **Plan gates**: a page outside the plan (Outcomes, Course files, Academics, Surveys, KPIs, Audits, Governance, Vendors) shows "Not in your plan", which plans include it, the contact address and a link to `/pricing`. Dashboard quality cards are hidden. Without AI, the evaluate buttons are replaced by a note. The API refuses the same calls with `402`, so hiding a button is never the only guard.
 5. **Limits**: inviting or reactivating a user beyond the plan's users, or uploading evidence beyond its storage, is refused with a message that says what to do.
 6. **Public pricing** (`/pricing`, no sign-in): the three plans, what each includes, and "Ask for a quote" (an email to info@zircomium.com).
 
@@ -45,7 +45,7 @@ A new university starts on Basic unless the Super Admin picks another plan when 
   - `features/auth/use-plan.ts` (`usePlan()`: the session's plan and `has(feature)`; with no session every feature is allowed, so the demo is unchanged)
   - `features/admin/components/plan-panel.tsx`
   - `features/platform/components/plan-card.tsx`, `invoices-card.tsx` (new invoice and mark paid dialogs), the plan select in `create-university-dialog.tsx` and the plan column in `universities-view.tsx`
-- Gated pages: `app/(app)/{outcomes,course-files,academics,surveys,kpis,audits}/page.tsx`; `features/dashboard/components/quality-cards.tsx`; evaluate buttons in `live-framework-detail.tsx` and `live-criterion-review.tsx`
+- Gated pages: `app/(app)/{outcomes,course-files,academics,surveys,kpis,audits,governance,vendors}/page.tsx`; `features/dashboard/components/quality-cards.tsx`; evaluate buttons in `live-framework-detail.tsx` and `live-criterion-review.tsx`
 - Errors shown: `plan_user_limit` in the invite dialog, `plan_storage_limit` in the upload dialog, `plan_extras_allocated`, `plan_required` and `no_billing_contact` in the console
 - i18n: `lib/i18n/{en,ar}/plan.ts`, console text in `lib/i18n/{en,ar}/platform.ts`
 
@@ -56,7 +56,7 @@ A new university starts on Basic unless the Super Admin picks another plan when 
   - `POST /v1/platform/universities/{id}/invoices`
   - `POST /v1/platform/invoices/{id}/send`, `/paid`, `/void`
   - `GET /v1/auth/me` carries `plan` and `features`
-- Gates: `require_feature(Feature.X)` in `api/app/routers/deps.py` answers `402 {"error":"plan_required"}`. Outcomes, course files and academics are gated per router, quality routes one by one (self-study stays open), `/evaluate` on frameworks and criteria needs `ai`. A public survey link of a university without `quality` answers `404`, like an unknown link. The worker does not queue AI analysis for Basic (`analysis_status` stays empty).
+- Gates: `require_feature(Feature.X)` in `api/app/routers/deps.py` answers `402 {"error":"plan_required"}`. Outcomes, course files and academics are gated per router, quality routes one by one (self-study stays open), `/evaluate` on frameworks and criteria needs `ai`. A public survey link of a university without `quality` answers `404`, like an unknown link. Governance and vendors (GOV-1) are gated by `require_governance`, which reads `GOVERNANCE_FEATURE` (quality today, owner decision phase 10); the public transparency page of a university without it answers `404`. To move governance to Basic, set `GOVERNANCE_FEATURE = None` in `api/app/core/plans.py` and `null` in `frontend/lib/constants.ts`: no route or screen changes. The worker does not queue AI analysis for Basic (`analysis_status` stays empty).
 - Limits: `services/billing.py` `check_seat` (in invite and reactivation) and `check_storage` (in upload and new version) answer `402 plan_user_limit` / `402 plan_storage_limit`.
 - Tables (migration 0011): `universities.plan`, `universities.plan_renews_on`; `invoices`; sequence `invoice_number_seq`.
 - Who can change what: the plan changes only through `set_university_plan(university, plan, renews_on)`, a `SECURITY DEFINER` function that refuses unless `app.platform = 'on'` (a Super Admin session). The operator command `seed-demo` sets plans as the owner role. Invoices: Super Admin sessions do everything (`platform_all`); university sessions read only invoices that are not drafts (`tenant_reads`).

@@ -69,6 +69,22 @@ async def erase_me(
         "UPDATE bank_questions SET reviewed_by_label = :label WHERE reviewed_by = :id",
         "UPDATE bank_questions SET approved_by_label = :label WHERE approved_by = :id",
         "UPDATE rubrics SET updated_by_label = :label WHERE updated_by = :id",
+        # Governance and vendors (migration 0013). The account links clear themselves (ON DELETE SET NULL). Names
+        # typed into minutes text are not found here (docs/features/governance.md, Known limits).
+        "UPDATE committees SET published_by_label = :label WHERE published_by = :id",
+        "UPDATE committee_members SET name = :label WHERE user_id = :id",
+        "UPDATE meetings SET created_by_label = :label WHERE created_by = :id",
+        "UPDATE meetings SET approved_by_label = :label WHERE approved_by = :id",
+        "UPDATE meeting_actions SET owner_name = :label WHERE owner_id = :id",
+        "UPDATE meeting_actions SET done_by_label = :label WHERE done_by = :id",
+        "UPDATE policies SET owner_name = :label WHERE owner_id = :id",
+        "UPDATE policies SET published_by_label = :label WHERE published_by = :id",
+        "UPDATE policies SET created_by_label = :label WHERE created_by = :id",
+        "UPDATE policy_versions SET drafted_by_label = :label WHERE drafted_by = :id",
+        "UPDATE policy_versions SET approved_by_label = :label WHERE approved_by = :id",
+        "UPDATE decisions SET recorded_by_label = :label WHERE recorded_by = :id",
+        "UPDATE vendors SET owner_name = :label WHERE owner_id = :id",
+        "UPDATE transparency_settings SET updated_by_label = :label WHERE updated_by = :id",
     ):
         await session.execute(text(statement), {"label": DELETED_LABEL, "id": actor.user_id})
     rows = await session.execute(text("SELECT storage_key FROM erase_user(:id)"), {"id": actor.user_id})

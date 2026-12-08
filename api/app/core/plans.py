@@ -37,6 +37,12 @@ PLANS: dict[str, Plan] = {
 PLAN_CODES = tuple(PLANS)
 
 
+# Governance and vendors (GOV-1) come with the quality feature (owner decision, phase 10). Every governance route,
+# the public transparency page and the screens read only this: None would open governance to every plan, Basic
+# included, without touching routes or screens. Mirrored in frontend/lib/constants.ts GOVERNANCE_FEATURE.
+GOVERNANCE_FEATURE: Feature | None = Feature.QUALITY
+
+
 def plan_for(code: str) -> Plan:
     # An unknown code (never written by the app; the column has a check constraint) gets the smallest plan.
     return PLANS.get(code, PLANS["basic"])
@@ -48,3 +54,7 @@ def has_feature(plan_code: str, feature: Feature) -> bool:
 
 def storage_bytes(plan_code: str) -> int:
     return plan_for(plan_code).storage_gb * 1024**3
+
+
+def has_governance(plan_code: str) -> bool:
+    return GOVERNANCE_FEATURE is None or has_feature(plan_code, GOVERNANCE_FEATURE)

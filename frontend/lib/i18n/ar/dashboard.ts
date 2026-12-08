@@ -64,6 +64,8 @@ export const arDashboard: typeof enDashboard = {
     empty: 'لا توجد ملاحظات مفتوحة.',
     overdueTitle: 'الإجراءات المتأخرة',
     overdueLine: '{code} · {title} ({owner}، الاستحقاق {date})',
+    meetingOverdueLine: '{committee} · {title} ({owner}، الاستحقاق {date})',
+    openGovernance: 'فتح الحوكمة',
     open: 'فتح التدقيق والإجراءات',
   },
   accepted: 'مقبول',
