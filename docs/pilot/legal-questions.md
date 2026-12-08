@@ -13,6 +13,7 @@ advice: it describes what the software does, so the lawyers can decide what is a
 | Text sent to AI | Vertex AI (Gemini) in the Google Cloud project, after identifiers are removed by the worker | `GCP_LOCATION`, `VERTEX_MODEL_*` |
 | Sign-in links, reminders, invitations | The SMTP provider | `SMTP_*` |
 | Survey answers | Postgres; anonymous by design (no account, no IP stored) | — |
+| Single sign-on (Enterprise, only if the university switches it on) | The university's own identity provider sends EQMS a signed token at each sign-in. EQMS keeps only the provider's stable ID for the person (`users.sso_subject`); the email in the token is used only to find the invitation, and nothing else from it is stored. The university's client secret is held encrypted. | Super Admin console, per university |
 
 ## Questions
 
@@ -49,3 +50,10 @@ advice: it describes what the software does, so the lawyers can decide what is a
 11. **Public transparency page.** A university can publish approved policies, committees (with the chair's title,
     no names) and a contact email at `/transparency/{slug}`. Is a university-chosen office address on a public
     page acceptable, and does publishing need any notice?
+12. **Identity-provider data (single sign-on).** If a university switches on single sign-on, its identity
+    provider (for example Microsoft Entra ID or Google Workspace) sends EQMS a name, an email and a stable ID each
+    time someone signs in. EQMS stores only the stable ID, uses the email once to find the person's invitation, and
+    discards the rest. Does the university's agreement with its provider allow sharing these claims with
+    zircomium? Does the data-processing agreement need to name the provider, or say that EQMS receives these
+    claims? Someone removed from the university's directory keeps EQMS access for up to 8 hours unless an
+    administrator suspends them in EQMS. Is that acceptable to the university?

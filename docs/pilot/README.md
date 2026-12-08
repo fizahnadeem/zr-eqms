@@ -33,6 +33,7 @@ data only" banner, and the evidence upload and marks import repeat it. Withdrawi
 | 5 | Security review | Software team; independent test by owner | **Internal review done**. Independent penetration test **open** | [security-review-2026-12.md](../security/security-review-2026-12.md), recorded as `securityReviewRef` |
 | 6 | Human check of AI labels and verdicts, including an Arabic reader | Owner arranges reviewers | **Open** | Sample checked and the reviewers' notes, recorded as `labelCheckRef`. See "AI label check" below |
 | 7 | Written approval for real data, signed by the university's authorised person | University, recorded by operator | **Open** (phase 9 exit test) | `pilot-status <slug>` shows `"dataMode": "real"` |
+| 8 | Only if the university will use single sign-on: one supervised sign-in against its real identity provider (Optional mode, a real staff account), before switching to Required | Owner, with the university's IT contact | **Open** (built and tested against a stand-in only) | Date and provider type in the pilot notes; [sso.md](../features/sso.md), OPERATIONS.md section 11 |
 
 ## AI label check (item 6)
 

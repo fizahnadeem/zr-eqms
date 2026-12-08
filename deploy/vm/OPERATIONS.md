@@ -9,10 +9,11 @@ Email, deletion, backups, monitoring, releases and the acceptance run. This page
 | Restore for real | `backup/restore.sh <file>` | when needed |
 | Health, containers, out-of-memory kills, disk, memory, backup age, job queue | `monitor/monitor.sh` | every 5 minutes (`eqms-monitor.timer`) |
 | Release a tag; go back | `scripts/release.sh <tag>`, `scripts/rollback.sh` | per release |
-| Email uploaders whose evidence expires within 30 days, and people whose access ends within 7 days | `scripts/reminders.sh` | daily 07:00 (`eqms-reminders.timer`) |
+| Email uploaders whose evidence expires within 30 days, people whose access ends within 7 days, and Super Admins when a single sign-on client secret ends within 30 or 7 days | `scripts/reminders.sh` | daily 07:00 (`eqms-reminders.timer`) |
 | Delete a whole university | `python -m app.cli delete-university` | on request |
 | End a university's access; record or withdraw the written approval for real data | `python -m app.cli set-access-end`, `approve-real-data`, `revoke-real-data`, `pilot-status` (section 9) | pilot start and end |
 | Add a zircomium Super Admin, or give one a new authenticator key; import a regulator's framework version | `python -m app.cli add-platform-admin`, `import-framework --regulator` (section 10) | when staff join; when a regulator publishes a version |
+| Create, keep and rotate the encryption key for stored secrets; check that every encrypted value decrypts | `SECRET_ENCRYPTION_KEY` in `.env`; `python -m app.cli rotate-encryption-key`, `check-secrets` (section 11) | before the first deploy of phase 10; yearly or when staff leave |
 | Demo acceptance (phase 6 exit test) | `scripts/acceptance.sh` | before inviting anyone, after each release |
 
 All scripts run from `deploy/vm` and read `deploy/vm/.env`.
@@ -77,7 +78,7 @@ Spacemail delivered 10 to 15 minutes late in the HR agent's rehearsal. Sign-in l
 | Encryption | AES-256 with a key derived (PBKDF2, 600,000 iterations) from `/srv/zr/backups/.backup-password` (mode 600; the HR agent's backups use the same file). |
 | Where | `/srv/zr/backups/eqms/` on the VM disk, with a SHA-256 file per backup. No disk snapshots (rule 3.2.6). |
 | Retention | 3 days (`BACKUP_RETENTION_DAYS`, at most 7). Deleted data leaves every backup within 3 days. |
-| Test | `test-restore.sh` restores the newest backup into `eqms_restore_test`, compares row counts and checks that row-level security came back and that every stored file key is in the archive. Then it drops the scratch database. |
+| Test | `test-restore.sh` restores the newest backup into `eqms_restore_test`, compares row counts and checks that row-level security came back and that every stored file key is in the archive. Since phase 10 it also runs `check-secrets` on the scratch copy and fails unless every encrypted value decrypts with the keys in `.env` (section 11). Then it drops the scratch database. |
 
 Set up (you, on the VM, once):
 ```sh
@@ -204,3 +205,45 @@ Details: `docs/features/regulators.md`.
   also be set from the server as `eqms_owner`: `UPDATE universities SET plan = 'pro' WHERE slug = '…'`.
 - **Universities ask for changes by email** (info@zircomium.com). Make them in the console; the university sees
   each change in its audit log.
+
+## 11. Encryption key for stored secrets, and single sign-on (phase 10)
+SSO client secrets and Super Admin authenticator keys are stored encrypted (AES-256-GCM). The key is not in the
+database or in backups. Details: `docs/features/sso.md`, Key management.
+
+- **Create it before the first deploy of phase 10** (you, on the VM). The API and migrate will not start without it:
+  ```sh
+  cd /srv/zr/agents/eqms/deploy/vm
+  grep -q '^SECRET_ENCRYPTION_KEY=.' .env || echo "SECRET_ENCRYPTION_KEY=$(openssl rand -base64 32)" | sudo tee -a .env >/dev/null
+  sudo chmod 600 .env
+  ```
+  Copy the value into the password manager next to the backup password. Never paste it into chat, a ticket or a
+  commit. On the first start, migrate encrypts the existing authenticator keys (`encrypt-secrets`); it prints
+  counts only.
+- **Check.** `docker compose run --rm --no-deps migrate python -m app.cli check-secrets` prints how many values
+  there are and whether each decrypts (counts only). `test-restore.sh` does the same on every weekly restore test.
+- **Rotate** (yearly, or when someone who knew the key leaves):
+  1. In `.env`, set `SECRET_ENCRYPTION_KEY_PREVIOUS` to the current key and `SECRET_ENCRYPTION_KEY` to a new
+     `openssl rand -base64 32`. Then `docker compose up -d --no-build api`.
+  2. `docker compose run --rm --no-deps migrate python -m app.cli rotate-encryption-key`. This re-encrypts every
+     value in one transaction, and the audit log records `encryptionKeyRotated` with counts.
+  3. Keep the previous key in `.env` and the password manager for at least the backup retention period (3 days)
+     plus a week, so a restore of an older backup still decrypts. Then remove `SECRET_ENCRYPTION_KEY_PREVIOUS` and
+     restart api.
+- **If the key is lost.**
+  - No university data is lost.
+  - Generate a new key. The Super Admin re-enters each university's SSO client secret in the console.
+  - Each Super Admin gets a new authenticator key with `add-platform-admin … --reset-code`.
+  - Until then SSO fails, and administrators still sign in by emailed link.
+- **Restoring.** A backup decrypts only with the key in use when it was taken. If the restore test fails on
+  `check-secrets`, put the matching previous key in `SECRET_ENCRYPTION_KEY_PREVIOUS`.
+- **Single sign-on outbound traffic.** The API makes HTTPS calls (port 443) only to a configured university's
+  identity provider. There is no new firewall rule: it uses the existing `egress` network. The calls refuse private
+  and metadata addresses and redirects.
+- **Secret reminders.** `reminders.sh` also runs `send-sso-secret-reminders`, which emails every active Super Admin
+  30 and 7 days before a university's client secret ends. Renew it at the provider and enter the new one in the
+  console.
+- **Never on the VM:** `SSO_TEST_HOSTS`, `SSO_TEST_CA_FILE` and anything from `deploy/test/`. These are for the
+  local Dex stand-in only. `check-test-services.sh` (run by `release.sh`) fails a release that references Dex.
+- **Before a customer goes live:** with the customer's IT contact, set up their real provider in the console. Sign
+  in once with a real staff account in Optional mode, and record it in the pilot checklist. Only then switch to
+  Required, and only then can plans.md and the pricing page stop saying "coming".

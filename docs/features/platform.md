@@ -74,7 +74,11 @@ The base every feature builds on: the API and worker services, the database with
 - Logs are JSON with method, path, status and timing. They hold no bodies, prompts, document text or personal data.
 - Uvicorn's access log is off, because it includes query strings. Postgres never logs statement text.
 - Job payloads and results carry identifiers and outcomes only. Error codes are short names, never exception messages.
-- Only Caddy publishes ports. The `app` and `data` networks are internal. Only the worker (Vertex AI) and the API (SMTP on port 587 for sign-in email) reach out, through `egress`.
+- Only Caddy publishes ports. The `app` and `data` networks are internal. Only the worker (Vertex AI) and the API reach out, through `egress`. The API sends SMTP on port 587 for sign-in email, and, since phase 10, HTTPS on port 443 to identity providers for single sign-on (AUTH-3).
+  - The HTTPS calls go only to a configured university's issuer and its frozen endpoint hosts.
+  - Private, loopback, link-local (including the cloud metadata address), CGNAT and reserved addresses are refused after resolution, and the connection goes only to the checked address.
+  - No redirects are followed. Each request has a 10-second and 1 MB limit.
+  - There is no new network or firewall rule. Details in [sso.md](sso.md).
 - Deletion of a university cascades through every tenant table (`ON DELETE CASCADE`). The operator command `delete-university` also removes its files folder; backups expire within 3 days, or `backup.sh --purge-all` clears them at once (phase 6, `settings.md`).
 
 ## Tests

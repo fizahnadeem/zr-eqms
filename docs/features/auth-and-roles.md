@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Requirement IDs | AUTH-1, AUTH-2, NFR security |
+| Requirement IDs | AUTH-1, AUTH-2, AUTH-3 (single sign-on, see [sso.md](sso.md)), NFR security |
 | Phase | Frontend: 1 and 3 · Backend: 3 |
 | Status | Frontend: built · Backend: built |
 | Owner roles | Everyone; roles are assigned by University Admin or QA Director |
@@ -23,7 +23,16 @@ Invite-only sign-in by emailed link, with role-based permissions inside one univ
    4. An invalid, expired or used link shows "This link cannot be used" with a link to request a new one.
 3. **Signed in**: the top bar shows an account menu (name, email, role, university) with **Sign out**. It replaces the demo role switcher. Every screen uses the real role.
 4. **Sign out** ends the session on the server, deletes the cookie, and returns to `/sign-in`.
-5. **Demo mode** (no API, `AUTH_REQUIRED` not `true`, as in Playwright): app pages open without a session. The demo role switcher decides the role, and the sign-in page offers "Open the demo workspace".
+5. **University sign-in (AUTH-3, phase 10)**:
+   - Before sending a link, the form asks `POST /api/v1/auth/sso/discover` whether the email's domain belongs to a
+     university with single sign-on switched on. The answer depends on the domain only.
+   - If it does, the form offers **Continue with your university sign-in**, plus an emailed link:
+     - in Optional mode, **Email me a link instead**;
+     - in Required mode, **Administrators and external reviewers: email me a link**.
+   - Under Required, the API sends a link only to those roles, with the same answer for everyone.
+   - A refused university sign-in lands on `/sign-in/sso-refused`.
+   - Full detail in [sso.md](sso.md).
+6. **Demo mode** (no API, `AUTH_REQUIRED` not `true`, as in Playwright): app pages open without a session. The demo role switcher decides the role, and the sign-in page offers "Open the demo workspace".
 
 ## Roles and rights (`frontend/lib/permissions.ts`, mirrored in `api/app/core/permissions.py`)
 | Role | Edit records | Approve | Review AI verdicts | Administer |
@@ -40,7 +49,7 @@ The API enforces these rights itself. The frontend checks only decide what to sh
 **Super Admin (phase 10).** The zircomium platform owner is not one of these roles and belongs to no university. Super Admins sign in at `/platform/sign-in` with an emailed link plus a code from an authenticator app (RFC 6238), get their own session cookie (`__Host-eqms_platform`) and see only the console: regulators, universities and allocation. They cannot open a university's evidence, reviews or people, and a university session cannot reach the console. Details in [regulators.md](regulators.md).
 
 ## Frontend
-- Routes: `app/sign-in/page.tsx`, `app/sign-in/verify/page.tsx`
+- Routes: `app/sign-in/page.tsx`, `app/sign-in/verify/page.tsx`, `app/sign-in/sso-refused/page.tsx`
 - Components: `features/auth/components/sign-in-form.tsx`, `features/auth/components/verify-link.tsx`, `components/layout/user-menu.tsx`, `components/layout/role-select.tsx` (demo only)
 - Session: `lib/services/session.ts`:
   - `getSession()` forwards the cookie to `GET /v1/auth/me` from the server.
@@ -70,7 +79,8 @@ The API enforces these rights itself. The frontend checks only decide what to sh
 - **Sessions**:
   - Server-side rows in `user_sessions`, holding only hashes.
   - Cookie: `__Host-eqms_session`, or `eqms_session` when `SESSION_COOKIE_SECURE=false`. It is HttpOnly, SameSite=Lax and Secure.
-  - Idle timeout 60 minutes, absolute 12 hours.
+  - Idle timeout 60 minutes. Absolute limit: 12 hours for link sessions, and 8 hours for single sign-on sessions
+    (`SSO_SESSION_MAX_HOURS`). `user_sessions.method` records which.
   - Every request re-checks eligibility: the user is not suspended, the user's and the university's access has not expired, and the university is active. Suspending a user ends their access on their next request.
 - **CSRF**: a per-session token, stored as a hash. Every state-changing request must send it in `X-CSRF-Token`.
 - **Rate limits** (`core/ratelimit.py`):
@@ -82,11 +92,13 @@ The API enforces these rights itself. The frontend checks only decide what to sh
 - **Database roles**: sign-in runs as `eqms_auth`, which is the only role that can look up a user by email across universities. Its rights are the minimum:
   - read `universities`
   - read and update `users`
+  - read the single sign-on tables (`sso_configs`, `sso_domains`) and write `sso_logins` (phase 10)
   - write `login_tokens` and `user_sessions`
   - insert-only on `audit_log`
 
   All other API work runs as `eqms_app` under row-level security.
-- **Audit**: `signedIn` and `signedOut` (`services/audit.py`).
+- **Audit**: `signedIn` (with `details.method`: `link` or `sso`) and `signedOut` (`services/audit.py`). Single
+  sign-on adds its own actions; see [sso.md](sso.md).
 - **Operator CLI**: `python -m app.cli add-user EMAIL NAME ROLE [--university demo]` creates the first administrator. It is audited as `userInvited` by `operator`.
 
 - **Quick sign-in for local testing** (`DEV_SIGN_IN=true` in `deploy/vm/.env`): the sign-in page lists every user who can sign in, with one button each. `GET/POST /v1/auth/dev-sign-in` issues and redeems a sign-in link straight away, so the session, the activation of invited users and the `signedIn` audit entry are the real ones. The API serves it only when the flag is on, `PUBLIC_URL` is `localhost` or `*.localhost`, and `NOTIFIER=outbox`. Otherwise it answers 404 and the page shows nothing, so it cannot switch on for a real site (tests: `test_auth_units.py`, `test_auth_flow.py`). Set it back to `false`, or remove it, to test the emailed link.
@@ -112,10 +124,12 @@ The API enforces these rights itself. The frontend checks only decide what to sh
   - signed-out redirect, real emailed link (read from the outbox), single use
   - live admin writes, audit, sign out
   - faculty gets 403
+- Single sign-on: `test_sso.py` and `stack-sso-check.mjs` (against the Dex stand-in); see [sso.md](sso.md).
 - Stack crawl: `frontend/scripts/stack-crawl-check.mjs` signs in as three roles and opens every screen in both languages; it also checks the stale-tab behaviour above.
 - API probe: `frontend/scripts/stack-api-probe.mjs` (signed-out calls, forged cookies, CSRF, role limits).
 
 ## Known limits and next steps
+- Single sign-on has no provider logout signal: someone removed at the provider keeps access until their session ends (at most 8 hours). Suspending them in EQMS ends it at once.
 - The rate limiter is in memory, so it resets when the API restarts (security review O-3). That is fine for one API process. Move it to Postgres or Redis before running several.
 - Time-limited access is set in Administration since phase 9 (External Reviewers always have an end date; reminders 7 days before). See [pilot.md](pilot.md).
 - Expired `login_tokens` and `user_sessions` rows are not yet purged. Add a worker job with the data-retention work (phase 6).

@@ -74,4 +74,5 @@ Invoices hold amounts, dates, the plan and free-text notes written by zircomium;
 - No online payment, tax lines, PDF invoice or credit notes. The email and the Administration tab are the invoice.
 - A renewal date is a note; nothing happens automatically when it passes.
 - Downgrading keeps data above the new limits (users, storage, Pro modules' records). The university cannot add more until it is under the limit; nothing is deleted.
-- SSO is listed for Enterprise as "coming" (AUTH-3, design approved in principle in [sso.md](sso.md)). No identity provider is named or claimed to work until it has been tested against a customer's real provider before go-live.
+- SSO is listed for Enterprise as "coming" (AUTH-3). It is built and tested against a local stand-in provider ([sso.md](sso.md)), but no identity provider is named or claimed to work until it has been tested against a customer's real provider before go-live. Only then does "coming" change.
+- Plan gate: modes other than Off need `sso`. Without it (after a downgrade) discovery returns nothing, sign-in falls back to the emailed link, and the console's mode buttons are disabled with a note.

@@ -9,7 +9,7 @@ Built in phase 2 (`api/`). The API is never public: Caddy routes to web, and web
 | Method | Path | Response | Notes |
 | --- | --- | --- | --- |
 | `GET` | `/health` | `200 {"status":"ok"}` | Docker liveness. No secret needed and no database call. |
-| `GET` | `/v1/status` | `200 {"status":"ok"\|"unavailable","database":"ok"\|"unavailable","migration":"0013"\|null}` | Readiness. |
+| `GET` | `/v1/status` | `200 {"status":"ok"\|"unavailable","database":"ok"\|"unavailable","migration":"0015"\|null}` | Readiness. |
 
 ### Sign-in (`/v1/auth`, phase 3)
 
@@ -17,13 +17,27 @@ JSON bodies use camelCase. The session is an HttpOnly cookie (`__Host-eqms_sessi
 
 | Method | Path | Request | Response | Errors |
 | --- | --- | --- | --- | --- |
-| `POST` | `/v1/auth/link` | `{"email"}` | `202 {"linkMinutes":15}`, always, whether or not the address is invited. An invited, eligible user receives an email with `${PUBLIC_URL}/sign-in/verify#token=…`. | `429 rate_limited` (20 per IP, 5 per address, per 15 minutes) |
+| `POST` | `/v1/auth/link` | `{"email"}` | `202 {"linkMinutes":15}`, always, whether or not the address is invited. An invited, eligible user receives an email with `${PUBLIC_URL}/sign-in/verify#token=…`. Under active Required single sign-on, only External Reviewers, University Admins and QA Directors receive it; the answer is the same (phase 10). | `429 rate_limited` (20 per IP, 5 per address, per 15 minutes) |
 | `POST` | `/v1/auth/verify` | `{"token"}` | `200 Me` plus `csrfToken`, and `Set-Cookie`. The link is used up. | `400 link_invalid` (unknown, expired, used, or the user is not eligible) |
 | `GET` | `/v1/auth/me` | none | `200 Me` | `401 unauthenticated` |
 | `POST` | `/v1/auth/csrf` | none | `200 Me` with a new `csrfToken`. The old token stops working. | `401 unauthenticated` |
 | `POST` | `/v1/auth/logout` | none (CSRF header) | `204`. The session ends and the cookie is deleted. | `401`, `403 csrf_invalid` |
 
 `Me` is `{"userId","email","name","role","universityId","universityName","accessExpiresAt","dataMode","plan","features"}`. `accessExpiresAt` is the earlier of the user's and the university's end (phase 9). `dataMode` is `"synthetic"` unless the installation allows real data and the university has a written approval in force (phase 9). `plan` is `basic`, `pro` or `enterprise` and `features` lists what it includes (`ai`, `outcomes`, `quality`, `extraRegulators`, `sso`; phase 10, `docs/features/plans.md`). It matches `frontend/features/auth/types.ts` `SessionUser`.
+
+### Single sign-on (`/v1/auth/sso`, `/v1/sso`, phase 10)
+
+OpenID Connect sign-in for universities on Enterprise (AUTH-3, `docs/features/sso.md`). `discover`, `start` and
+`callback` are public. `callback` opens the same session as `verify`, with `method: "sso"` and an absolute limit of
+`SSO_SESSION_MAX_HOURS` (8).
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `POST` | `/v1/auth/sso/discover` | `{"email"}` | `200 {"sso": null \| {"mode":"optional"\|"required","startUrl":"/api/v1/auth/sso/start?domain=…"}}`, by the email's domain only. `null` for an unknown domain, a malformed address, mode Off or a plan without `sso`. | `422` (over 320 characters), `429 rate_limited` (60 per IP per 15 minutes) |
+| `GET` | `/v1/auth/sso/start?domain=` | none | `302` to the provider's authorization endpoint (state, nonce, PKCE S256), with the 10-minute `__Host-eqms_sso` cookie | refusals are `303` to `/sign-in/sso-refused?reason=unavailable` or `busy` (20 per IP per 15 minutes) |
+| `GET` | `/v1/auth/sso/callback?code=&state=` | the provider's redirect | `303` to `/dashboard` with `Set-Cookie` (session); the `eqms_sso` cookie is deleted | every refusal is audited (`ssoSignInRefused`) and answers `303` to `/sign-in/sso-refused?reason=` `unverified`, `expired`, `busy`, `unavailable` or `generic` (40 per IP per 15 minutes) |
+| `GET` | `/v1/sso` | none | `200 {"configured","provider","mode","domains","lastSuccessAt","supportEmail"}`, read-only, no client ID or secret | `401`, `403 forbidden` (needs Administer) |
+| `DELETE` | `/v1/users/{id}/sso-link` | none (CSRF) | `200 UserOut` with `ssoLinked: false`. Audits `ssoLinkCleared` and emails the person. Mode, role and sessions are unchanged. | `401`, `403`, `404 not_found`, `409 sso_not_linked` |
 
 ### Users and audit log (`/v1`, phase 3)
 
@@ -36,7 +50,7 @@ All of these need a session with the Administer right (`qaDirector` or `universi
 | `PATCH` | `/v1/users/{id}` | `{"role"?, "status"?: "active"\|"suspended", "accessExpiresOn"?: "YYYY-MM-DD"\|null}` | `200 UserOut`. Audited as `roleChanged`, `accountSuspended`, `accountReactivated` or `accessChanged` (`from`, `to`). Suspension ends open sessions. `null` removes the end date; omitted keeps it. Becoming an External Reviewer without an end applies 30 days. | `404 not_found`, `409 cannot_change_self`, `422 invalid_request`, `422 access_end_required` (reviewer without an end), `422 access_end_invalid` |
 | `GET` | `/v1/audit-log` | none | `200 AuditEntryOut[]`, the latest 200, newest first | |
 
-`UserOut` is `{"id","name","email","role","program","status","lastActive","accessExpiresOn","accessExpired"}`. `accessExpiresOn` is the last day of access, inclusive (UTC), or null. Access errors carry `"fields":["accessExpiresOn"]`. `AuditEntryOut` is `{"id","at","actor","action","target"}`. Both match `frontend/features/admin/types.ts`.
+`UserOut` is `{"id","name","email","role","program","status","lastActive","accessExpiresOn","accessExpired","ssoLinked"}`. `accessExpiresOn` is the last day of access, inclusive (UTC), or null. Access errors carry `"fields":["accessExpiresOn"]`. `AuditEntryOut` is `{"id","at","actor","action","target"}`. Both match `frontend/features/admin/types.ts`.
 
 ### Evidence (`/v1/evidence`, phase 4)
 
@@ -332,6 +346,10 @@ The zircomium Super Admin's own sign-in and session, separate from every univers
 | `POST` | `/v1/platform/invoices/{id}/send` | none | `200 PlatformUniversityOut`; emails the university's administrators (University Admin, QA Director) and audits `invoiceSent` | `409 invoice_not_draft`, `409 no_billing_contact`, `404 invoice_not_found` |
 | `POST` | `/v1/platform/invoices/{id}/paid` | `{"paidOn"}` | `200 PlatformUniversityOut`; audits `invoicePaid` | `409 invoice_not_sent`, `404` |
 | `POST` | `/v1/platform/invoices/{id}/void` | none | `200 PlatformUniversityOut`; audits `invoiceVoided` | `409 invoice_closed`, `404` |
+| `GET` | `/v1/platform/universities/{id}/sso` | none | `200 SsoConfigOut` or `200 null` when not set up. `SsoConfigOut` is `{"provider","tenant","hostedDomain","issuer","clientId","secretSet","secretSetAt","secretExpiresOn","secretExpiring","domains","endpointHosts","redirectUri","mode","lastSuccessAt","planAllows","updatedBy","updatedAt"}`; never the secret. | `404 university_not_found` |
+| `PUT` | `/v1/platform/universities/{id}/sso` | `{"provider":"entra"\|"google"\|"oidc","tenant"?,"hostedDomain"?,"issuer"?,"clientId","clientSecret"?,"secretExpiresOn"?,"domains":[]}`. A blank secret keeps the stored one. | `200 SsoConfigOut` after the discovery document was fetched and checked; the endpoints are frozen. The secret is stored encrypted. Audits `ssoConfigured` (and `ssoSecretChanged` when the secret changes). | `422` `sso_tenant_invalid`, `sso_issuer_invalid`, `sso_issuer_shared`, `sso_issuer_mismatch`, `sso_discovery_failed`, `sso_discovery_incomplete`, `sso_endpoint_not_https`, `sso_endpoint_host`, `sso_algorithm_unsupported`, `sso_hosted_domain_required`, `sso_secret_required`; `409 sso_domain_taken`; `404` |
+| `PUT` | `/v1/platform/universities/{id}/sso/mode` | `{"mode":"off"\|"optional"\|"required"}` | `200 SsoConfigOut`; audits `ssoModeChanged` | `402 plan_required` (not Off without `sso`), `409 sso_not_proven` (Required before one successful sign-in), `404 sso_not_configured` |
+| `DELETE` | `/v1/platform/universities/{id}/sso` | none | `204`; the setup and its domains are deleted, people's links kept. Audits `ssoRemoved`. | `404 sso_not_configured` |
 | `GET` | `/v1/platform/activity` | none | `200 [{"id","at","actor","action","target"}]`: the 200 newest audit entries with no university (Super Admin sign-ins, catalogue changes) | |
 
 ## Implemented endpoints (web)
@@ -350,8 +368,9 @@ Public health probe (architecture 2.9), served by web from `app/api/health/route
 
 | Route | Access | Data source |
 | --- | --- | --- |
-| `/sign-in` | Public. Invite-only sign-in by emailed link (AUTH-1). | `POST /api/v1/auth/link` |
+| `/sign-in` | Public. Invite-only sign-in by emailed link (AUTH-1), or the university's own sign-in for a configured domain (AUTH-3). | `POST /api/v1/auth/sso/discover`, `POST /api/v1/auth/link` |
 | `/sign-in/verify` | Public. Redeems the link token from the URL fragment. | `POST /api/v1/auth/verify` |
+| `/sign-in/sso-refused` | Public. Where a refused university sign-in lands; `?reason=` is one of five words, anything else shows `generic` (AUTH-3). | none |
 | `/respond/[token]` | Public. Survey respondents, no sign-in. | `GET /v1/public/surveys/{token}` (server-side); answers to `/api/v1/public/surveys/{token}/responses` |
 | `/platform/sign-in`, `/platform/sign-in/verify` | Public. Super Admin sign-in: link, then authenticator code (REG-1). | `POST /api/v1/platform/auth/link`, `…/verify` |
 | `/pricing` | Public. The three plans and "Ask for a quote" by email; no prices (COM-1). | `PLAN_LIMITS` in `lib/constants.ts` |
