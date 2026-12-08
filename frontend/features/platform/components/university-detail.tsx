@@ -16,6 +16,7 @@ import { Switch } from '@/components/ui/switch'
 import { platformRequest } from '@/features/platform/api'
 import { InvoicesCard } from '@/features/platform/components/invoices-card'
 import { PlanCard } from '@/features/platform/components/plan-card'
+import { SsoCard } from '@/features/platform/components/sso-card'
 import type { PlatformUniversity, Regulator, UniversityFramework } from '@/features/platform/types'
 import { usePlatformData } from '@/features/platform/use-platform-data'
 import { ApiError } from '@/lib/api/browser-client'
@@ -67,6 +68,7 @@ export function UniversityDetail({ id }: { id: string }) {
           onSaved={university.replace}
         />
         <InvoicesCard university={university.data} onSaved={university.replace} />
+        <SsoCard university={university.data} />
       </div>
     </>
   )

@@ -68,6 +68,12 @@ export function useAdminData() {
     await reload()
   }
 
+  /** Live only (AUTH-3): forgets the person's university sign-in account; the API emails them. */
+  async function clearSsoLink(user: AdminUser) {
+    await apiRequest(`/users/${user.id}/sso-link`, { method: 'DELETE' })
+    await reload()
+  }
+
   /** Live only (phase 9): null removes the end, which the API refuses for External Reviewers. */
   async function setAccessEnd(user: AdminUser, accessExpiresOn: string | null) {
     await apiRequest(`/users/${user.id}`, { method: 'PATCH', body: { accessExpiresOn } })
@@ -85,5 +91,6 @@ export function useAdminData() {
     changeStatus,
     invite,
     setAccessEnd,
+    clearSsoLink,
   }
 }

@@ -20,7 +20,7 @@ export const APP_ROUTES = [
   '/settings',
 ] as const
 
-export const PUBLIC_ROUTES = ['/sign-in', '/pricing', '/platform/sign-in'] as const
+export const PUBLIC_ROUTES = ['/sign-in', '/sign-in/sso-refused', '/pricing', '/platform/sign-in'] as const
 
 /** Screens whose module has no data source yet: they show the shared empty state (no sample records ship). */
 export const NOT_CONNECTED_ROUTES = ['/dashboard'] as const
