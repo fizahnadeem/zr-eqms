@@ -1,7 +1,8 @@
 """The zircomium Super Admin's accounts, sign-in links and sessions (REG-1, COM-1). Outside every university.
 
 Only the eqms_auth role reads these tables. Admins are added by the operator (app.cli add-platform-admin).
-Tokens and session ids are stored only as SHA-256 hashes; the TOTP secret is the second factor's shared key.
+Tokens and session ids are stored only as SHA-256 hashes; the TOTP secret, the second factor's shared key, is
+encrypted with SECRET_ENCRYPTION_KEY.
 """
 
 import uuid
@@ -19,7 +20,8 @@ class PlatformAdmin(IdMixin, CreatedAtMixin, Base):
 
     email: Mapped[str] = mapped_column(String(320), unique=True)
     name: Mapped[str] = mapped_column(String(200))
-    totp_secret: Mapped[str] = mapped_column(String(64))
+    # Encrypted at rest (O-7): enc1:<key id>:<nonce>:<ciphertext>, bound to this row (app/core/encryption.py).
+    totp_secret: Mapped[str] = mapped_column(String(200))
     status: Mapped[str] = mapped_column(String(20), server_default="active")
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_totp_step: Mapped[int | None] = mapped_column(BigInteger)

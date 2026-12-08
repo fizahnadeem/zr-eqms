@@ -1,6 +1,6 @@
 // Phase 10 stack check (REG-1, regulators by region), through the Super Admin console of a running stack (outbox
 // notifier). A throwaway Super Admin signs in with the emailed link and an authenticator code (computed here from
-// the secret in the database, never printed); adds a regulator, uploads a rule document and imports a framework
+// the key from the command's one-time output, never printed); adds a regulator, uploads a rule document and imports a framework
 // version; creates a university on the Basic plan with that regulator as primary. The university's first
 // administrator then sees only that regulator, downloads the document and has the framework, and Basic's gates
 // hold. Switching the framework off hides it; HEC as an extra is refused on Basic and accepted after moving to Pro
@@ -100,10 +100,15 @@ function watch(page) {
   return errors
 }
 
-// 0. A throwaway Super Admin (the command prints the key for an authenticator app; it is discarded here).
-if (cli(['add-platform-admin', OWNER, 'Check Owner']).status !== 0) fail('add-platform-admin failed')
-const secret = psql(`SELECT totp_secret FROM platform_admins WHERE email = '${OWNER}'`)
-if (!/^[A-Z2-7]{32}$/.test(secret)) fail('unexpected key format')
+// 0. A throwaway Super Admin. The command prints the authenticator key once (stderr), as for a person setting up
+// an app; the database holds it encrypted (O-7), so the check takes it from that output and keeps it in memory.
+const added = cli(['add-platform-admin', OWNER, 'Check Owner'])
+if (added.status !== 0) fail('add-platform-admin failed')
+const secret = /Authenticator key \(shown once\): ([A-Z2-7]{32})/.exec(added.stderr)?.[1] ?? ''
+if (!secret) fail('unexpected key format')
+if (!psql(`SELECT totp_secret FROM platform_admins WHERE email = '${OWNER}'`).startsWith('enc1:')) {
+  fail('the authenticator key is not encrypted at rest')
+}
 
 const browser = await chromium.launch()
 const console_ = await browser.newContext({ ignoreHTTPSErrors: true })

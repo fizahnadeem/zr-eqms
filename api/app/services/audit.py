@@ -62,6 +62,7 @@ AuditAction = Literal[
     # Regulators by region and the Super Admin console (phase 10, REG-1).
     "platformSignedIn",
     "platformSignedOut",
+    "encryptionKeyRotated",
     "regulatorAdded",
     "regulatorUpdated",
     "regulatorDocumentAdded",

@@ -13,13 +13,17 @@ dependencies = [
   "alembic>=1.14",
   # Evidence uploads (multipart/form-data).
   "python-multipart>=0.0.20",
+  # Single sign-on (AUTH-3) and encrypted secrets (security review O-7): ID token signatures, AES-GCM, and the
+  # calls to identity providers. Pinned exactly (owner, 2026-12-08); update deliberately and re-run pip-audit.
+  "cryptography==51.0.1",
+  "httpx==0.29.0",
+  "httpcore==1.0.9",
 ]
 
 [dependency-groups]
 dev = [
   "pytest>=8.3",
   "pytest-asyncio>=0.24",
-  "httpx>=0.28",
   "ruff>=0.8",
   "mypy>=1.13",
 ]

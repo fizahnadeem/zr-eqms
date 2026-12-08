@@ -34,4 +34,12 @@ tar -tzf "$work/files.tar.gz" | sed -n 's#^\./##p' | grep -v '/$' | sort > "$wor
 missing=$(comm -23 "$work/keys" "$work/files" | wc -l)
 echo "  files in backup: $(wc -l < "$work/files"); referenced but missing: $missing"
 (( missing == 0 )) || fail=1
+# Every encrypted secret (O-7, AUTH-3) must decrypt with the key in .env: a backup restores fully only with the
+# key that was in use when it was taken (OPERATIONS.md, Encryption key). Prints counts only.
+if secrets=$(compose run --rm --no-deps -T migrate python -m app.cli check-secrets --database "$SCRATCH" 2>&1); then
+  echo "  encrypted secrets: $(printf '%s' "$secrets" | tail -n1)"
+else
+  echo "  encrypted secrets: FAILED, $(printf '%s' "$secrets" | tail -n1)"
+  fail=1
+fi
 [[ $fail -eq 0 ]] && echo "PASS: $(basename "$latest") restores cleanly" || { echo "FAILED: $(basename "$latest")"; exit 1; }

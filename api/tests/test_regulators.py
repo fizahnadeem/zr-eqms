@@ -1,6 +1,7 @@
 """Phase 10, REG-1: the Super Admin's sign-in (link plus authenticator code), the regulator catalogue, universities
 and allocation; a university sees and uses only what was allocated to it, and cannot import frameworks."""
 
+import uuid
 from datetime import UTC, datetime
 from typing import Any
 
@@ -9,7 +10,8 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from app.core import totp
+from app.core import encryption, totp
+from app.core.config import get_settings
 from tests.world import OWNER_URL, World, needs_database, world
 
 __all__ = ["world"]
@@ -50,10 +52,12 @@ def test_codes_follow_rfc_6238_and_work_once() -> None:
 async def add_super_admin(world: World) -> str:
     email = f"sa-{world.suffix}@example.test"
     engine = create_async_engine(OWNER_URL)
+    admin_id = uuid.uuid4()
+    stored = encryption.keyring(get_settings()).encrypt(SECRET, "totp", str(admin_id))
     async with engine.begin() as conn:
         await conn.execute(
-            text("INSERT INTO platform_admins (email, name, totp_secret) VALUES (:e, 'Super Admin', :s)"),
-            {"e": email, "s": SECRET},
+            text("INSERT INTO platform_admins (id, email, name, totp_secret) VALUES (:id, :e, 'Super Admin', :s)"),
+            {"id": admin_id, "e": email, "s": stored},
         )
     await engine.dispose()
     return email

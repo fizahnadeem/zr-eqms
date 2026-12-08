@@ -64,6 +64,19 @@ class Settings(BaseSettings):
     reviewer_access_max_days: int = Field(default=90, ge=1, le=365)
     access_reminder_days: int = Field(default=7, ge=1, le=30)
 
+    # Secrets encrypted at rest (O-7, AUTH-3): 32 random bytes in base64 (openssl rand -base64 32), in the
+    # root-owned .env only. The previous key is set only while rotating (python -m app.cli rotate-encryption-key).
+    secret_encryption_key: SecretStr | None = None
+    secret_encryption_key_previous: SecretStr | None = None
+
+    # Single sign-on (AUTH-3). SSO sessions keep the idle limit but end sooner: someone removed at the identity
+    # provider keeps access for at most this long, unless suspended in EQMS (which ends access at once).
+    sso_session_max_hours: int = Field(default=8, ge=1, le=12)
+    # Local Dex test stack only (deploy/test/sso): hosts the SSO client may reach on private addresses, and the
+    # test CA that signed their certificate. Ignored unless PUBLIC_URL is *.localhost and NOTIFIER=outbox.
+    sso_test_hosts: str = ""
+    sso_test_ca_file: Path | None = None
+
     # Legal gate (requirements 1.6, phase 9). False: this installation holds synthetic data only, and no
     # university can be approved for real data. True only on an installation that passed the legal and residency
     # review; the API then refuses to start unless the settings below are those of a real site.
@@ -79,6 +92,13 @@ class Settings(BaseSettings):
         """Never on a real site: needs the flag, a *.localhost address and the email outbox."""
         return self.dev_sign_in and self.is_local and self.notifier == "outbox"
 
+    @property
+    def sso_test_hosts_enabled(self) -> frozenset[str]:
+        """The Dex test exception (deploy/test/sso): never on a real site, like DEV_SIGN_IN."""
+        if not (self.is_local and self.notifier == "outbox"):
+            return frozenset()
+        return frozenset(host.strip().lower() for host in self.sso_test_hosts.split(",") if host.strip())
+
     def real_data_problems(self) -> list[str]:
         """Why this installation may not hold real data even though REAL_DATA_ALLOWED is set. Empty: none."""
         if not self.real_data_allowed:
@@ -91,6 +111,10 @@ class Settings(BaseSettings):
             "DEV_SIGN_IN must be off": not self.dev_sign_in,
             "SESSION_COOKIE_SECURE must be on": self.session_cookie_secure,
             "LOG_LEVEL must not be DEBUG": self.log_level != "DEBUG",
+            "SECRET_ENCRYPTION_KEY must be set": bool(
+                self.secret_encryption_key and self.secret_encryption_key.get_secret_value()
+            ),
+            "SSO_TEST_HOSTS must be empty": not self.sso_test_hosts.strip(),
         }
         return [problem for problem, ok in checks.items() if not ok]
 
