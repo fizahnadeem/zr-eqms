@@ -74,4 +74,4 @@ Invoices hold amounts, dates, the plan and free-text notes written by zircomium;
 - No online payment, tax lines, PDF invoice or credit notes. The email and the Administration tab are the invoice.
 - A renewal date is a note; nothing happens automatically when it passes.
 - Downgrading keeps data above the new limits (users, storage, Pro modules' records). The university cannot add more until it is under the limit; nothing is deleted.
-- SSO is listed for Enterprise but comes with AUTH-3.
+- SSO is listed for Enterprise but comes with AUTH-3 (design in [sso.md](sso.md), waiting for owner approval).

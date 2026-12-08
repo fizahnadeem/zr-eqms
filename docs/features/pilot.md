@@ -20,9 +20,11 @@ reviewers' access always ends, and any person's or a whole university's access c
 3. **Reminder.** 7 days before the last day, the person receives one email (per end date). Inside 14 days, a
    banner on every page says when access ends.
 4. **Access ends.** After the last day (UTC), open sessions stop at the next request, a new sign-in link is not
-   sent, and the user list shows "Access ended". An administrator can give a new date.
+   sent, and the user list shows "Access ended". An administrator can give a new date. Nothing is deleted: the
+   person's data stays until they delete it themselves or the operator deletes the university.
 5. **University end.** The operator runs `set-access-end <slug> --on <day>`; everyone at that university gets
-   the reminder and loses access after that day, whatever their own end date.
+   the reminder and loses access after that day, whatever their own end date. The university's data stays until
+   the operator runs `delete-university`.
 6. **Real data.** The operator sets `REAL_DATA_ALLOWED=true` on a real site, then records the signed approval
    with `approve-real-data`. The banner disappears and Administration, Pilot readiness shows "Approved for real
    data" with the references. `revoke-real-data` restores the banner and keeps the record.

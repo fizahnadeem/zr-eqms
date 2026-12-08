@@ -24,8 +24,13 @@ advice: it describes what the software does, so the lawyers can decide what is a
 3. **Lawful basis and notice.** On what basis does the university process staff and student data in EQMS, and
    what must it tell them (a privacy notice in English and Arabic)?
 4. **Retention.** How long must evidence, marks and audit entries be kept, and when must they be deleted? EQMS
-   deletes on request and on expiry; backups are kept 3 days, so deleted data leaves every backup within 3 days
-   (`BACKUP_RETENTION_DAYS`; 7 days is only the upper limit the configuration allows).
+   deletes only on request: a person deletes their own data (Settings, Privacy and data, `POST /v1/me/deletion`),
+   staff delete single evidence documents, and the operator deletes a whole university with
+   `delete-university`. Nothing is deleted automatically by a date: when a person's or a university's access
+   ends, they can no longer sign in, but their data stays until one of those deletions; an evidence document's
+   expiry date only triggers a reminder. Backups are kept 3 days, so deleted data leaves every backup within
+   3 days (`BACKUP_RETENTION_DAYS`; 7 days is only the upper limit the configuration allows). If the law requires
+   deletion after a fixed period, the operator must run it; EQMS has no automatic retention rule yet.
 5. **Rights requests.** Access and erasure: EQMS offers erasure on request (`POST /v1/me/deletion`), and administrators can export records (Administration, Exports); there is no self-service personal export yet. Who at the
    university answers requests, and within what time?
 6. **Breach notice.** Whom must zircomium tell, and how fast, if data is exposed? Who tells the regulator and

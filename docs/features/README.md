@@ -25,5 +25,6 @@ A feature's file is written when its frontend is built and completed when its ba
 | Settings and data deletion | [settings.md](settings.md) | EVD-3 | Built | Built (phase 6) |
 | Regulators by region (Super Admin console) | [regulators.md](regulators.md) | REG-1, COM-1 (Super Admin part) | Built | Built (phase 10) |
 | Plans and invoices | [plans.md](plans.md) | COM-1 | Built | Built (phase 10); no online payment |
+| Single sign-on | [sso.md](sso.md) | AUTH-3 | Not built | Not built (phase 10 slice 5, design waiting for owner approval) |
 | Pilot readiness | [pilot.md](pilot.md) | 1.6 data rules, AUTH-2 (reviewer expiry) | Built | Built (phase 9); real data awaits the owner steps in `docs/pilot/README.md` |
 | AI assistant | [assistant.md](assistant.md) | AI-4 | Drawer only: says the assistant is not available yet (canned answers removed) | Not built |
