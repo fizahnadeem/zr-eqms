@@ -11,6 +11,11 @@ export const BACKUP_RETENTION_DAYS = 3
 
 /** Upload limits (rule 3.4). */
 export const MAX_UPLOAD_MB = 20
+/** Mirrors the API's REVIEWER_ACCESS_DEFAULT_DAYS and REVIEWER_ACCESS_MAX_DAYS (phase 9); the API decides. */
+export const REVIEWER_ACCESS_DEFAULT_DAYS = 30
+export const REVIEWER_ACCESS_MAX_DAYS = 90
+/** The shell warns this many days before someone's access ends. */
+export const ACCESS_WARNING_DAYS = 14
 export const ACCEPTED_UPLOAD_EXTENSIONS = ['pdf', 'docx', 'xlsx', 'jpg', 'jpeg', 'png', 'tif', 'tiff'] as const
 
 /** Shared mock store is persisted under this localStorage key. Bump the version when the state shape changes. */

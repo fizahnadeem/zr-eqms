@@ -97,3 +97,17 @@ def expiry_reminder(to: str, items: list[tuple[str, str, str]], evidence_url: st
             "Evidence expiring soon", intro, intro_ar, "Open evidence · افتح الأدلة", evidence_url, f"{lines}\n{after}"
         ),
     )
+
+
+def access_ending(to: str, last_day: str, university: str, sign_in_url: str) -> Message:
+    """Phase 9: sent once, a few days before the person's access ends (their own end or the university's)."""
+    intro = f"Your access to {university} on {BRAND} ends after {last_day} (UTC). Ask your administrator to extend it."
+    intro_ar = f"ينتهي وصولك إلى {university} على {BRAND} بعد {last_day} (بالتوقيت العالمي). اطلب من المسؤول تمديده."
+    after = "You receive this once for each end date."
+    return Message(
+        to=to,
+        subject=f"Your access ends soon · {BRAND}",
+        body=f"{intro}\n{intro_ar}\n\n{sign_in_url}\n\n{after}\n\n{DEMO_NOTE}",
+        kind="access_ending",
+        html=_html("Your access ends soon", intro, intro_ar, "Sign in · تسجيل الدخول", sign_in_url, after),
+    )

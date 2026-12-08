@@ -6,6 +6,7 @@ import { useI18n } from '@/lib/i18n/i18n-context'
 import { CommandPalette } from './command-palette'
 import { Sidebar } from './sidebar'
 import { Topbar } from './topbar'
+import { WorkspaceNotices } from './workspace-notices'
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { dict } = useI18n()
@@ -39,6 +40,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="contents print:hidden">
           <Topbar onOpenPalette={() => setPaletteOpen(true)} onOpenAssistant={() => setAssistantOpen(true)} />
+          <WorkspaceNotices />
         </div>
         <main id="main-content" tabIndex={-1} className="flex-1 px-4 py-6 sm:px-6 lg:px-8 print:p-0">
           {children}

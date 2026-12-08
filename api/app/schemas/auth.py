@@ -36,5 +36,6 @@ class Me(CamelModel):
     university_id: str
     university_name: str
     access_expires_at: datetime | None
+    data_mode: str
     # Returned by verify and csrf only. The browser keeps it in memory and sends it as X-CSRF-Token.
     csrf_token: str | None = None

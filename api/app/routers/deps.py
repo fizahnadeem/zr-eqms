@@ -19,6 +19,7 @@ from app.core.principal import Principal
 from app.core.ratelimit import RateLimiter
 from app.db.session import auth_session
 from app.services import auth as auth_service
+from app.services import pilot as pilot_service
 from app.services.auth import SessionPolicy, SignedIn
 
 SECURE_COOKIE = "__Host-eqms_session"  # Secure and host-only: the normal case
@@ -99,6 +100,7 @@ def get_principal(signed_in: SignedInUser) -> Principal:
         email=user.email,
         name=user.name,
         access_expires_at=min(expiries) if expiries else None,
+        data_mode=pilot_service.data_mode(get_settings(), university.real_data_since),
     )
 
 

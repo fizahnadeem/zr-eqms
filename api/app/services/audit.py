@@ -54,6 +54,11 @@ AuditAction = Literal[
     "actionCompleted",
     "findingClosed",
     "findingReopened",
+    # Pilot readiness (phase 9).
+    "accessChanged",
+    "universityAccessChanged",
+    "realDataApproved",
+    "realDataRevoked",
 ]
 
 

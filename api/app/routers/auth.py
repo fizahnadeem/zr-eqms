@@ -42,6 +42,7 @@ def _me(principal: Principal, csrf_token: str | None = None) -> Me:
         university_id=str(principal.university_id),
         university_name=principal.university_name,
         access_expires_at=principal.access_expires_at,
+        data_mode=principal.data_mode,
         csrf_token=csrf_token,
     )
 

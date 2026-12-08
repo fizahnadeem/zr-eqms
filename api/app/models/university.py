@@ -17,3 +17,5 @@ class University(IdMixin, CreatedAtMixin, Base):
     status: Mapped[str] = mapped_column(String(20), server_default="active")
     # Demo access ends here for every user of the university (requirements 1.6, phase 9).
     access_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Set while a written approval for real data is in force (real_data_approvals, services/pilot.py).
+    real_data_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

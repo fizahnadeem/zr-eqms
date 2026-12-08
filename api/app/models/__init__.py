@@ -9,6 +9,7 @@ from app.models.framework import Criterion, Framework
 from app.models.job import Job, JobStatus
 from app.models.llm_usage import LlmUsage
 from app.models.outcomes import Clo, CloPloLink, Course, CourseFile, CourseFileItem, Mark, MarkImport, Peo, Plo, Program
+from app.models.pilot import RealDataApproval
 from app.models.quality import (
     CorrectiveAction,
     Finding,
@@ -53,6 +54,7 @@ __all__ = [
     "Plo",
     "Program",
     "QualityAudit",
+    "RealDataApproval",
     "SelfStudySection",
     "Survey",
     "SurveyResponse",
