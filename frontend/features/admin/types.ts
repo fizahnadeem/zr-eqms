@@ -14,6 +14,8 @@ export interface AdminUser {
   /** Last day of access (UTC), or null for no end (phase 9). */
   accessExpiresOn: string | null
   accessExpired: boolean
+  /** Linked to a university sign-in account (AUTH-3). An administrator can clear the link. */
+  ssoLinked?: boolean
 }
 
 /** Every create, update, delete and approval writes one of these (rule 3.4, NFR "every change is audited"). */
@@ -134,6 +136,15 @@ export const AUDIT_ACTIONS = [
   'vendorUpdated',
   'vendorRemoved',
   'transparencyChanged',
+  // Single sign-on and encrypted secrets (phase 10, AUTH-3).
+  'encryptionKeyRotated',
+  'ssoConfigured',
+  'ssoSecretChanged',
+  'ssoModeChanged',
+  'ssoRemoved',
+  'ssoSignInRefused',
+  'ssoEmailMismatch',
+  'ssoLinkCleared',
 ] as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]

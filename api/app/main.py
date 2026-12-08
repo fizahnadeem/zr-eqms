@@ -30,6 +30,7 @@ from app.routers import (
     public_transparency,
     quality,
     regulator,
+    sso,
     users,
 )
 
@@ -60,6 +61,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     install_error_handlers(app)
     app.include_router(health.router)
     app.include_router(auth.router)
+    app.include_router(sso.auth_router)
+    app.include_router(sso.router)
     app.include_router(users.router)
     app.include_router(evidence.router)
     app.include_router(frameworks.router)

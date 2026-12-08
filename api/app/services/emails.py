@@ -126,3 +126,44 @@ def invoice(
         kind="invoice",
         html=_html(f"Invoice {number}", intro, intro_ar, "View invoices · عرض الفواتير", view_url, after),
     )
+
+
+def sso_link_cleared(to: str, university: str, sign_in_url: str) -> Message:
+    """AUTH-3: an administrator cleared the link between this account and the person's university sign-in."""
+    intro = (
+        f"An administrator of {university} reset the link between your {BRAND} account and your university sign-in. "
+        "The next time you sign in with your university, the account is linked again, if your university confirms "
+        "your email address."
+    )
+    intro_ar = (
+        f"أعاد أحد مسؤولي {university} ضبط الربط بين حسابك على {BRAND} وتسجيل الدخول الجامعي. "
+        "عند تسجيل دخولك التالي عبر جامعتك يُربط الحساب من جديد إذا أكدت جامعتك عنوان بريدك."
+    )
+    after = "Your role and your access are unchanged. If you did not expect this, contact your university's QA office."
+    return Message(
+        to=to,
+        subject=f"Your university sign-in was reset · {BRAND}",
+        body=f"{intro}\n{intro_ar}\n\n{sign_in_url}\n\n{after}\n\n{DEMO_NOTE}",
+        kind="sso_link_cleared",
+        html=_html("University sign-in reset", intro, intro_ar, "Sign in · تسجيل الدخول", sign_in_url, after),
+    )
+
+
+def sso_secret_expiring(to: str, university: str, expires_on: str, days_left: int, console_url: str) -> Message:
+    """AUTH-3: to the Super Admins, 30 and 7 days before a university's identity-provider client secret ends."""
+    intro = (
+        f"The single sign-on client secret for {university} ends on {expires_on} ({days_left} days). Ask the "
+        "university's IT team for a new secret and enter it in the console, or single sign-on stops working."
+    )
+    intro_ar = (
+        f"ينتهي سر عميل الدخول الموحد لـ {university} في {expires_on} (بعد {days_left} يوماً). اطلب سراً جديداً "
+        "من فريق تقنية المعلومات في الجامعة وأدخله في لوحة التحكم، وإلا توقف الدخول الموحد."
+    )
+    after = "Administrators and external reviewers can still sign in with an emailed link."
+    return Message(
+        to=to,
+        subject=f"Single sign-on secret ends soon: {university} · {BRAND}",
+        body=f"{intro}\n{intro_ar}\n\n{console_url}\n\n{after}",
+        kind="sso_secret_expiring",
+        html=_html("Single sign-on secret ends soon", intro, intro_ar, "Open the console", console_url, after),
+    )

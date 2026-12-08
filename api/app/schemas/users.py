@@ -20,6 +20,8 @@ class UserOut(CamelModel):
     # Last day of access (UTC), or None for no end. Access ends when the day is over (phase 9).
     access_expires_on: date | None
     access_expired: bool
+    # Single sign-on (AUTH-3): linked to an identity-provider account. The id itself is never shown.
+    sso_linked: bool = False
 
 
 class InviteUser(CamelModel):

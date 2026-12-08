@@ -11,6 +11,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.notifier import Notifier, deliver
 from app.core.config import get_settings
@@ -18,7 +19,7 @@ from app.core.errors import ApiError
 from app.core.ratelimit import RateLimiter
 from app.core.security import email_ref, normalize_email
 from app.db.session import auth_session, platform_session
-from app.models import AuditLog
+from app.models import AuditLog, University
 from app.routers.deps import (
     Now,
     PlatformSignedInAdmin,
@@ -47,8 +48,10 @@ from app.schemas.regulators import (
     RegulatorUpdate,
     UniversityCreate,
 )
-from app.services import billing, emails, files, platform_auth
+from app.schemas.sso import SsoConfigIn, SsoConfigOut, SsoModeIn
+from app.services import billing, emails, files, oidc, platform_auth
 from app.services import regulators as service
+from app.services import sso as sso_service
 from app.services.actor import Actor
 from app.services.platform_auth import PlatformSignedIn
 
@@ -386,3 +389,61 @@ async def activity(_: PlatformSignedInAdmin) -> list[ActivityOut]:
             ActivityOut(id=str(e.id), at=e.created_at, actor=e.actor_label, action=e.action, target=e.target_id)
             for e in rows.scalars()
         ]
+
+
+# --- Single sign-on per university (AUTH-3): set up by the Super Admin only ---
+
+
+async def _university(session: AsyncSession, university_id: uuid.UUID) -> University:
+    university = await session.get(University, university_id)
+    if university is None:
+        raise ApiError(404, "not_found")
+    return university
+
+
+@router.get("/universities/{university_id}/sso", response_model=SsoConfigOut | None, response_model_by_alias=True)
+async def get_sso(university_id: uuid.UUID, _: PlatformSignedInAdmin, current: Now) -> SsoConfigOut | None:
+    async with platform_session(university_id) as session:
+        university = await _university(session, university_id)
+        return await sso_service.config_out(session, university, get_settings(), current.date())
+
+
+@router.put("/universities/{university_id}/sso", response_model=SsoConfigOut, response_model_by_alias=True)
+async def save_sso(
+    university_id: uuid.UUID, body: SsoConfigIn, signed_in: PlatformSignedInAdmin, current: Now
+) -> SsoConfigOut:
+    settings = get_settings()
+    async with platform_session(university_id) as session:
+        await _university(session, university_id)  # 404 before any outbound call
+    issuer = sso_service.checked_issuer(body)
+    try:
+        # Outside any transaction: the issuer's discovery document, checked and frozen with the set-up.
+        endpoints = await oidc.discover(body.provider, issuer, settings)
+    except oidc.ConfigInvalid as invalid:
+        raise ApiError(422, invalid.code) from None
+    async with platform_session(university_id) as session:
+        university = await _university(session, university_id)
+        await sso_service.save(session, university, body, issuer, endpoints, _actor(signed_in), current, settings)
+        result = await sso_service.config_out(session, university, settings, current.date())
+    assert result is not None
+    return result
+
+
+@router.put("/universities/{university_id}/sso/mode", response_model=SsoConfigOut, response_model_by_alias=True)
+async def set_sso_mode(
+    university_id: uuid.UUID, body: SsoModeIn, signed_in: PlatformSignedInAdmin, current: Now
+) -> SsoConfigOut:
+    async with platform_session(university_id) as session:
+        university = await _university(session, university_id)
+        await sso_service.set_mode(session, university, body.mode, _actor(signed_in))
+        result = await sso_service.config_out(session, university, get_settings(), current.date())
+    assert result is not None
+    return result
+
+
+@router.delete("/universities/{university_id}/sso", status_code=204)
+async def remove_sso(university_id: uuid.UUID, signed_in: PlatformSignedInAdmin) -> Response:
+    async with platform_session(university_id) as session:
+        university = await _university(session, university_id)
+        await sso_service.remove(session, university, _actor(signed_in))
+    return Response(status_code=204)

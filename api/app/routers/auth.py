@@ -29,6 +29,7 @@ from app.routers.deps import (
 from app.schemas.auth import DevUser, LinkRequest, LinkRequested, Me, VerifyRequest
 from app.services import auth as auth_service
 from app.services import emails
+from app.services import sso as sso_service
 
 router = APIRouter(prefix="/v1/auth", tags=["auth"])
 Limiter = Annotated[RateLimiter, Depends(get_rate_limiter)]
@@ -74,10 +75,12 @@ async def request_link(
     token: str | None = None
     if email:
         async with auth_session() as session:
-            user = await auth_service.eligible_user(session, email, current)
-            if user is not None:
+            found = await auth_service.eligible_user(session, email, current)
+            # Under required single sign-on only the break-glass roles get a link (AUTH-3). The answer below is
+            # the same either way, so it reveals neither an invitation nor a role.
+            if found is not None and await sso_service.link_allowed(session, *found):
                 lifetime = timedelta(minutes=settings.login_link_minutes)
-                token = await auth_service.issue_login_token(session, user, current, lifetime)
+                token = await auth_service.issue_login_token(session, found[0], current, lifetime)
     if email and token:
         # The token rides in the fragment, which browsers never send to servers or in Referer headers.
         link = f"{settings.public_url}/sign-in/verify#token={token}"
@@ -97,17 +100,21 @@ async def verify(body: VerifyRequest, request: Request, response: Response, curr
 
 
 def _signed_in(response: Response, issued: auth_service.IssuedSession) -> Me:
+    set_session_cookie(response, issued, get_settings().session_max_hours)
+    return _me(get_principal(issued.signed_in), issued.csrf_token)
+
+
+def set_session_cookie(response: Response, issued: auth_service.IssuedSession, hours: int) -> None:
     settings = get_settings()
     response.set_cookie(
         session_cookie_name(settings),
         issued.session_token,
-        max_age=settings.session_max_hours * 3600,
+        max_age=hours * 3600,
         httponly=True,
         secure=settings.session_cookie_secure,
         samesite="lax",
         path="/",
     )
-    return _me(get_principal(issued.signed_in), issued.csrf_token)
 
 
 def _dev_only() -> None:
@@ -131,10 +138,10 @@ async def dev_sign_in(body: LinkRequest, response: Response, current: Now) -> Me
     settings = get_settings()
     email = normalize_email(body.email)
     async with auth_session() as session:
-        user = await auth_service.eligible_user(session, email, current) if email else None
-        if user is None:
+        found = await auth_service.eligible_user(session, email, current) if email else None
+        if found is None:
             raise ApiError(400, "link_invalid")
-        token = await auth_service.issue_login_token(session, user, current, timedelta(minutes=1))
+        token = await auth_service.issue_login_token(session, found[0], current, timedelta(minutes=1))
         await session.flush()
         issued = await auth_service.redeem_login_token(session, token, current, session_policy(settings))
     if issued is None:

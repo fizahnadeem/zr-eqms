@@ -6,6 +6,9 @@ set -eu
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
 
+# Dex (deploy/test/sso) is test-only: fail before anything else if a VM Compose file or the release names it.
+bash scripts/check-test-services.sh
+
 TEST_DB=eqms_test
 NETWORK=eqms_data
 

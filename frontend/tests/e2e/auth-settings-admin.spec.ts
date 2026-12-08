@@ -67,6 +67,64 @@ test.describe('sign-in (AUTH-1)', () => {
   })
 })
 
+test.describe('university sign-in (AUTH-3)', () => {
+  const discovered = (mode: 'optional' | 'required') => ({
+    status: 200,
+    json: { sso: { mode, startUrl: '/api/v1/auth/sso/start?domain=example.edu' } },
+  })
+
+  test('a configured domain offers the university sign-in and an emailed link instead', async ({ page }) => {
+    let asked: unknown
+    await page.route('**/api/v1/auth/sso/discover', async (route) => {
+      asked = route.request().postDataJSON()
+      await route.fulfill(discovered('optional'))
+    })
+    await page.route('**/api/v1/auth/link', (route) => route.fulfill({ status: 202, json: { linkMinutes: 15 } }))
+    await page.goto('/sign-in')
+    await page.getByLabel('Work email').fill('lecturer@example.edu')
+    await page.getByRole('button', { name: 'Email me a sign-in link' }).click()
+    expect(asked).toEqual({ email: 'lecturer@example.edu' })
+    await expect(page.getByRole('link', { name: 'Continue with your university sign-in' })).toHaveAttribute(
+      'href',
+      '/api/v1/auth/sso/start?domain=example.edu',
+    )
+    // No provider is named: the page does not claim which ones work.
+    await expect(page.getByText(/Entra|Google|Microsoft/)).toHaveCount(0)
+    await page.getByRole('button', { name: 'Email me a link instead' }).click()
+    await expect(page.getByText('Check your email')).toBeVisible()
+  })
+
+  test('Required mode keeps the emailed link for administrators and external reviewers', async ({ page }) => {
+    await page.route('**/api/v1/auth/sso/discover', (route) => route.fulfill(discovered('required')))
+    await page.goto('/sign-in')
+    await page.getByLabel('Work email').fill('qa.director@example.edu')
+    await page.getByRole('button', { name: 'Email me a sign-in link' }).click()
+    await expect(page.getByRole('button', { name: 'Administrators and external reviewers: email me a link' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Email me a link instead' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Use a different email' }).click()
+    await expect(page.getByLabel('Work email')).toBeVisible()
+  })
+
+  test('an unconfigured domain sends the link straight away', async ({ page }) => {
+    await page.route('**/api/v1/auth/sso/discover', (route) => route.fulfill({ status: 200, json: { sso: null } }))
+    await page.route('**/api/v1/auth/link', (route) => route.fulfill({ status: 202, json: { linkMinutes: 15 } }))
+    await page.goto('/sign-in')
+    await page.getByLabel('Work email').fill('someone@elsewhere.edu')
+    await page.getByRole('button', { name: 'Email me a sign-in link' }).click()
+    await expect(page.getByText('Check your email')).toBeVisible()
+  })
+
+  test('the refusal page explains an unverified email and says nothing about accounts otherwise', async ({ page }) => {
+    await page.goto('/sign-in/sso-refused?reason=unverified')
+    await expect(page.getByRole('heading', { name: 'University sign-in did not work' })).toBeVisible()
+    await expect(page.getByText(/did not confirm that this email address belongs to you/)).toBeVisible()
+    await page.goto('/sign-in/sso-refused?reason=no_invitation')
+    await expect(page.locator('[data-reason]')).toHaveAttribute('data-reason', 'generic')
+    await page.getByRole('link', { name: 'Back to sign-in' }).click()
+    await expect(page).toHaveURL(/\/sign-in$/)
+  })
+})
+
 // The app ships no users: tests that need one invite it through the screen.
 async function inviteUser(page: Page, name: string, email: string) {
   await page.goto('/admin')

@@ -62,6 +62,15 @@ AuditAction = Literal[
     # Regulators by region and the Super Admin console (phase 10, REG-1).
     "platformSignedIn",
     "platformSignedOut",
+    "encryptionKeyRotated",
+    # Single sign-on (phase 10, AUTH-3).
+    "ssoConfigured",
+    "ssoSecretChanged",
+    "ssoModeChanged",
+    "ssoRemoved",
+    "ssoSignInRefused",
+    "ssoEmailMismatch",
+    "ssoLinkCleared",
     "regulatorAdded",
     "regulatorUpdated",
     "regulatorDocumentAdded",

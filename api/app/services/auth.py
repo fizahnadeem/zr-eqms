@@ -41,7 +41,7 @@ class IssuedSession:
     signed_in: SignedIn
 
 
-def _eligible(user: User, university: University, now: datetime) -> bool:
+def eligible(user: User, university: University, now: datetime) -> bool:
     return (
         user.status != UserStatus.SUSPENDED
         and (user.access_expires_at is None or user.access_expires_at > now)
@@ -61,9 +61,9 @@ async def _user_with_university(
     return (row[0], row[1]) if row else None
 
 
-async def eligible_user(session: AsyncSession, email: str, now: datetime) -> User | None:
+async def eligible_user(session: AsyncSession, email: str, now: datetime) -> tuple[User, University] | None:
     found = await _user_with_university(session, User.email == email)
-    return found[0] if found and _eligible(*found, now) else None
+    return found if found and eligible(*found, now) else None
 
 
 async def dev_users(session: AsyncSession, now: datetime) -> list[User]:
@@ -75,7 +75,7 @@ async def dev_users(session: AsyncSession, now: datetime) -> list[User]:
             .order_by(University.name, User.name)
         )
     ).all()
-    return [user for user, university in rows if _eligible(user, university, now)]
+    return [user for user, university in rows if eligible(user, university, now)]
 
 
 async def issue_login_token(session: AsyncSession, user: User, now: datetime, lifetime: timedelta) -> str:
@@ -103,7 +103,7 @@ async def redeem_login_token(
     if user_id is None:
         return None
     found = await _user_with_university(session, User.id == user_id)
-    if found is None or not _eligible(*found, now):
+    if found is None or not eligible(*found, now):
         return None
     user, university = found
     if user.status == UserStatus.INVITED:
@@ -118,12 +118,18 @@ async def redeem_login_token(
         actor_label=user.name,
         target_type="user",
         target_id=str(user.id),
+        details={"method": "link"},
     )
     return issued
 
 
 async def open_session(
-    session: AsyncSession, user: User, university: University, now: datetime, policy: SessionPolicy
+    session: AsyncSession,
+    user: User,
+    university: University,
+    now: datetime,
+    policy: SessionPolicy,
+    method: str = "link",
 ) -> IssuedSession:
     session_token, csrf_token = new_token(), new_token()
     record = UserSession(
@@ -132,6 +138,7 @@ async def open_session(
         user_id=user.id,
         last_seen_at=now,
         expires_at=now + policy.absolute,
+        method=method,
     )
     session.add(record)
     await session.flush()
@@ -152,7 +159,7 @@ async def resolve_session(
     if now - record.last_seen_at > policy.idle:
         return None
     found = await _user_with_university(session, User.id == record.user_id)
-    if found is None or not _eligible(*found, now):
+    if found is None or not eligible(*found, now):
         return None
     if now - record.last_seen_at > timedelta(seconds=60):
         record.last_seen_at = now

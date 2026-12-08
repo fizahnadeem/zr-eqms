@@ -32,6 +32,7 @@ def to_out(user: User, now: datetime) -> UserOut:
         last_active=user.last_login_at or user.created_at,
         access_expires_on=access.last_day(user.access_expires_at),
         access_expired=access.is_expired(user.access_expires_at, now),
+        sso_linked=user.sso_subject is not None,
     )
 
 

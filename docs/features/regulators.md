@@ -52,7 +52,10 @@ All names here are public bodies. The demo universities are synthetic (requireme
    administrator's name and email. The university starts with that regulator's newest framework versions
    switched on, and the administrator receives an invitation email.
 3. **One university** (`/platform/universities/{id}`). Choose the primary regulator and tick any extra ones (for
-   example ABET for engineering). Below, every framework version of the allocated regulators has a switch.
+   example ABET for engineering). Below, every framework version of the allocated regulators has a switch. The
+   plan and invoices cards follow ([plans.md](plans.md)), then the **Single sign-on** card (phase 10, AUTH-3):
+   provider, client, write-only secret, email domains, the discovery check, the redirect URI to register, and the
+   Off, Optional and Required buttons. See [sso.md](sso.md).
 4. **Regulators** (`/platform/regulators`). The catalogue, sorted by region, with counts of current rule
    documents, framework versions and universities. **Add regulator** takes a code, name, region, scope, website
    (https) and notes.

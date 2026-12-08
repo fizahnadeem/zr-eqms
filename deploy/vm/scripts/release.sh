@@ -30,6 +30,8 @@ backup_file=$(sed -n 's/^backup ok: \([^ ]*\).*/\1/p' <<< "$backup_line")
 
 echo "== building $TAG"
 git -c advice.detachedHead=false checkout --quiet "$TAG"
+# The test-only identity provider (AUTH-3) must never reach the VM: refuse a tag whose Compose files name it.
+bash "$VM_DIR/scripts/check-test-services.sh"
 docker build -q -t "eqms-web:$TAG" frontend
 docker build -q --target runtime -t "eqms-api:$TAG" api
 docker build -q --target runtime -t "eqms-worker:$TAG" worker

@@ -1,0 +1,22 @@
+# TEST ONLY: rendered into runtime/dex.yaml by setup.sh. No real identities: Dex's mock connector signs in one
+# synthetic person (kilgore@kilgore.trout, email verified) without a password.
+issuer: https://idp.localhost:5556/dex
+storage:
+  type: memory
+web:
+  https: 0.0.0.0:5556
+  tlsCert: /etc/dex/tls/idp.pem
+  tlsKey: /etc/dex/tls/idp-key.pem
+oauth2:
+  responseTypes: [code]
+  skipApprovalScreen: true
+connectors:
+  - type: mockCallback
+    id: mock
+    name: Synthetic test identity
+staticClients:
+  - id: eqms-sso-test
+    name: EQMS single sign-on test
+    secret: __CLIENT_SECRET__
+    redirectURIs:
+      - __REDIRECT_URI__

@@ -69,9 +69,91 @@ The console (REG-1) is the first part of the product that acts across universiti
 
 | ID | Severity | Item | Plan |
 |---|---|---|---|
-| O-7 | Low | Authenticator keys are stored unencrypted in `platform_admins.totp_secret` (only `eqms_auth` can read the table; backups are encrypted). Someone with database and mailbox access could sign in. | Encrypt the column with a key from the environment when the console gets more than one Super Admin. |
+| O-7 | Low | ~~Authenticator keys are stored unencrypted in `platform_admins.totp_secret`.~~ **Closed 2026-12-08 (phase 10, slice 5):** encrypted with AES-256-GCM, key in `.env`; see the single sign-on addendum below. | Done. |
 | O-8 | Info | There is no console screen to add or remove Super Admins; the operator does it (OPERATIONS.md section 10). | Enough for one owner. |
 | O-9 | Info | Plans (COM-1) are enforced in the API (`402`) and the worker, not only by hiding screens. A plan changes only through `set_university_plan()`, which refuses outside a Super Admin session; university sessions read only sent invoices. Invoices carry no card data: payment happens outside the app. | None needed. |
+
+## Addendum: phase 10, single sign-on and encrypted secrets (2026-12-08)
+
+Single sign-on (AUTH-3, `docs/features/sso.md`) is the first feature where the API calls out to a server chosen
+by configuration, and where an outside party vouches for who someone is. It was checked like this:
+
+- **State, nonce and PKCE.** Each sign-in has a single-use `sso_logins` row: hashed state, hashed nonce, a PKCE S256
+  verifier kept on the server, and the hash of a 10-minute HttpOnly cookie (`__Host-eqms_sso`) that binds it to
+  the browser that started it.
+  - The callback claims the row in one atomic `UPDATE … RETURNING`, and the claim commits even when the attempt is
+    refused. A state never works twice, and a callback URL is useless in another browser.
+  - Tests: replay, expiry, wrong browser, missing cookie, PKCE enforced by the fake provider. Stack probes: forged,
+    empty and oversized callbacks, and a forged cookie.
+- **ID token checks** (`services/oidc.py`), every one tested with a token that fails only that check:
+  - RS256 only (`none`, HS256 and a token signed by another key are refused), with the key from the JWKS URL
+    frozen at setup;
+  - the exact issuer;
+  - audience, and `azp` when present or when there are several audiences;
+  - `exp`, `nbf` and `iat` with 2 minutes of skew;
+  - the nonce;
+  - a subject;
+  - Entra `tid`, and Google `hd`.
+
+  An unknown `kid` refetches the keys at most once a minute (key rotation, tested).
+- **Wrong issuers.** Entra's shared issuers (`common`, `organizations`, `consumers`) are refused when saving, in
+  any form: as a tenant, or as a typed issuer on `login.microsoftonline.com`, or with those path segments. The
+  tenant must be a GUID, and tokens must carry the same `tid`. Discovery must name exactly the configured issuer,
+  and its endpoints must stay on permitted hosts.
+- **Mismatched and unverified email ("nOAuth").**
+  - A linked account is matched by subject only. An email claim never moves a link or signs in another account, and
+    a mismatch is audited without addresses.
+  - Linking by email happens only for this university's invited or active accounts in an allowed domain, and only
+    when the provider marks the email verified: `email_verified`, or Entra's `xms_edov`. Otherwise it is refused
+    with the reason `unverified`.
+  - Tested, including an attacker's own provider account carrying an invited person's address, unverified. An
+    account linked to another subject is refused.
+- **SSRF** (`core/outbound.py`).
+  - Outbound calls are `https` on port 443 only, with no user info, to the issuer's host and the frozen endpoint
+    hosts only.
+  - The connection layer resolves each host and connects only to an address that passed the check. Private,
+    loopback, link-local (including `169.254.169.254`), CGNAT, multicast and reserved addresses are refused,
+    including IPv4-mapped IPv6, so DNS rebinding cannot reach an internal address.
+  - No redirects are followed; there is a 10-second limit and a 1 MB limit. Each is tested.
+  - The test-only exception for the local Dex host works only on a `*.localhost` site with the outbox notifier.
+    Real data is refused while it is set.
+- **Secrets at rest.**
+  - SSO client secrets and Super Admin authenticator keys are AES-256-GCM (`enc1:<key id>:<nonce>:<ciphertext>`),
+    bound to their purpose and row. A moved ciphertext does not decrypt (tested).
+  - The key is `SECRET_ENCRYPTION_KEY` in the root-owned `.env`, never in the database, logs or backups.
+  - The client secret is write-only in the console API: never returned, and the `eqms_app` column grants exclude it.
+  - Rotation (`rotate-encryption-key`) and the weekly restore test's `check-secrets` are tested; the restore test
+    fails unless every value decrypts. **O-7 is closed.**
+- **Enumeration.**
+  - Discovery answers by email domain only.
+  - Required mode always shows the break-glass link option, and `POST /auth/link` answers the same whatever the
+    role.
+  - The refusal page shows five reasons; everything about an account is `generic`.
+- **Lock-out.**
+  - Required can be set only after one successful sign-in.
+  - University Admins, QA Directors and External Reviewers keep the emailed link.
+  - The Super Admin can switch to Off at any time, and a plan without `sso` stops it at once (tested on the stack).
+- **Sessions.** SSO sessions have the same idle limit (60 minutes), a shorter absolute limit (8 hours,
+  `SSO_SESSION_MAX_HOURS`), and the same per-request suspension and expiry checks.
+- **Test provider.** Dex runs only from `deploy/test/sso/compose.yaml` with profile `sso-test`.
+  `check-test-services.sh` fails the backend tests and every release if Dex appears in a VM Compose, release or
+  rollback file.
+- **Supply chain.** `cryptography` 51.0.1, `httpx` 0.29.0 and `httpcore` 1.0.9 are pinned in `uv.lock`; pip-audit
+  found no known vulnerabilities (2026-12-08).
+- **Secret scan.** gitleaks (2026-12-08) reported 4 findings, all synthetic:
+  - two are sample survey link tokens from the first import (file since removed);
+  - two are the throwaway test encryption key in `api/tests/conftest.py`, which is now derived at run time.
+
+  No real secret is in the history.
+- **Route security.** `test_route_security.py` lists `discover`, `start` and `callback` as public with reasons. It
+  fails if any other new route lacks its session, role or CSRF dependency.
+
+| ID | Severity | Item | Plan |
+|---|---|---|---|
+| O-10 | Low | No provider logout signal: someone removed at the identity provider keeps EQMS access until their session ends (at most 8 hours). | Accepted by the owner (2026-12-08). Administrators suspend people in EQMS to end access at once; the admin screen says so. Revisit if a customer asks for back-channel logout. |
+| O-11 | Info | A configured email domain reveals that the university uses EQMS (discovery answers by domain). | Accepted; it reveals nothing about any person. |
+| O-12 | Info | Whoever controls the VM can read the encryption key in `.env`, as with every other secret there. | Same trust boundary as the database password; covered by IAP-only SSH. |
+| O-13 | Medium | Single sign-on has been tested only against the Dex stand-in, not a real Microsoft Entra ID or Google tenant. | **Owner:** one supervised sign-in against the first customer's real provider before they go live (OPERATIONS.md section 11). Until then plans.md says "coming". |
 
 ## How to repeat this review
 

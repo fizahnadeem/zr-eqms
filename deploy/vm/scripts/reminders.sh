@@ -10,3 +10,4 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 compose exec -T api python -m app.cli send-expiry-reminders --days "$(env_get REMINDER_DAYS 30)"
 compose exec -T api python -m app.cli send-access-reminders
+compose exec -T api python -m app.cli send-sso-secret-reminders

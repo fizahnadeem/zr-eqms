@@ -67,6 +67,16 @@ Memory limits are design estimates, to be measured.
 ## 2.8 Security
 Only 80 and 443 open; SSH through IAP only; database never public; secrets in a root-owned .env (mode 600); no service-account keys; only Caddy publishes ports.
 
+Outbound traffic (phase 10):
+- The worker calls Vertex AI.
+- The API sends SMTP on port 587, and HTTPS on port 443 to identity providers for single sign-on (AUTH-3).
+- The HTTPS calls go only to each university's configured issuer and the endpoint hosts frozen when it was saved. Addresses are checked after resolution: no private, loopback, link-local, metadata, CGNAT or reserved addresses, and no redirects. Each request has a 10-second and 1 MB limit.
+
+Stored secrets:
+- SSO client secrets and Super Admin authenticator keys are encrypted at rest (AES-256-GCM).
+- The key, `SECRET_ENCRYPTION_KEY`, lives in the same root-owned .env and in the password manager, never in the database or backups.
+- A restore needs the matching key (OPERATIONS.md).
+
 ## 2.9 Backups and operations
 Nightly encrypted backup of database and files, kept 3 days. No disk snapshots. Weekly restore test, health probe every 5 minutes, uptime and resource alerts.
 

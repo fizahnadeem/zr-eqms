@@ -36,3 +36,6 @@ class User(IdMixin, TenantMixin, CreatedAtMixin, Base):
     # The end of access a reminder email was sent for (services/access.py).
     access_reminded_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Single sign-on (AUTH-3): the identity provider's stable id for this person, linked at their first SSO sign-in
+    # with a verified email; unique within the university, cleared only by an administrator.
+    sso_subject: Mapped[str | None] = mapped_column(String(255))

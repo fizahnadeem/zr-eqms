@@ -419,6 +419,178 @@ async def test_the_public_page_shows_only_what_people_approved(world: World) -> 
         await client.aclose()
 
 
+async def test_the_public_page_leaks_nothing_beyond_its_fixed_shape(world: World) -> None:
+    """Every field the public page does not show carries a marker; no marker may appear in any public answer, and a
+    switched-off page answers exactly like an unknown slug, whatever is published behind it."""
+    admin, admin_h = await signed_in(world, "a-admin")
+    coordinator, coord_h = await signed_in(world, "a-coordinator")
+    slug = f"a-{world.suffix}"
+    public = world.client()
+    url = f"/v1/public/transparency/{slug}"
+    unknown = await public.get("/v1/public/transparency/no-such-university")
+    evidence = await upload(coordinator, coord_h)
+    await ok(await admin.put(f"{G}/transparency", json={"enabled": True, "contact": "qa@example.edu"}, headers=admin_h))
+
+    # A published committee whose members, meetings, minutes, actions and decisions are all private.
+    council = await committee(coordinator, coord_h, name="Open Council", chairTitle="Rector")
+    await committee(coordinator, coord_h, name="SECRET-unpublished-committee")
+    await ok(
+        await coordinator.post(
+            f"{G}/committees/{council['id']}/members",
+            json={"name": "SECRET-member", "memberRole": "chair"},
+            headers=coord_h,
+        ),
+        201,
+    )
+    body = {"committeeId": council["id"], "heldOn": "2026-11-10", "attendees": 7, "minutes": "SECRET-draft-minutes"}
+    draft_meeting = await ok(await coordinator.post(f"{G}/meetings", json=body, headers=coord_h), 201)
+    approved = await ok(
+        await coordinator.post(f"{G}/meetings", json={**body, "minutes": "SECRET-approved-minutes"}, headers=coord_h),
+        201,
+    )
+    await ok(
+        await coordinator.post(
+            f"{G}/meetings/{approved['id']}/actions",
+            json={"description": "SECRET-action", "ownerName": "SECRET-action-owner", "dueOn": "2026-11-20"},
+            headers=coord_h,
+        ),
+        201,
+    )
+    await ok(await admin.post(f"{G}/meetings/{approved['id']}/approve", headers=admin_h))
+    await ok(
+        await coordinator.post(
+            f"{G}/decisions",
+            json={
+                "committeeId": council["id"],
+                "meetingId": draft_meeting["id"],
+                "decidedOn": "2026-11-10",
+                "summary": "SECRET-decision",
+                "rationale": "SECRET-rationale",
+            },
+            headers=coord_h,
+        ),
+        201,
+    )
+    await ok(
+        await coordinator.post(
+            f"{G}/vendors",
+            json={
+                "name": "SECRET-vendor",
+                "service": "SECRET-service",
+                "ownerName": "SECRET-vendor-owner",
+                "risk": "high",
+                "dueDiligence": "pending",
+                "nextReview": "2027-01-01",
+            },
+            headers=coord_h,
+        ),
+        201,
+    )
+    await ok(await admin.post(f"{G}/committees/{council['id']}/publish", headers=admin_h))
+
+    # Policies: one approved and published (with a newer draft), one approved but unpublished, one draft only.
+    def first(marker: str) -> dict[str, Any]:
+        return {
+            "version": "1.0",
+            "summary": f"SECRET-{marker}-summary",
+            "evidenceCode": evidence,
+            "reviewDue": "2027-06-01",
+        }
+
+    shown = await ok(
+        await coordinator.post(
+            f"{G}/policies",
+            json={
+                "title": "Open Policy",
+                "ownerName": "SECRET-policy-owner",
+                "category": "SECRET-category",
+                "firstVersion": first("shown"),
+            },
+            headers=coord_h,
+        ),
+        201,
+    )
+    hidden = await ok(
+        await coordinator.post(
+            f"{G}/policies",
+            json={"title": "SECRET-unpublished-policy", "ownerName": "Registrar", "firstVersion": first("hidden")},
+            headers=coord_h,
+        ),
+        201,
+    )
+    drafted = await ok(
+        await coordinator.post(
+            f"{G}/policies",
+            json={"title": "SECRET-draft-policy", "ownerName": "Registrar", "firstVersion": first("draft")},
+            headers=coord_h,
+        ),
+        201,
+    )
+    for policy in (shown, hidden):
+        await ok(await admin.post(f"{G}/policy-versions/{policy['draft']['id']}/approve", headers=admin_h))
+    await ok(await admin.post(f"{G}/policies/{shown['id']}/publish", headers=admin_h))
+    refused = await admin.post(f"{G}/policies/{drafted['id']}/publish", headers=admin_h)
+    assert refused.status_code == 409 and refused.json() == {"error": "policy_not_approved"}
+    await ok(
+        await coordinator.post(
+            f"{G}/policies/{shown['id']}/versions",
+            json={"version": "SECRET-2.0", "summary": "SECRET-new-draft", "reviewDue": "2028-01-01"},
+            headers=coord_h,
+        ),
+        201,
+    )
+
+    def assert_clean(response: httpx.Response) -> dict[str, Any]:
+        assert response.status_code == 200, response.text
+        assert "SECRET" not in response.text and evidence not in response.text
+        for marker in ("a-admin", "a-coordinator", "Registrar"):
+            assert marker not in response.text, marker
+        page: dict[str, Any] = response.json()
+        assert set(page) == {"university", "contact", "policies", "committees"}
+        assert all(set(p) == {"code", "title", "version", "approvedOn"} for p in page["policies"])
+        assert all(set(c) == {"name", "purpose", "cadence", "chairTitle"} for c in page["committees"])
+        return page
+
+    page = assert_clean(await public.get(url))
+    assert [(p["title"], p["version"]) for p in page["policies"]] == [("Open Policy", "1.0")]
+    assert [c["name"] for c in page["committees"]] == ["Open Council"]
+
+    # Approving the new draft replaces the version shown; the superseded one is gone.
+    current = await ok(await coordinator.get(f"{G}/policies"))
+    newer = next(p for p in current if p["id"] == shown["id"])["draft"]
+    await ok(
+        await coordinator.put(
+            f"{G}/policy-versions/{newer['id']}",
+            json={"version": "2.0", "summary": "SECRET-new-draft", "reviewDue": "2028-01-01"},
+            headers=coord_h,
+        )
+    )
+    await ok(await admin.post(f"{G}/policy-versions/{newer['id']}/approve", headers=admin_h))
+    page = assert_clean(await public.get(url))
+    assert [(p["title"], p["version"]) for p in page["policies"]] == [("Open Policy", "2.0")]
+
+    # Switched off, or the university suspended, with everything still published: byte for byte the unknown answer.
+    async def assert_unknown() -> None:
+        response = await public.get(url)
+        assert response.status_code == unknown.status_code == 404
+        assert response.content == unknown.content
+        assert response.headers.get("content-type") == unknown.headers.get("content-type")
+
+    await ok(
+        await admin.put(f"{G}/transparency", json={"enabled": False, "contact": "qa@example.edu"}, headers=admin_h)
+    )
+    await assert_unknown()
+    await ok(await admin.put(f"{G}/transparency", json={"enabled": True, "contact": "qa@example.edu"}, headers=admin_h))
+    assert_clean(await public.get(url))
+    await owner_exec("UPDATE universities SET status = 'suspended' WHERE id = :id", id=world.universities["a"])
+    try:
+        await assert_unknown()
+    finally:
+        await owner_exec("UPDATE universities SET status = 'active' WHERE id = :id", id=world.universities["a"])
+    for client in (admin, coordinator, public):
+        await client.aclose()
+
+
 async def test_delete_my_data_replaces_governance_names(world: World) -> None:
     admin, admin_h = await signed_in(world, "a-admin")
     coordinator, coord_h = await signed_in(world, "a-coordinator")

@@ -18,9 +18,19 @@ interface UsersPanelProps {
   onStatusChange: (user: AdminUser, status: 'active' | 'suspended') => void
   /** Live only: opens the access end dialog (phase 9). Without it the end date is shown, not editable. */
   onEditAccess?: (user: AdminUser) => void
+  /** Live only (AUTH-3): asks to clear a person's university sign-in link. */
+  onClearSso?: (user: AdminUser) => void
 }
 
-export function UsersPanel({ users, currentUserId, busy = false, onRoleChange, onStatusChange, onEditAccess }: UsersPanelProps) {
+export function UsersPanel({
+  users,
+  currentUserId,
+  busy = false,
+  onRoleChange,
+  onStatusChange,
+  onEditAccess,
+  onClearSso,
+}: UsersPanelProps) {
   const { dict, locale, format } = useI18n()
   const copy = dict.admin.users
   const columns = copy.columns
@@ -99,7 +109,19 @@ export function UsersPanel({ users, currentUserId, busy = false, onRoleChange, o
                       )}
                     </div>
                   </td>
-                  <td className="p-3 text-end">
+                  <td className="space-x-2 p-3 text-end whitespace-nowrap rtl:space-x-reverse">
+                    {onClearSso && user.ssoLinked && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={busy}
+                        aria-label={format(copy.clearSsoLabel, { name: user.name })}
+                        onClick={() => onClearSso(user)}
+                      >
+                        {copy.clearSso}
+                      </Button>
+                    )}
                     {!self && (
                       <Button
                         type="button"

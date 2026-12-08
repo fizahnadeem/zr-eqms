@@ -39,6 +39,21 @@ def session_policy(settings: Settings) -> SessionPolicy:
     )
 
 
+def sso_session_policy(settings: Settings) -> SessionPolicy:
+    """Single sign-on sessions (AUTH-3): the same idle limit, a shorter absolute one (SSO_SESSION_MAX_HOURS)."""
+    return SessionPolicy(
+        idle=timedelta(minutes=settings.session_idle_minutes), absolute=timedelta(hours=settings.sso_session_max_hours)
+    )
+
+
+SSO_SECURE_COOKIE = "__Host-eqms_sso"  # binds a started SSO sign-in to this browser, 10 minutes
+SSO_INSECURE_COOKIE = "eqms_sso"
+
+
+def sso_cookie_name(settings: Settings) -> str:
+    return SSO_SECURE_COOKIE if settings.session_cookie_secure else SSO_INSECURE_COOKIE
+
+
 def now(request: Request) -> datetime:
     return get_clock(request)()
 

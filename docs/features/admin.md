@@ -14,11 +14,22 @@
    3. **Suspend** a user, which ends their access on their next request, or **Reactivate** them. A reactivated user who never signed in goes back to `invited`.
    4. Your own row is marked "You". You cannot change your own role or suspend yourself.
    5. Every change is audited and confirmed with a toast.
-   6. **Access ends** (phase 9): the invite dialog takes an optional last day of access; External Reviewers always get one (30 days when left empty, 90 at most). The list shows each person's last day or "Access ended", and "Change" in the row sets or removes it. See [pilot.md](pilot.md).
+   6. **Clear SSO link** (phase 10, AUTH-3, signed in only): shown on the row of someone linked to a university
+      sign-in account. After a confirmation, EQMS forgets the link, audits `ssoLinkCleared` and emails the person.
+      Their role, sessions and the sign-in mode do not change. Their next university sign-in links again, only with
+      a verified email. See [sso.md](sso.md).
+   7. **Access ends** (phase 9): the invite dialog takes an optional last day of access; External Reviewers always get one (30 days when left empty, 90 at most). The list shows each person's last day or "Access ended", and "Change" in the row sets or removes it. See [pilot.md](pilot.md).
 2. **Audit log**: an append-only list of audited actions, newest first (the API returns the latest 200).
 3. **Exports**: users or audit log as CSV (UTF-8 with BOM). Each export is itself audited.
 4. **Pilot readiness** (phase 9, signed in only): whether the workspace may hold real data, the written approval in force, the university's access end and the checklist before real data. Read-only; the operator records approvals. See [pilot.md](pilot.md).
 5. **Plan and billing** (phase 10, signed in only): the university's plan, what it includes, users and storage used, and sent invoices, read-only; `?tab=plan` opens it (the invoice email links there). Changes go to info@zircomium.com. See [plans.md](plans.md). Inviting or reactivating beyond the plan's users is refused with a message.
+6. **Single sign-on** (phase 10, AUTH-3, signed in only): read-only. It shows:
+   - the mode, provider type, email domains and last successful university sign-in;
+   - that a university sign-in lasts at most 8 hours, and that suspending someone ends their access at once;
+   - who keeps the emailed link;
+   - how to clear a link.
+
+   Changes go to the support address. See [sso.md](sso.md).
 
 When signed in, a notice says the data is live. Users and the audit log come from the API, which writes the audit entries in the same transaction as the change. In demo mode the same screen reads and writes the client store (`updateAudited` in `lib/store/eqms-store.ts`).
 
@@ -31,6 +42,7 @@ When signed in, a notice says the data is live. Users and the audit log come fro
   - `audit-log-panel.tsx`
   - `data-exports-panel.tsx`
   - `plan-panel.tsx` (phase 10)
+  - `sso-panel.tsx`, `clear-sso-dialog.tsx` (phase 10, AUTH-3)
 - Data: `features/admin/use-admin-data.ts` chooses between the API (signed in) and the store (demo). It covers loading and error states, with a retry.
 - Demo writes: `lib/store/actions/admin.ts` (`changeUserRole`, `inviteUser`, `setUserStatus`)
 - Permissions: `canAdminister`. Other roles see "Administration is limited to QA Directors and University Admins", and `use-admin-data.ts` makes no API call for them (it used to request users and the audit log anyway, and log two 403s on every visit).

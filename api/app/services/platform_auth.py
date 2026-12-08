@@ -11,7 +11,8 @@ from datetime import datetime, timedelta
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import totp
+from app.core import encryption, totp
+from app.core.config import get_settings
 from app.core.security import new_token, same_secret, token_hash
 from app.models import PlatformAdmin, PlatformLoginToken, PlatformSession
 from app.services import audit
@@ -65,7 +66,11 @@ async def redeem(
     admin = await session.get(PlatformAdmin, admin_id, with_for_update=True)
     if admin is None or admin.status != "active":
         return None
-    step = totp.verify(admin.totp_secret, code, now, admin.last_totp_step)
+    try:
+        secret = encryption.keyring(get_settings()).decrypt(admin.totp_secret, "totp", str(admin.id))
+    except (encryption.EncryptionKeyMissing, encryption.SecretUnreadable):
+        return None  # a plain or unreadable key never signs anyone in (O-7)
+    step = totp.verify(secret, code, now, admin.last_totp_step)
     if step is None:
         return None
     admin.last_totp_step = step

@@ -14,10 +14,17 @@ python -m app.cli mail-test (--check | --to ADDRESS)       check the email setti
 python -m app.cli send-alert SUBJECT < body.txt           email the operator (ALERT_EMAIL); used by the monitor
 python -m app.cli send-expiry-reminders [--days 30]      email uploaders whose evidence expires soon (daily timer)
 python -m app.cli send-access-reminders                   email people whose access ends soon (daily timer)
+python -m app.cli send-sso-secret-reminders               email the Super Admins 30 and 7 days before a
+                                   university's single sign-on client secret ends (daily timer; AUTH-3)
 python -m app.cli set-access-end SLUG (--on YYYY-MM-DD | --none)  last day anyone of the university can sign in
 python -m app.cli approve-real-data SLUG FILE.json        record the written approval for real data (phase 9)
 python -m app.cli revoke-real-data SLUG --reason TEXT     withdraw it; the university is synthetic-only again
 python -m app.cli pilot-status SLUG                       data mode, approval in force and access end
+python -m app.cli encrypt-secrets                         encrypt secrets still stored plain (migrate runs it; O-7)
+python -m app.cli rotate-encryption-key                   re-encrypt every secret with SECRET_ENCRYPTION_KEY,
+                                   reading old values with SECRET_ENCRYPTION_KEY_PREVIOUS (OPERATIONS.md)
+python -m app.cli check-secrets [--database NAME]         every stored secret decrypts with the configured key
+                                   (test-restore.sh runs it against the restored copy)
 
 delete-university needs the schema owner and the files volume: run it in the migrate container with
 -v eqms_evidence-files:/data/files (the full volume name; deploy/vm/OPERATIONS.md). mail-test and send-alert need no
@@ -29,6 +36,7 @@ container, which has the email settings. The pilot commands run in the migrate c
 import argparse
 import asyncio
 import json
+import os
 import secrets
 import shutil
 import sys
@@ -39,15 +47,15 @@ from pathlib import Path
 
 from sqlalchemy import select, text
 
-from app.adapters.notifier import Message
+from app.adapters.notifier import Message, deliver
 from app.adapters.smtp import SmtpConfigError
-from app.core import totp
+from app.core import encryption, totp
 from app.core.clock import utcnow
 from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.core.permissions import Role
 from app.core.security import normalize_email
-from app.db.session import dispose_engine, system_session
+from app.db.session import auth_session, dispose_engine, platform_session, system_session
 from app.models import (
     BankQuestion,
     Clo,
@@ -79,6 +87,8 @@ from app.services import audit, emails
 from app.services import outcomes as outcomes_service
 from app.services import pilot as pilot_service
 from app.services import regulators as regulators_service
+from app.services import secrets as secrets_service
+from app.services import sso as sso_service
 from app.services.access import default_reviewer_end, send_access_reminders
 from app.services.actor import Actor
 from app.services.reminders import send_expiry_reminders
@@ -501,21 +511,28 @@ async def add_platform_admin(email: str, name: str, reset_code: bool) -> None:
     if normalized is None:
         raise SystemExit("not a valid email address")
     secret = totp.new_secret()
+    try:
+        ring = encryption.keyring(get_settings())
+    except encryption.EncryptionKeyMissing as error:
+        raise SystemExit(f"refused: {error} (deploy/vm/OPERATIONS.md, Encryption key)") from None
     async with system_session() as session:
         existing = (
             await session.execute(text("SELECT id FROM platform_admins WHERE email = :e"), {"e": normalized})
         ).scalar_one_or_none()
         if existing is not None and not reset_code:
             raise SystemExit("already a Super Admin; add --reset-code to issue a new authenticator key")
+        admin_id = existing or uuid.uuid4()
+        # Encrypted at rest (O-7), bound to the admin's id; the plain key is only ever printed below.
+        stored = ring.encrypt(secret, "totp", str(admin_id))
         if existing is not None:
             await session.execute(
                 text("UPDATE platform_admins SET totp_secret = :s, last_totp_step = NULL WHERE id = :id"),
-                {"s": secret, "id": existing},
+                {"s": stored, "id": existing},
             )
         else:
             await session.execute(
-                text("INSERT INTO platform_admins (email, name, totp_secret) VALUES (:e, :n, :s)"),
-                {"e": normalized, "n": name.strip(), "s": secret},
+                text("INSERT INTO platform_admins (id, email, name, totp_secret) VALUES (:id, :e, :n, :s)"),
+                {"id": admin_id, "e": normalized, "n": name.strip(), "s": stored},
             )
     print(json.dumps({"superAdmin": normalized, "codeReset": existing is not None}))
     print(f"Authenticator key (shown once): {secret}", file=sys.stderr)
@@ -658,6 +675,29 @@ async def access_reminders() -> None:
     print(json.dumps({"universities": run.universities, "emails": run.emails}))
 
 
+async def sso_secret_reminders() -> None:
+    """Counts only. Super Admin addresses come from the sign-in role; the set-ups from a console session."""
+    settings = get_settings()
+    async with platform_session() as session:
+        due = await sso_service.due_secret_reminders(session, utcnow().date())
+    if due:
+        async with auth_session() as session:
+            admins = list(
+                (await session.execute(text("SELECT email FROM platform_admins WHERE status = 'active'"))).scalars()
+            )
+        notifier = build_notifier(settings)
+        console = f"{settings.public_url}/platform/universities"
+        for reminder in due:
+            for email in admins:
+                deliver(
+                    notifier,
+                    emails.sso_secret_expiring(
+                        email, reminder.university, reminder.expires_on.isoformat(), reminder.days_left, console
+                    ),
+                )
+    print(json.dumps({"due": len(due)}))
+
+
 async def pilot_command(args: argparse.Namespace) -> None:
     """approve-real-data, revoke-real-data, set-access-end and pilot-status. Prints identifiers and refs only."""
     settings, now = get_settings(), utcnow()
@@ -677,6 +717,52 @@ async def pilot_command(args: argparse.Namespace) -> None:
     except pilot_service.GateError as error:
         raise SystemExit(f"refused: {error}") from None
     print(status.model_dump_json(by_alias=True, exclude={"approval": {"approved_by"}}))
+
+
+def _keyring_or_exit() -> encryption.Keyring:
+    try:
+        return encryption.keyring(get_settings())
+    except encryption.EncryptionKeyMissing as error:
+        raise SystemExit(f"refused: {error} (deploy/vm/OPERATIONS.md, Encryption key)") from None
+
+
+async def secrets_command(command: str, database: str | None) -> None:
+    """encrypt-secrets, rotate-encryption-key and check-secrets. Prints counts only, never a value."""
+    if database:
+        if not database.replace("_", "").isalnum():
+            raise SystemExit("not a database name")
+        url = get_settings().database_url
+        os.environ["DATABASE_URL"] = url.rsplit("/", 1)[0] + "/" + database
+        get_settings.cache_clear()
+    async with system_session() as session:
+        has_plain = (
+            await session.execute(text("SELECT count(*) FROM platform_admins WHERE totp_secret NOT LIKE 'enc1:%'"))
+        ).scalar_one()
+        if command == "encrypt-secrets" and has_plain == 0:
+            print(json.dumps({"rewritten": 0}))
+            return
+        ring = _keyring_or_exit()
+        if command == "check-secrets":
+            report = await secrets_service.check(session, ring)
+            print(json.dumps(report.as_dict()))
+            if not report.ok:
+                raise SystemExit("FAILED: some secrets do not decrypt with the configured key, or are still plain")
+            return
+        report = await secrets_service.rotate(session, ring)
+        if report.unreadable:
+            raise SystemExit(f"refused: {report.unreadable} secrets do not decrypt with the configured keys")
+        if command == "rotate-encryption-key":
+            await audit.record(
+                session,
+                "encryptionKeyRotated",
+                university_id=None,
+                actor_id=None,
+                actor_label="operator",
+                target_type="encryptionKey",
+                target_id=ring.current_id,
+                details={"values": report.values, "rewritten": report.rewritten},
+            )
+    print(json.dumps(report.as_dict()))
 
 
 async def main() -> None:
@@ -712,6 +798,7 @@ async def main() -> None:
     reminders = commands.add_parser("send-expiry-reminders")
     reminders.add_argument("--days", type=int, default=30)
     commands.add_parser("send-access-reminders")
+    commands.add_parser("send-sso-secret-reminders")
     access_end = commands.add_parser("set-access-end")
     access_end.add_argument("slug")
     when = access_end.add_mutually_exclusive_group(required=True)
@@ -725,6 +812,10 @@ async def main() -> None:
     revoke.add_argument("--reason", required=True)
     pilot_status = commands.add_parser("pilot-status")
     pilot_status.add_argument("slug")
+    commands.add_parser("encrypt-secrets")
+    commands.add_parser("rotate-encryption-key")
+    check_secrets = commands.add_parser("check-secrets")
+    check_secrets.add_argument("--database")
     args = parser.parse_args()
     if args.command == "mail-test":
         mail_test(args.check, args.to)
@@ -749,8 +840,12 @@ async def main() -> None:
             await expiry_reminders(max(1, min(args.days, 90)))
         elif args.command == "send-access-reminders":
             await access_reminders()
+        elif args.command == "send-sso-secret-reminders":
+            await sso_secret_reminders()
         elif args.command in ("approve-real-data", "revoke-real-data", "set-access-end", "pilot-status"):
             await pilot_command(args)
+        elif args.command in ("encrypt-secrets", "rotate-encryption-key", "check-secrets"):
+            await secrets_command(args.command, getattr(args, "database", None))
         else:
             await enqueue_smoke(max(1, min(args.count, 100)))
     finally:

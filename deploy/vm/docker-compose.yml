@@ -82,6 +82,12 @@ services:
       # Must match the backup scripts: "Delete my data" tells people when backup copies expire.
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-3}
       MAX_UPLOAD_MB: "20"
+      # Encrypted secrets (O-7, AUTH-3): identity-provider client secrets and authenticator keys. The previous key
+      # is set only while rotating (OPERATIONS.md, Encryption key).
+      SECRET_ENCRYPTION_KEY: ${SECRET_ENCRYPTION_KEY:?set SECRET_ENCRYPTION_KEY in .env (openssl rand -base64 32)}
+      SECRET_ENCRYPTION_KEY_PREVIOUS: ${SECRET_ENCRYPTION_KEY_PREVIOUS:-}
+      # Single sign-on sessions end after this many hours (AUTH-3, owner decision: 8).
+      SSO_SESSION_MAX_HOURS: ${SSO_SESSION_MAX_HOURS:-8}
     volumes:
       # Development outbox for sign-in emails when NOTIFIER=outbox. Not used on the VM.
       - api-outbox:/data/outbox
@@ -93,7 +99,8 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
-    # egress: outbound SMTP on port 587 for sign-in emails. Nothing is published.
+    # egress: outbound SMTP on port 587 for sign-in emails, and HTTPS on 443 to the identity providers configured
+    # for single sign-on (AUTH-3; the API itself blocks private and link-local addresses). Nothing is published.
     networks: [app, data, egress]
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -135,7 +142,10 @@ services:
       PROXY_SECRET: ${PROXY_SECRET:?}
       # app.cli approve-real-data refuses unless this installation is allowed real data.
       REAL_DATA_ALLOWED: ${REAL_DATA_ALLOWED:-false}
-    command: ["sh", "-c", "alembic upgrade head && python -m app.cli seed-demo"]
+      # encrypt-secrets and rotate-encryption-key (O-7).
+      SECRET_ENCRYPTION_KEY: ${SECRET_ENCRYPTION_KEY:?set SECRET_ENCRYPTION_KEY in .env (openssl rand -base64 32)}
+      SECRET_ENCRYPTION_KEY_PREVIOUS: ${SECRET_ENCRYPTION_KEY_PREVIOUS:-}
+    command: ["sh", "-c", "alembic upgrade head && python -m app.cli encrypt-secrets && python -m app.cli seed-demo"]
     networks: [data]
     depends_on:
       db: { condition: service_healthy }

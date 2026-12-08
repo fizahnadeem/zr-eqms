@@ -29,7 +29,7 @@ Priority: P1 demo, P2 pilot, P3 later.
 |---|---|---|---|
 | AUTH-1 | Invite-only sign-in by emailed link | Link expires and works once | P1 |
 | AUTH-2 | Roles, permissions, tenant isolation | No cross-university access in tests | P1 |
-| AUTH-3 | SSO | University identity provider works | P3 |
+| AUTH-3 | SSO (OpenID Connect; Microsoft Entra ID and Google documented) | University identity provider works. Built in phase 10 and tested against a stand-in provider; accepted after one sign-in against a customer's real provider | P3 |
 | ACC-1 | Frameworks and standards tree (HEC PSG-2023, NCAAA first; UAE CAA, Oman, Qatar, ABET, AACSB later) | Standards can be imported and versioned | P1 |
 | ACC-2 | Gap analysis | Each criterion shows met, partly met, unclear or missing | P1 |
 | ACC-3 | Self-study editor | Sections cite evidence; approval flow | P2 |

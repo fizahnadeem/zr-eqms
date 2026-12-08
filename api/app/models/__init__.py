@@ -42,6 +42,7 @@ from app.models.regulator import (
     RegulatorDocument,
     UniversityRegulator,
 )
+from app.models.sso import SsoConfig, SsoDomain, SsoLogin
 from app.models.university import University
 from app.models.user import User, UserStatus
 
@@ -97,6 +98,9 @@ __all__ = [
     "RegulatorDocument",
     "Rubric",
     "SelfStudySection",
+    "SsoConfig",
+    "SsoDomain",
+    "SsoLogin",
     "Survey",
     "SurveyResponse",
     "TransparencySettings",

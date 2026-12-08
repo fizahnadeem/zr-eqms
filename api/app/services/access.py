@@ -3,7 +3,7 @@
 An end date is a whole day: access ends at the end of that day, UTC, stored as the next midnight. External
 reviewers always have one, at most REVIEWER_ACCESS_MAX_DAYS ahead (REVIEWER_ACCESS_DEFAULT_DAYS when none is
 given); other roles may have one or none. A university may also have an end (the pilot's end, set by the
-operator). Sign-in and every request already refuse anyone past either end (services/auth.py _eligible), so open
+operator). Sign-in and every request already refuse anyone past either end (services/auth.py eligible), so open
 sessions stop at the next request.
 
 Reminders run daily with the evidence reminders (deploy/vm/scripts/reminders.sh): each person whose access ends

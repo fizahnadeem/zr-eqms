@@ -19,6 +19,23 @@ export const enAuth = {
   verifyFailedTitle: 'This link cannot be used',
   verifyFailed: 'The link is invalid, has expired or was already used. Request a new one.',
   requestNew: 'Request a new link',
+  ssoTitle: 'Your university has its own sign-in',
+  ssoBody: 'Addresses like {email} can sign in with your university account.',
+  ssoContinue: 'Continue with your university sign-in',
+  ssoLinkInstead: 'Email me a link instead',
+  ssoBreakGlass: 'Administrators and external reviewers: email me a link',
+  ssoRequiredNote: 'Everyone else at your university signs in with the button above.',
+  refusedTitle: 'University sign-in did not work',
+  refused: {
+    unverified:
+      'Your university did not confirm that this email address belongs to you, so EQMS cannot match it to your invitation. Ask your IT team to send a verified email with sign-in, or ask your EQMS administrator for help.',
+    expired: 'The sign-in took too long or was started in another browser. Start again from the sign-in page.',
+    busy: 'Too many attempts. Wait a few minutes and try again.',
+    unavailable: 'Your university sign-in is unavailable right now. Try again in a few minutes.',
+    generic:
+      'EQMS could not sign you in with that account. Check that you used your university account and that you have an invitation, or ask your EQMS administrator.',
+  },
+  refusedBack: 'Back to sign-in',
   devTitle: 'Quick sign-in (local testing)',
   devNote: 'Shown only on this computer while DEV_SIGN_IN is on. No email is needed.',
   devFailed: 'Could not sign in as that person. Their account may be suspended.',
