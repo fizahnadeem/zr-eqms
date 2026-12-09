@@ -306,6 +306,8 @@ export const arAdmin: typeof enAdmin = {
       programCollegeChanged: 'نقل برنامجًا إلى كلية',
       scopeChanged: 'غيّر نطاق عمل شخص',
       instructorAssigned: 'عيّن مدرّس مقرر',
+      personalDataExported: 'نزّل بياناته',
+      notificationPreferencesChanged: 'غيّر اختيارات البريد',
     },
   },
   exports: {

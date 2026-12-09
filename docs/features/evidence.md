@@ -80,7 +80,7 @@ In demo mode (no session) the same screen runs on the client store. It starts em
      - Unicode NFKC normalization, which folds the Arabic presentation forms found in PDF text layers.
      - Invisible bidi and zero-width characters and tatweel are removed.
      - Brackets mirrored in right-to-left text layers are restored.
-  5. **Strip identifiers** (rule 3.5): emails, international and local phone numbers, IBANs, Emirates ID, Pakistan CNIC, any 9+ digit run (Saudi ID or iqama, Qatar QID), and since phase 5 names that follow a title (Dr., Prof., Mr., Ms., Engr., الدكتور, الأستاذ, المهندس, السيد, د.). Arabic-Indic digits are matched too. Only redacted text is ever stored or sent to a model.
+  5. **Strip identifiers** (rule 3.5): emails, international and local phone numbers, IBANs, Emirates ID, Pakistan CNIC, any 9+ digit run (Saudi ID or iqama, Qatar QID), since phase 5 names that follow a title (Dr., Prof., Mr., Ms., Engr., الدكتور, الأستاذ, المهندس, السيد, د.), and since phase 11 names on labelled lines ("Prepared by:", "Name:", "إعداد:", "الاسم:") and next to signature rules. Arabic-Indic digits are matched too. Only redacted text is ever stored or sent to a model.
   6. **Detect the language**: Arabic or Latin letters at 85% or more give `ar` or `en`; anything else is `mixed`.
   7. **Chunk**: paragraph-aligned pieces of up to 1,500 characters, each keeping its page number.
   8. **Store**: chunks for the version, plus status, language, OCR flag, page count, character count and redaction count. In the same transaction an `analyse_document` job is queued (phase 5: vectors, AI summary and criterion suggestions; see [ai-evaluation.md](ai-evaluation.md)).
@@ -106,7 +106,7 @@ In demo mode (no session) the same screen runs on the client store. It starts em
 ## Data and privacy
 - Held: the file, its display name, uploader name, and the redacted text chunks.
 - Logs and job results carry counts and codes only, never text. Tesseract's stderr is discarded.
-- Names that follow a title are removed; other names are not detected yet (see limits).
+- Names after a title, on labelled lines and in signature blocks are removed; names in running text are not (see limits).
 
 ## Tests
 - Worker:
@@ -151,9 +151,10 @@ Worker memory peak with 20 scans across 10 threads (OCR concurrency 2) was 196 M
 - Uploading is never scoped: Evidence is on every plan, and Basic has no programmes.
 
 ## Known limits and next steps
-- **Arabic OCR**: it uses Debian's fast Tesseract model. On the synthetic scan it recovers about 3 of 4 lines (similarity about 0.8 to the source). Try the `tessdata_best` Arabic model and image cleanup with real-looking scans before the pilot, and have an Arabic reader check results (rule 3.5, data rules 1.6).
+- **Arabic OCR**: it uses Debian's fast Tesseract model (similarity 0.87 to the source on the synthetic scan). The `tessdata_best` model was measured in phase 11 and not adopted: the gain was within noise and it adds a 12.6 MB external download ([redaction.md](../evaluation/redaction.md)). Re-measure with real-looking scans before the pilot, and have an Arabic reader check results (rule 3.5, data rules 1.6).
+- **Name stripping** (phase 11): labelled lines and signature blocks in English and Arabic, on top of the shapes and titles. Measured recall on the synthetic set: 79% English, 86% Arabic. Names in running text are not removed. The limits are in [redaction.md](../evaluation/redaction.md).
 - **Mixed-direction text layers**: punctuation can land at the visual end of a line. Example: "[email] :للتواصل" for "للتواصل: [email]". Quotes in phase 5 are matched against this same stored text, so verification still works.
-- **Names**: only names that follow a title are removed (phase 5). Names without one, such as a signature line, stay. A proper name detector is needed before real data (data rules 1.6).
+- **Names**: names in running text and attendee lists stay (rule-based stripping, see above). A statistical name detector would be a new dependency; it is needed before real data unless an owner accepts the measured recall (data rules 1.6).
 - **Images inside DOCX** are not OCR'd.
 - **AI suggestions** use the document's first 24,000 characters and the 12 nearest criteria.
 - **Planned work**:

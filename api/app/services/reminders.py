@@ -15,7 +15,7 @@ from sqlalchemy import select, text
 from app.adapters.notifier import Notifier, deliver
 from app.db.session import system_session, tenant_session
 from app.models import Document, User
-from app.services import emails
+from app.services import emails, preferences
 
 
 @dataclass
@@ -24,6 +24,7 @@ class ReminderRun:
     documents: int = 0
     emails: int = 0
     skipped: int = 0  # due, but the uploader is gone or suspended
+    opted_out: int = 0  # due, but the uploader switched evidence expiry emails off (phase 11)
     per_user: dict[uuid.UUID, int] = field(default_factory=dict)
 
 
@@ -53,6 +54,9 @@ async def send_expiry_reminders(notifier: Notifier, today: date, days: int, publ
                 run.documents += 1
                 if user is None or user.status != "active":
                     run.skipped += 1
+                    continue
+                if not preferences.of(user).evidence_expiry:
+                    run.opted_out += 1
                     continue
                 users[user.id] = user
                 due.setdefault(user.id, []).append(document)

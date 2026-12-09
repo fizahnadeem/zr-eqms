@@ -33,12 +33,15 @@ export const enSettings = {
     description: 'Choose which reminders reach you by email.',
     evidenceExpiry: 'Evidence expiry',
     evidenceExpiryDescription: 'Remind me 30 days before evidence expires.',
-    auditDue: 'Audit due dates',
-    auditDueDescription: 'Remind me a week before an audit is scheduled.',
+    auditDue: 'Actions due',
+    auditDueDescription: 'Remind me before a corrective action I own is due.',
     earlyWarnings: 'Early warnings',
     earlyWarningsDescription: 'Notify me when a student is flagged.',
     weeklyDigest: 'Weekly digest',
     weeklyDigestDescription: 'Send a summary of open actions every Monday.',
+    notSentYet: 'Not sent yet: your choice is saved for when this email is available.',
+    saveFailed: 'Your choices could not be saved. Try again.',
+    savedLive: 'Your choices are saved.',
   },
   privacy: {
     title: 'Delete my data',
@@ -64,6 +67,15 @@ export const enSettings = {
       lastAdministrator:
         'You are the only administrator of this university. Invite another QA Director or University Admin first.',
       failed: 'Deletion failed. Nothing was deleted. Try again.',
+    },
+    export: {
+      title: 'Download my data',
+      description:
+        'A file with your profile, email choices, the evidence records you created (titles and dates, not the files), your review decisions and your own actions in the audit log. The download is recorded in the audit log.',
+      button: 'Download my data',
+      working: 'Preparing…',
+      failed: 'The download could not be prepared. Try again.',
+      done: 'Your data was downloaded.',
     },
   },
   access: {

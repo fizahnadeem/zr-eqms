@@ -164,6 +164,9 @@ export const AUDIT_ACTIONS = [
   'programCollegeChanged',
   'scopeChanged',
   'instructorAssigned',
+  // Privacy (phase 11, slice 2).
+  'personalDataExported',
+  'notificationPreferencesChanged',
 ] as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]

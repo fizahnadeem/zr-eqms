@@ -153,4 +153,4 @@ Rights say *what* a person may do; scope says *where*. The API checks both (`api
 - Single sign-on has no provider logout signal: someone removed at the provider keeps access until their session ends (at most 8 hours). Suspending them in EQMS ends it at once.
 - The rate limiter is in memory, so it resets when the API restarts (security review O-3). That is fine for one API process. Move it to Postgres or Redis before running several.
 - Time-limited access is set in Administration since phase 9 (External Reviewers always have an end date; reminders 7 days before). See [pilot.md](pilot.md).
-- Expired `login_tokens` and `user_sessions` rows are not yet purged. Add a worker job with the data-retention work (phase 6).
+- Fixed in phase 11: expired `login_tokens` and `user_sessions` (and the Super Admin ones) are purged daily, a day after they end (`python -m app.cli purge-sign-ins`, in `scripts/reminders.sh`).

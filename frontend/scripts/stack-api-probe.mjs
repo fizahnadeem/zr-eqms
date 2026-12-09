@@ -1,6 +1,7 @@
 // Stack API probe: hostile and edge-case requests over the public URL, as a signed-in QA Director and as
 // Faculty. Every probe states the status it expects; anything else (and every 5xx) fails.
 // Run from frontend/, stack running: node scripts/stack-api-probe.mjs. Tokens are never printed.
+import './localhost-dns.mjs'
 import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 

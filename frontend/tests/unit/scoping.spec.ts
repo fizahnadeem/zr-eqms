@@ -27,3 +27,15 @@ test.describe('role scoping (phase 11, AUTH-2)', () => {
     }
   })
 })
+
+test.describe('privacy settings (phase 11, slice 2)', () => {
+  test('choices for emails that do not exist yet are marked, in every language', async () => {
+    const { NOT_SENT_YET } = await import('@/features/settings/options')
+    expect([...NOT_SENT_YET].sort()).toEqual(['earlyWarnings', 'weeklyDigest'])
+    for (const dict of Object.values(dictionaries)) {
+      expect(dict.settings.notifications.notSentYet).toBeTruthy()
+      expect(dict.settings.privacy.export.button).toBeTruthy()
+      expect(dict.admin.auditLog.actions.personalDataExported).toBeTruthy()
+    }
+  })
+})

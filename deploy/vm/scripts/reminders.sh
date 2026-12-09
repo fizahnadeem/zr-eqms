@@ -2,6 +2,7 @@
 # Daily reminders (eqms-reminders.timer):
 # - evidence expiry: each active uploader whose evidence expires within REMINDER_DAYS (30), once per expiry date
 # - access ending (phase 9): each person whose access ends within ACCESS_REMINDER_DAYS (7), once per end date
+# - expired sign-in links and sessions (phase 11): deleted a day after they end
 # Prints counts only.
 #
 #   bash scripts/reminders.sh
@@ -11,3 +12,4 @@ source "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
 compose exec -T api python -m app.cli send-expiry-reminders --days "$(env_get REMINDER_DAYS 30)"
 compose exec -T api python -m app.cli send-access-reminders
 compose exec -T api python -m app.cli send-sso-secret-reminders
+compose exec -T api python -m app.cli purge-sign-ins

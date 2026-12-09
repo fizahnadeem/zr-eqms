@@ -136,6 +136,14 @@ Any signed-in user, for themselves only (EVD-3). See `docs/features/settings.md`
 | --- | --- | --- | --- | --- |
 | `POST` | `/v1/me/deletion` | none (CSRF header) | `200 {"requestedAt","completedAt","backupsClearBy","documentsDeleted","filesDeleted"}`. Carried out at once: the documents the caller created (with versions, text, vectors, links and verdicts) and their files are deleted, their name is replaced by "Deleted user" in the audit log, reviews and version uploader, and the account and its sessions are deleted. The session cookie is cleared, a confirmation email is sent, and `deletionRequested` is audited with counts only. `backupsClearBy` is the time plus `BACKUP_RETENTION_DAYS` (3). | `409 last_administrator` (the only active QA Director or University Admin), `403 csrf_invalid`, `401` |
 
+Since phase 11 (same router, CSRF on writes):
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `POST` | `/v1/me/export` | none (CSRF header: the export writes an audit entry) | `200 {"exportedAt","university","profile":{"name","email","role","status","program","createdAt","lastLoginAt","accessExpiresAt","notificationPrefs"},"documents":[{"code","title","type","program","createdAt","versions"}],"reviews":[{"criterion","decision","finalStatus","aiStatus","note","createdAt"}],"auditEntries":[{"at","action","targetType","targetId"}],"notes":[…]}`. The caller's own data only; no files, no extracted text, no audit details. Audits `personalDataExported` with counts. | `403 csrf_invalid`, `401` |
+| `GET` | `/v1/me/notification-preferences` | none | `200 {"evidenceExpiry","auditDue","earlyWarnings","weeklyDigest"}` (booleans; defaults on, except `earlyWarnings`) | `401` |
+| `PUT` | `/v1/me/notification-preferences` | the same four booleans | `200` the saved choices. Audits `notificationPreferencesChanged` with the changed keys, only when something changed. | `422`, `403 csrf_invalid` |
+
 ### Notifications (`/v1/notifications`, phase 10)
 
 The top bar's bell, for the signed-in person. Computed on request, stored nowhere. See `docs/features/app-shell.md`.

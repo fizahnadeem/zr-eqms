@@ -5,6 +5,7 @@
 // Run from frontend/: node scripts/stack-deletion-check.mjs. Tokens are never printed.
 import { chromium } from '@playwright/test'
 import { execSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 
 const BASE = process.env.STACK_URL ?? 'https://eqms.localhost:8443'
 const VM = new URL('../../deploy/vm/', import.meta.url)
@@ -36,8 +37,28 @@ await page.goto(link[0])
 await page.waitForURL(`${BASE}/dashboard`)
 step('throwaway faculty user signed in')
 
+// Phase 11: email choices kept on the server, and "Download my data".
 await page.goto(`${BASE}/settings`)
+await page.getByRole('tab', { name: 'Notifications' }).click()
+await page.getByRole('switch', { name: 'Evidence expiry' }).click()
+await page.getByRole('button', { name: 'Save changes' }).click()
+await page.getByText('Your choices are saved.').waitFor()
+await page.reload()
+await page.getByRole('tab', { name: 'Notifications' }).click()
+if ((await page.getByRole('switch', { name: 'Evidence expiry' }).getAttribute('aria-checked')) !== 'false') {
+  throw new Error('email choice not kept on the server')
+}
+await page.getByText('Not sent yet: your choice is saved for when this email is available.').first().waitFor()
+step('email choices kept on the server across a reload')
 await page.getByRole('tab', { name: 'Privacy and data' }).click()
+const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download my data' }).click()])
+const exported = JSON.parse(readFileSync(await download.path(), 'utf8'))
+if (exported.profile.email !== USER || exported.profile.notificationPrefs.evidenceExpiry !== false) {
+  throw new Error('export does not hold the profile and choices')
+}
+if (!exported.auditEntries.some((e) => e.action === 'notificationPreferencesChanged')) throw new Error('export misses own actions')
+step('Download my data: profile, choices and own audit entries in the file')
+
 await page.getByText(/Backup copies expire within 3 days/).waitFor()
 await page.getByRole('button', { name: 'Request deletion' }).click()
 await page.getByText(/you are signed out/).waitFor()

@@ -84,6 +84,7 @@ from app.schemas.pilot import ApprovalIn
 from app.schemas.quality import SurveyIn
 from app.schemas.regulators import RegulatorIn
 from app.services import audit, emails
+from app.services import auth as auth_service
 from app.services import outcomes as outcomes_service
 from app.services import pilot as pilot_service
 from app.services import regulators as regulators_service
@@ -662,9 +663,22 @@ async def expiry_reminders(days: int) -> None:
     run = await send_expiry_reminders(build_notifier(settings), utcnow().date(), days, settings.public_url)
     print(
         json.dumps(
-            {"universities": run.universities, "documents": run.documents, "emails": run.emails, "skipped": run.skipped}
+            {
+                "universities": run.universities,
+                "documents": run.documents,
+                "emails": run.emails,
+                "skipped": run.skipped,
+                "optedOut": run.opted_out,
+            }
         )
     )
+
+
+async def purge_sign_ins() -> None:
+    """Phase 11, daily: expired sign-in links and sessions, university and Super Admin, a day after they end."""
+    async with auth_session() as session:
+        counts = await auth_service.purge_expired(session, utcnow())
+    print(json.dumps(counts))
 
 
 async def access_reminders() -> None:
@@ -799,6 +813,7 @@ async def main() -> None:
     reminders.add_argument("--days", type=int, default=30)
     commands.add_parser("send-access-reminders")
     commands.add_parser("send-sso-secret-reminders")
+    commands.add_parser("purge-sign-ins")
     access_end = commands.add_parser("set-access-end")
     access_end.add_argument("slug")
     when = access_end.add_mutually_exclusive_group(required=True)
@@ -840,6 +855,8 @@ async def main() -> None:
             await expiry_reminders(max(1, min(args.days, 90)))
         elif args.command == "send-access-reminders":
             await access_reminders()
+        elif args.command == "purge-sign-ins":
+            await purge_sign_ins()
         elif args.command == "send-sso-secret-reminders":
             await sso_secret_reminders()
         elif args.command in ("approve-real-data", "revoke-real-data", "set-access-end", "pilot-status"):

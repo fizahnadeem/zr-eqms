@@ -11,13 +11,34 @@
 A person can remove themselves and what they put into EQMS, and see when the last backup copy expires. The demo promise is "gone everywhere, backups included, within 7 days".
 
 ## User flows
-1. Profile, institution defaults, notification preferences, and a roles matrix showing all six roles and four rights. Signed in, the name, sign-in email and university name are read-only: they come from the account and the university's registration, and there is no endpoint to change them here. A note says who can. (Before, they were editable and **Save changes** said "saved" while nothing was stored.) In demo mode they stay editable for the session. Evidence expiry reminders are emailed by the server ([evidence.md](evidence.md)). The other notification switches are kept in the browser only for now.
+1. Profile, institution defaults, notification preferences, and a roles matrix showing all six roles and four rights. Signed in, the name, sign-in email and university name are read-only: they come from the account and the university's registration, and there is no endpoint to change them here. A note says who can. (Before, they were editable and **Save changes** said "saved" while nothing was stored.) In demo mode they stay editable for the session. Since phase 11 the notification switches are kept on the server (`GET/PUT /v1/me/notification-preferences`, audited as `notificationPreferencesChanged`), so they follow the person to every browser. Two change what is sent today: **Evidence expiry** (the daily expiry reminder skips people who switched it off) and **Actions due** (reminders for corrective actions a person owns). **Early warnings** and **Weekly digest** are saved for when those emails exist; the screen says "Not sent yet".
 2. **Privacy and data**, signed in (EVD-3):
    1. The panel says what will be deleted and that backup copies expire within 3 days.
    2. **Request deletion** opens a confirmation. **Yes, delete my data** deletes at once. The person is signed out and lands on the sign-in page with "Your account and data have been deleted. Backup copies expire by {date}." A confirmation email goes to the deleted address.
    3. The only active administrator of a university is refused, with a message to invite another QA Director or University Admin first. Nothing is deleted.
    4. On failure nothing is deleted, and the panel says so.
 3. **Privacy and data**, demo mode: the request is recorded in the browser store with a due date 7 days later, and audited locally. **Reset demo data** clears this browser's demo records back to empty.
+
+## Download my data (phase 11)
+Settings → Privacy → **Download my data** (signed in) calls `POST /v1/me/export` and saves a JSON file in the browser. Nothing is stored on the server. The file holds:
+- the profile and email choices;
+- metadata of the evidence records the person created (code, title, type, programme, date, number of versions), but not the files or their text, which are the university's record;
+- their decisions on AI verdicts;
+- their own audit entries (action, target and time, at most 5,000). Details are left out because they can name other people.
+
+The export is audited as `personalDataExported` (counts only).
+
+## Retention (options, not automatic)
+Nothing is deleted on a schedule except backups (3 days) and expired sign-in links and sessions, which go a day after they end (daily `purge-sign-ins`, phase 11). Records stay until a person deletes their data, an administrator deletes them, or the operator deletes the university. That is deliberate: accreditation needs records kept for a cycle (often 5 to 7 years), and the right period is the university's decision under its own regulator and data law. The options, if a university asks:
+
+| Option | What it would do | Cost and risk |
+|---|---|---|
+| A. Keep until deleted (today) | Records stay; people can delete their own data; the operator can delete a university | Simple; the university owns the decision |
+| B. Report only | A monthly email to administrators listing evidence and audit records older than N years, for them to review and delete | Small; no data lost by a wrong setting |
+| C. Per-type periods | A retention period per record type (evidence, minutes, survey responses, audit log), deleted by a daily job after a warning email | Needs legal sign-off per university; a wrong period destroys accreditation evidence |
+| D. Account inactivity | Accounts unused for N months are suspended, then erased like Delete my data | Can remove the only copy of someone's uploads; needs a warning flow |
+
+Recommendation: stay with A, add B when a university asks, and treat C and D as owner decisions with legal review (`docs/pilot/legal-questions.md`).
 
 ## What is deleted
 | Data | What happens |

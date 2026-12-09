@@ -304,6 +304,8 @@ export const enAdmin = {
       programCollegeChanged: 'Moved a programme to a college',
       scopeChanged: 'Changed what a person works on',
       instructorAssigned: 'Assigned a course instructor',
+      personalDataExported: 'Downloaded their data',
+      notificationPreferencesChanged: 'Changed their email choices',
     },
   },
   exports: {

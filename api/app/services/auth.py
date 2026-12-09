@@ -11,11 +11,11 @@ Runs on the eqms_auth role (auth_session()).
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import ColumnElement, select, update
+from sqlalchemy import ColumnElement, delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import new_token, same_secret, token_hash
-from app.models import LoginToken, University, User, UserSession, UserStatus
+from app.models import LoginToken, PlatformLoginToken, PlatformSession, University, User, UserSession, UserStatus
 from app.services import audit
 
 MAX_TOKEN_LENGTH = 200
@@ -190,3 +190,30 @@ async def end_session(session: AsyncSession, signed_in: SignedIn, now: datetime)
         target_type="user",
         target_id=str(signed_in.user.id),
     )
+
+
+PURGE_AFTER = timedelta(days=1)
+
+
+async def purge_expired(session: AsyncSession, now: datetime) -> dict[str, int]:
+    """Phase 11, daily (``purge-sign-ins``): sign-in links and sessions a day after they expired or were ended,
+    university and Super Admin. A used link expires 15 minutes after it was issued, so it goes too. Counts only."""
+    cutoff = now - PURGE_AFTER
+    counts: dict[str, int] = {}
+    for name, statement in (
+        ("loginTokens", delete(LoginToken).where(LoginToken.expires_at < cutoff)),
+        (
+            "sessions",
+            delete(UserSession).where(or_(UserSession.expires_at < cutoff, UserSession.revoked_at < cutoff)),
+        ),
+        ("platformLoginTokens", delete(PlatformLoginToken).where(PlatformLoginToken.expires_at < cutoff)),
+        (
+            "platformSessions",
+            delete(PlatformSession).where(
+                or_(PlatformSession.expires_at < cutoff, PlatformSession.revoked_at < cutoff)
+            ),
+        ),
+    ):
+        result = await session.execute(statement)
+        counts[name] = int(getattr(result, "rowcount", 0) or 0)
+    return counts

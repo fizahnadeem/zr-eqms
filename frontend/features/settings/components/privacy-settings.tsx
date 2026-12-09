@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useSession } from '@/features/auth/session-context'
 import { useDeleteMyData } from '@/features/settings/use-delete-my-data'
+import { apiRequest } from '@/lib/api/browser-client'
 import { BACKUP_RETENTION_DAYS } from '@/lib/constants'
 import { formatDate } from '@/lib/format'
 import { useI18n } from '@/lib/i18n/i18n-context'
@@ -23,6 +24,26 @@ export function PrivacySettings() {
   const request = useEqmsStore((state) => state.deletionRequest)
   const { deleteMyData, deleting, error } = useDeleteMyData()
   const [confirming, setConfirming] = useState(false)
+  const [exporting, setExporting] = useState(false)
+
+  /** Phase 11: POST /v1/me/export, saved as a JSON file in the browser. Nothing is stored on the server. */
+  async function downloadMyData() {
+    setExporting(true)
+    try {
+      const data = await apiRequest<unknown>('/me/export', { method: 'POST' })
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `my-eqms-data-${new Date().toISOString().slice(0, 10)}.json`
+      link.click()
+      URL.revokeObjectURL(url)
+      toast.success(copy.export.done)
+    } catch {
+      toast.error(copy.export.failed)
+    } finally {
+      setExporting(false)
+    }
+  }
 
   async function confirmDeletion() {
     if (!live) {
@@ -37,6 +58,17 @@ export function PrivacySettings() {
 
   return (
     <div className="max-w-xl space-y-8">
+      {live && (
+        <section aria-labelledby="privacy-export-heading" className="space-y-3">
+          <h3 id="privacy-export-heading" className="font-medium">
+            {copy.export.title}
+          </h3>
+          <p className="text-sm leading-relaxed text-muted-foreground">{copy.export.description}</p>
+          <Button variant="outline" disabled={exporting} onClick={() => void downloadMyData()}>
+            {exporting ? copy.export.working : copy.export.button}
+          </Button>
+        </section>
+      )}
       <section aria-labelledby="privacy-delete-heading" className="space-y-3">
         <h3 id="privacy-delete-heading" className="font-medium">
           {copy.title}
