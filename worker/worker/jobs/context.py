@@ -35,7 +35,7 @@ class JobContext:
 
     conn: AsyncConnection[Any]
     provider: LlmProvider
-    job_id: uuid.UUID
+    job_id: uuid.UUID | None  # None for the assistant (phase 11), which runs outside the job queue
     university_id: uuid.UUID
     files_root: Path = Path("/data/files")
     # True when a retryable failure will not be retried, so the handler can record a final state.

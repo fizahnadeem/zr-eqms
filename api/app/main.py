@@ -13,6 +13,7 @@ from app.db.session import dispose_engine
 from app.routers import (
     academics,
     ai,
+    assistant,
     auth,
     course_files,
     criteria,
@@ -70,6 +71,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(frameworks.router)
     app.include_router(criteria.router)
     app.include_router(ai.router)
+    app.include_router(assistant.router)
     app.include_router(me.router)
     app.include_router(notifications.router)
     app.include_router(outcomes.router)

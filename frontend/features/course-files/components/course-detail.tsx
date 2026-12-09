@@ -8,6 +8,9 @@ import { ReadOnlyNotice } from '@/components/shared/read-only-notice'
 import { StatusBadge } from '@/components/shared/status-badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { draftWithAi } from '@/features/assistant/api'
+import { useSession } from '@/features/auth/session-context'
+import { usePlan } from '@/features/auth/use-plan'
 import { CourseChecklist } from '@/features/course-files/components/course-checklist'
 import { REPORT_TONE } from '@/features/course-files/components/course-list'
 import { CourseOutcomesTable } from '@/features/course-files/components/course-outcomes-table'
@@ -27,6 +30,8 @@ export function CourseDetail({ courseId, onBack }: CourseDetailProps) {
   const copy = dict.courseFiles.detail
   const { canEdit, canApprove } = usePermissions()
   const data = useCourseFile(courseId)
+  const live = useSession() !== null
+  const { has } = usePlan()
   const { file } = data
   const back = (
     <Button variant="outline" size="sm" onClick={onBack}>
@@ -95,6 +100,7 @@ export function CourseDetail({ courseId, onBack }: CourseDetailProps) {
             canEdit={canEdit}
             canApprove={canApprove}
             onDraft={() => data.draftReport(locale)}
+            onSuggest={live && has('ai') ? () => draftWithAi({ kind: 'courseReport', courseId, locale: locale === 'ar' ? 'ar' : 'en' }) : undefined}
             onSave={data.saveReport}
             onApprove={data.approve}
           />

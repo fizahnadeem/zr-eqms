@@ -124,7 +124,7 @@ It emails `ALERT_EMAIL` when the set of failing checks changes: one alert when s
 It runs on the VM, so it cannot report the VM itself being down. For that, add a Cloud Monitoring uptime check on `https://<EQMS_HOST>/api/health` every 5 minutes, with an email alert policy. It is a new cloud service, so it needs your approval (rule 3.2.7); its free allowance covers one check (verify on the pricing page).
 
 ## 6. Logs
-Containers use Docker's `json-file` driver, 10 MB × 3 files each. The app never logs document text, prompts, answers, quotes, email addresses or tokens. Postgres never logs statement text. `bash scripts/check-logs.sh` scans every container log for sample-document text, the planted identifiers, email addresses and sign-in tokens.
+Containers use Docker's `json-file` driver, 10 MB × 3 files each. The app never logs document text, prompts, answers, quotes, email addresses or tokens. Postgres never logs statement text (`log_statement=none`, `log_min_error_statement=panic`). Keep it that way: the AI assistant (phase 11) sends questions and answers through `pg_notify`, which is not stored but would appear in a statement log. `bash scripts/check-logs.sh` scans every container log for sample-document text, the planted identifiers, email addresses and sign-in tokens.
 
 ## 7. Releases and rollback (rule 3.6)
 ```sh

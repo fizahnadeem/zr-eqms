@@ -8,7 +8,7 @@ from typing import Any
 from psycopg import AsyncConnection
 from psycopg_pool import AsyncConnectionPool
 
-from worker import queue
+from worker import assistant, queue
 from worker.config import Settings, get_settings
 from worker.jobs.context import AiLimits, JobContext, JobError
 from worker.jobs.registry import HANDLERS
@@ -98,7 +98,10 @@ async def main() -> None:
     ) as pool:
         await pool.wait()
         logger.info("started", extra={"provider": provider.name, "concurrency": settings.concurrency})
-        await asyncio.gather(*(loop(pool, provider, settings, stop) for _ in range(settings.concurrency)))
+        await asyncio.gather(
+            assistant.listen(provider, settings, stop, ai_limits(settings)),
+            *(loop(pool, provider, settings, stop) for _ in range(settings.concurrency)),
+        )
     logger.info("stopped")
 
 

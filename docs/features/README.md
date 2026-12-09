@@ -27,4 +27,4 @@ A feature's file is written when its frontend is built and completed when its ba
 | Plans and invoices | [plans.md](plans.md) | COM-1 | Built | Built (phase 10); no online payment |
 | Single sign-on | [sso.md](sso.md) | AUTH-3 | Built | Built (phase 10, slice 5), tested against a local stand-in (Dex); a real-provider test with the first customer is still needed, so plans.md says "coming" |
 | Pilot readiness | [pilot.md](pilot.md) | 1.6 data rules, AUTH-2 (reviewer expiry) | Built | Built (phase 9); real data awaits the owner steps in `docs/pilot/README.md` |
-| AI assistant | [assistant.md](assistant.md) | AI-4 | Drawer only: says the assistant is not available yet (canned answers removed) | Not built |
+| AI assistant and drafting | [assistant.md](assistant.md) | AI-4 | Built (phase 11): drawer, self-study and course-report suggestions | Built (phase 11); Gemini not measured yet |

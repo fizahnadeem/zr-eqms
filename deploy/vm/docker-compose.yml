@@ -177,7 +177,10 @@ services:
       - maintenance_work_mem=64MB
       - -c
       - max_connections=40
-      # Statement text can contain document content; never log it (rule 3.2.4).
+      # Statement text can contain document content, and the assistant's NOTIFY payloads carry questions and
+      # answers; never log it (rule 3.2.4).
+      - -c
+      - log_statement=none
       - -c
       - log_min_error_statement=panic
     volumes:

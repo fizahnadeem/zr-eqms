@@ -128,6 +128,17 @@ Any signed-in user reads; evaluations and reviews need the Review right (QA Dire
 | --- | --- | --- | --- | --- |
 | `GET` | `/v1/ai/usage` | none | `200 {"since","rows":[{"task","provider","model","calls","failures","inputTokens","outputTokens","averageLatencyMs"}]}` for the last 30 days. Needs the Administer right. | `403` |
 
+### AI assistant and drafting (`/v1/assistant`, phase 11)
+
+Plan feature `ai`; CSRF on both; 30 calls per person per hour. Nothing is stored: the request travels to the worker over Postgres NOTIFY and the answer comes back the same way (`docs/features/assistant.md`). Token counts go to `llm_usage` (tasks `assist`, `draft`).
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `POST` | `/v1/assistant/ask` | `{"question" (3-1000),"locale":"en"\|"ar"}` | `200 AssistantReply`. Anyone signed in; only university-wide evidence and evidence of programmes in the caller's scope is searched. | `402 plan_required`, `422`, `429 rate_limited`, `502 assistant_failed`, `504 assistant_timeout` |
+| `POST` | `/v1/assistant/draft` | `{"kind":"selfStudy","criterionId","locale"}` or `{"kind":"courseReport","courseId","locale"}` | `200 AssistantReply`, never saved. Edit right. The course must be in scope; the course report also needs the `outcomes` feature. | `402`, `403`, `404 not_found`, `409 no_marks`, `422`, `429`, `502`, `504` |
+
+- `AssistantReply`: `{"status":"answered"|"drafted"|"no_evidence"|"unsupported"|"rejected","text","sources":[{"code","label","quote"}],"dropped","model","suggestion":true}`. `unsupported`: no citation matched a document word for word, so `text` is empty. `rejected`: a narrative used a number not in the figures, so `text` is empty. `dropped`: citations or codes removed by the check.
+
 ### Delete my data (`/v1/me`, phase 6)
 
 Any signed-in user, for themselves only (EVD-3). See `docs/features/settings.md`.

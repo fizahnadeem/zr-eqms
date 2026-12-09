@@ -9,6 +9,10 @@ import { StatusBadge } from '@/components/shared/status-badge'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { draftWithAi, assistantErrorKey } from '@/features/assistant/api'
+import { AiSuggestion } from '@/features/assistant/components/ai-suggestion'
+import type { AssistantReply } from '@/features/assistant/types'
+import { usePlan } from '@/features/auth/use-plan'
 import { SelfStudySectionList } from '@/features/accreditation/components/self-study-section-list'
 import type { LiveCriterion } from '@/features/accreditation/live-types'
 import { citationCodes, countWords } from '@/features/accreditation/self-study'
@@ -27,6 +31,9 @@ export function SelfStudyEditor({ frameworkId, criteria }: { frameworkId: string
   const study = useSelfStudy(frameworkId, selectedId || null)
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
+  const { has } = usePlan()
+  const [suggestion, setSuggestion] = useState<{ criterionId: string; reply: AssistantReply } | null>(null)
+  const [suggesting, setSuggesting] = useState(false)
 
   const criterion = criteria.find((item) => item.id === selectedId)
   if (!criterion) return null
@@ -36,6 +43,25 @@ export function SelfStudyEditor({ frameworkId, criteria }: { frameworkId: string
   const content = drafts[selectedId] ?? stored
   const dirty = content.trim() !== stored
   const cited = citationCodes(content)
+
+  async function suggest() {
+    setSuggesting(true)
+    try {
+      const reply = await draftWithAi({ kind: 'selfStudy', criterionId: selectedId, locale: locale === 'ar' ? 'ar' : 'en' })
+      setSuggestion({ criterionId: selectedId, reply })
+    } catch (failure) {
+      const key = assistantErrorKey(failure)
+      toast.error(key === 'rateLimited' ? dict.shell.assistant.rateLimited : key === 'timeout' ? dict.shell.assistant.timeout : dict.shell.assistant.failed)
+    } finally {
+      setSuggesting(false)
+    }
+  }
+
+  /** Adds the suggestion to the editor only: the person still reads, edits and saves it. */
+  function applySuggestion(text: string) {
+    setDrafts((current) => ({ ...current, [selectedId]: content.trim() ? `${content.trimEnd()}\n\n${text}` : text }))
+    setSuggestion(null)
+  }
 
   async function run(action: () => Promise<void>, done: string) {
     setBusy(true)
@@ -89,6 +115,14 @@ export function SelfStudyEditor({ frameworkId, criteria }: { frameworkId: string
             <p className="text-xs text-muted-foreground">{format(copy.approvedBy, { name: section.approvedBy ?? '', date: formatDate(section.approvedAt.slice(0, 10), locale) })}</p>
           )}
         </div>
+        {suggestion?.criterionId === selectedId && (
+          <AiSuggestion
+            reply={suggestion.reply}
+            useLabel={content.trim() ? dict.shell.assistant.appendText : dict.shell.assistant.useText}
+            onUse={applySuggestion}
+            onDiscard={() => setSuggestion(null)}
+          />
+        )}
         <div className="space-y-2">
           <h4 className="text-sm font-medium">{copy.citations}</h4>
           {cited.length > 0 ? (
@@ -109,6 +143,11 @@ export function SelfStudyEditor({ frameworkId, criteria }: { frameworkId: string
             <Button type="button" variant="outline" onClick={() => void run(() => study.save(content), copy.saved)} disabled={busy || !dirty}>
               {copy.saveDraft}
             </Button>
+            {has('ai') && section?.status !== 'approved' && (
+              <Button type="button" variant="outline" onClick={() => void suggest()} disabled={busy || suggesting || !section}>
+                {suggesting ? dict.shell.assistant.suggesting : dict.shell.assistant.suggest}
+              </Button>
+            )}
             {canApprove && (
               <Button
                 type="button"
