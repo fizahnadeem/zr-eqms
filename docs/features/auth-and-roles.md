@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Requirement IDs | AUTH-1, AUTH-2, AUTH-3 (single sign-on, see [sso.md](sso.md)), NFR security |
-| Phase | Frontend: 1 and 3 · Backend: 3 |
+| Phase | Frontend: 1 and 3 · Backend: 3 · Role scoping: 11 |
 | Status | Frontend: built · Backend: built |
 | Owner roles | Everyone; roles are assigned by University Admin or QA Director |
 
@@ -45,6 +45,25 @@ Invite-only sign-in by emailed link, with role-based permissions inside one univ
 | University Admin | no | no | no | yes |
 
 The API enforces these rights itself. The frontend checks only decide what to show.
+
+## Who sees what (role scoping, AUTH-2, requirement 1.3, phase 11)
+
+Rights say *what* a person may do; scope says *where*. The API checks both (`api/app/services/scope.py`). The administrator sets scope on **Administration → Users → Scope** (Deans: a college; Programme Coordinators: programmes), puts programmes in colleges on **Administration → Colleges**, and links courses to instructors on **Outcomes → Instructors**.
+
+| Role | Programmes, courses, curriculum, questions, rubrics, early warnings, course files | Evidence | Audits, findings, actions | KPIs, surveys, self-study, governance |
+|---|---|---|---|---|
+| QA Director, University Admin | whole university | whole university | whole university | whole university |
+| External Reviewer | whole university, read-only | read-only | read-only | read-only |
+| Dean | the programmes of their college (and their courses) | reads all; changes university-wide records, their own uploads, and records of their college's programmes | changes audits of their college's programmes and university-wide ones | whole university, as before |
+| Programme Coordinator | their programmes (and their courses) | as Dean, for their programmes | as Dean, for their programmes | whole university, as before |
+| Faculty | the courses they teach; programme pages of the programmes they teach in, read-only | as Dean, for the programmes they teach in | university-wide audits only | whole university, as before |
+
+- **Out of scope is `404 not_found`**: a same-university person outside the scope is answered as if the record did not exist. A missing right stays `403 forbidden`. Lists leave out what is out of scope. One rule everywhere, tested route by route in `api/tests/test_scoping.py`.
+- **No programme, no scope**: a record without a programme (an evidence record filed university-wide, an audit without a programme, a KPI or survey finding) stays open to everyone with the right, as before phase 11. Evidence is on every plan, and Basic has no programmes, so uploading is never scoped; a programme can be chosen only among those the person sees.
+- **Empty scope sees nothing**: a Dean without a college, or a Coordinator without programmes, sees no programmes until the administrator sets their scope. Faculty see only courses where they are the linked instructor.
+- **Programme import** stays with administrators. **Assigning an instructor** needs the Review right and the course in scope; the instructor must hold a teaching role (Faculty, Programme Coordinator, Dean, QA Director).
+- The quality loop (audits, findings, actions), KPIs, surveys, self-study and governance are **read** university-wide: they are the university's shared quality record. Only changes to a programme's audit trail are scoped.
+- Tenant isolation is unchanged: scope works inside row-level security, never instead of it.
 
 **Super Admin (phase 10).** The zircomium platform owner is not one of these roles and belongs to no university. Super Admins sign in at `/platform/sign-in` with an emailed link plus a code from an authenticator app (RFC 6238), get their own session cookie (`__Host-eqms_platform`) and see only the console: regulators, universities and allocation. They cannot open a university's evidence, reviews or people, and a university session cannot reach the console. Details in [regulators.md](regulators.md).
 
@@ -97,6 +116,7 @@ The API enforces these rights itself. The frontend checks only decide what to sh
   - insert-only on `audit_log`
 
   All other API work runs as `eqms_app` under row-level security.
+- **Role scoping** (phase 11): `services/scope.py` (the rule and the who-sees-what table in its docstring), `services/scoping.py` and `routers/scoping.py` (colleges, a person's scope, instructors, `GET /v1/me/scope`). Migration 0016 adds `colleges`, `user_programs` and the optional columns `users.college_id`, `programs.college_id`, `courses.instructor_id`, `documents.program_id`, `quality_audits.program_id`. Audit actions `collegeCreated`, `collegeUpdated`, `collegeDeleted`, `programCollegeChanged`, `scopeChanged`, `instructorAssigned`.
 - **Audit**: `signedIn` (with `details.method`: `link` or `sso`) and `signedOut` (`services/audit.py`). Single
   sign-on adds its own actions; see [sso.md](sso.md).
 - **Operator CLI**: `python -m app.cli add-user EMAIL NAME ROLE [--university demo]` creates the first administrator. It is audited as `userInvited` by `operator`.
@@ -124,6 +144,7 @@ The API enforces these rights itself. The frontend checks only decide what to sh
   - signed-out redirect, real emailed link (read from the outbox), single use
   - live admin writes, audit, sign out
   - faculty gets 403
+- Role scoping: `test_scoping.py` (every scoped route refuses a same-university person outside the scope with 404, Deans by college, Coordinators by programme, Faculty by course, instructors, colleges, tenant isolation); `test_route_security.py` fails when a route in a scoped area neither checks scope nor is listed with its reason; `tests/unit/scoping.spec.ts`; `stack-outcomes-check.mjs` (colleges tab, instructor picker, faculty see only their course).
 - Single sign-on: `test_sso.py` and `stack-sso-check.mjs` (against the Dex stand-in); see [sso.md](sso.md).
 - Stack crawl: `frontend/scripts/stack-crawl-check.mjs` signs in as three roles and opens every screen in both languages; it also checks the stale-tab behaviour above.
 - API probe: `frontend/scripts/stack-api-probe.mjs` (signed-out calls, forged cookies, CSRF, role limits).

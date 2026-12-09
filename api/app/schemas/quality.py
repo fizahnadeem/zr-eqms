@@ -1,6 +1,7 @@
 """Quality operations JSON (phase 8: ACC-3, SUR-1, KPI-1, AUD-1). Matches frontend/features/{accreditation,surveys,
 kpis,audits}/live-types.ts and types.ts. Details: docs/features/{accreditation,surveys,kpis,audits}.md."""
 
+import uuid
 from datetime import date, datetime
 from typing import Literal
 
@@ -200,6 +201,7 @@ class AuditIn(CamelModel):
     kind: AuditKind = "internal"
     planned_on: date
     lead_name: str = Field(min_length=1, max_length=200)
+    program_id: uuid.UUID | None = None  # phase 11: the programme audited; empty is university-wide
 
 
 class AuditStatusIn(CamelModel):
@@ -214,6 +216,7 @@ class AuditOut(CamelModel):
     planned_on: date
     lead_name: str
     status: str
+    program_id: str | None = None
     findings: int
     open_findings: int
 

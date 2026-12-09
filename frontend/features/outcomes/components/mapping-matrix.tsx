@@ -13,11 +13,13 @@ interface MappingMatrixProps {
   courses: CourseOffering[]
   plos: PloOutcome[]
   disabled: boolean
+  /** Phase 11: whether a course's mapping may be changed by the caller (role scoping). Default: every course. */
+  editable?: (courseId: string) => boolean
   onChange: (cloId: string, ploId: string, level: ContributionLevel) => Promise<void>
 }
 
 /** OBE-1: each change is saved at once (PUT /v1/clos/{clo}/plos/{plo}), audited, and attainment recalculated. */
-export function MappingMatrix({ courses, plos, disabled, onChange }: MappingMatrixProps) {
+export function MappingMatrix({ courses, plos, disabled, editable = () => true, onChange }: MappingMatrixProps) {
   const { dict, format } = useI18n()
   const copy = dict.outcomes.mapping
   const [saving, setSaving] = useState<string | null>(null)
@@ -71,7 +73,7 @@ export function MappingMatrix({ courses, plos, disabled, onChange }: MappingMatr
                         <select
                           aria-label={label}
                           value={level}
-                          disabled={disabled || saving !== null}
+                          disabled={disabled || !editable(course.id) || saving !== null}
                           aria-busy={saving === `${clo.id}:${plo.id}` || undefined}
                           onChange={(event) => void handleChange(clo, plo, event.target.value)}
                           className="h-8 rounded-md border border-input bg-background px-2 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-60"

@@ -3,6 +3,7 @@
 import { NativeSelect } from '@/components/shared/native-select'
 import { StatusBadge } from '@/components/shared/status-badge'
 import { Button } from '@/components/ui/button'
+import { SCOPED_ROLES } from '@/features/admin/components/scope-dialog'
 import type { AdminUser } from '@/features/admin/types'
 import { formatAdminDateTime, userStatusTone } from '@/features/admin/utils'
 import { formatDate } from '@/lib/format'
@@ -20,6 +21,8 @@ interface UsersPanelProps {
   onEditAccess?: (user: AdminUser) => void
   /** Live only (AUTH-3): asks to clear a person's university sign-in link. */
   onClearSso?: (user: AdminUser) => void
+  /** Live only (phase 11): opens the scope dialog for a Dean or a Programme Coordinator. */
+  onEditScope?: (user: AdminUser) => void
 }
 
 export function UsersPanel({
@@ -30,6 +33,7 @@ export function UsersPanel({
   onStatusChange,
   onEditAccess,
   onClearSso,
+  onEditScope,
 }: UsersPanelProps) {
   const { dict, locale, format } = useI18n()
   const copy = dict.admin.users
@@ -110,6 +114,18 @@ export function UsersPanel({
                     </div>
                   </td>
                   <td className="space-x-2 p-3 text-end whitespace-nowrap rtl:space-x-reverse">
+                    {onEditScope && SCOPED_ROLES.has(user.role) && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={busy}
+                        aria-label={format(copy.scopeLabel, { name: user.name })}
+                        onClick={() => onEditScope(user)}
+                      >
+                        {copy.scope}
+                      </Button>
+                    )}
                     {onClearSso && user.ssoLinked && (
                       <Button
                         type="button"

@@ -528,24 +528,24 @@ async def delete_rubric(session: AsyncSession, editor: Principal, rubric_id: uui
 # Faculty profiles
 
 
-async def _taught(session: AsyncSession) -> dict[str, list[TaughtCourse]]:
-    """Offerings by instructor name, lowercased: the link between a course and a person's profile."""
+async def _taught(session: AsyncSession) -> dict[uuid.UUID, list[TaughtCourse]]:
+    """Offerings by their instructor's account (phase 11; courses.instructor_id), not by a typed name."""
     rows = await session.execute(
-        select(Course.code, Course.title, Course.term, Course.instructor, Program.code)
+        select(Course.code, Course.title, Course.term, Course.instructor_id, Program.code)
         .join(Program, Program.id == Course.program_id)
+        .where(Course.instructor_id.is_not(None))
         .order_by(Program.code, Course.position)
     )
-    taught: dict[str, list[TaughtCourse]] = defaultdict(list)
-    for code, title, term, instructor, program_code in rows:
-        if instructor.strip():
-            taught[instructor.strip().lower()].append(
-                TaughtCourse(code=code, title=title, term=term, program_code=program_code)
-            )
+    taught: dict[uuid.UUID, list[TaughtCourse]] = defaultdict(list)
+    for code, title, term, instructor_id, program_code in rows:
+        if instructor_id is None:
+            continue
+        taught[instructor_id].append(TaughtCourse(code=code, title=title, term=term, program_code=program_code))
     return taught
 
 
 def _profile_out(
-    user: User, profile: FacultyProfile | None, taught: dict[str, list[TaughtCourse]]
+    user: User, profile: FacultyProfile | None, taught: dict[uuid.UUID, list[TaughtCourse]]
 ) -> FacultyProfileOut:
     return FacultyProfileOut(
         user_id=str(user.id),
@@ -559,7 +559,7 @@ def _profile_out(
         workload_limit=float(profile.workload_limit) if profile else 12.0,
         advisees=profile.advisees if profile else 0,
         research=[ResearchItem.model_validate(item) for item in profile.research] if profile else [],
-        courses=taught.get(user.name.strip().lower(), []),
+        courses=taught.get(user.id, []),
         updated_at=profile.updated_at if profile else None,
     )
 

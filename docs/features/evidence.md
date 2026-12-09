@@ -145,6 +145,11 @@ In demo mode (no session) the same screen runs on the client store. It starts em
 
 Worker memory peak with 20 scans across 10 threads (OCR concurrency 2) was 196 MiB, against a 1 GB limit. The 20 scans took 5.5 s.
 
+## Role scoping (phase 11)
+- Everyone reads every record, as before. A record can be filed under a programme: when the typed programme is exactly the code or name of one programme the uploader sees, the upload sends its `programId` (`features/evidence/utils.ts`, `matchProgramId`); otherwise the record is university-wide.
+- Changing a record (new version, delete, tag decisions, links) is open to whole-university roles, the uploader, everyone for university-wide records, and people whose programmes include the record's programme. Others get `404 not_found`, and the screen hides the change buttons (`canChange: false`).
+- Uploading is never scoped: Evidence is on every plan, and Basic has no programmes.
+
 ## Known limits and next steps
 - **Arabic OCR**: it uses Debian's fast Tesseract model. On the synthetic scan it recovers about 3 of 4 lines (similarity about 0.8 to the source). Try the `tessdata_best` Arabic model and image cleanup with real-looking scans before the pilot, and have an Arabic reader check results (rule 3.5, data rules 1.6).
 - **Mixed-direction text layers**: punctuation can land at the visual end of a line. Example: "[email] :للتواصل" for "للتواصل: [email]". Quotes in phase 5 are matched against this same stored text, so verification still works.

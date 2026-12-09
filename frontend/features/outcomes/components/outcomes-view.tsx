@@ -8,11 +8,13 @@ import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useSession } from '@/features/auth/session-context'
 import { AttainmentView } from '@/features/outcomes/components/attainment-view'
+import { InstructorsPanel } from '@/features/outcomes/components/instructors-panel'
 import { MappingMatrix } from '@/features/outcomes/components/mapping-matrix'
 import { MarksImport } from '@/features/outcomes/components/marks-import'
 import { CloTable, PeoTable, PloTable } from '@/features/outcomes/components/outcome-tables'
 import { useOutcomes } from '@/features/outcomes/use-outcomes'
 import { usePermissions } from '@/lib/hooks/use-permissions'
+import { useScope } from '@/lib/hooks/use-scope'
 import { useI18n } from '@/lib/i18n/i18n-context'
 
 /** Outcomes come only from the university's live records (phase 7); without a session there is nothing to show. */
@@ -26,7 +28,8 @@ export function OutcomesView() {
 function LiveOutcomes() {
   const { dict, format } = useI18n()
   const copy = dict.outcomes
-  const { canEdit } = usePermissions()
+  const { canEdit, canReview } = usePermissions()
+  const { changesCourse, ready: scopeReady } = useScope()
   const data = useOutcomes()
   const { detail } = data
 
@@ -70,6 +73,7 @@ function LiveOutcomes() {
           <TabsTrigger value="mapping">{copy.tabs.mapping}</TabsTrigger>
           <TabsTrigger value="attainment">{copy.tabs.attainment}</TabsTrigger>
           <TabsTrigger value="marks">{copy.tabs.marks}</TabsTrigger>
+          <TabsTrigger value="instructors">{copy.tabs.instructors}</TabsTrigger>
         </TabsList>
         <TabsContent value="peo" className="pt-4">
           <PeoTable peos={detail.peos} />
@@ -81,19 +85,28 @@ function LiveOutcomes() {
           <CloTable courses={detail.courses} />
         </TabsContent>
         <TabsContent value="mapping" className="pt-4">
-          <MappingMatrix courses={detail.courses} plos={detail.plos} disabled={!canEdit} onChange={data.setMapping} />
+          <MappingMatrix
+            courses={detail.courses}
+            plos={detail.plos}
+            disabled={!canEdit}
+            editable={changesCourse}
+            onChange={data.setMapping}
+          />
         </TabsContent>
         <TabsContent value="attainment" className="pt-4">
           <AttainmentView courses={detail.courses} plos={detail.plos} trend={detail.trend} />
         </TabsContent>
         <TabsContent value="marks" className="pt-4">
           <MarksImport
-            key={detail.id}
-            courses={detail.courses}
+            key={`${detail.id}-${scopeReady}`}
+            courses={detail.courses.filter((course) => changesCourse(course.id))}
             passThreshold={detail.passThreshold}
             disabled={!canEdit}
             onImport={data.importMarks}
           />
+        </TabsContent>
+        <TabsContent value="instructors" className="pt-4">
+          <InstructorsPanel courses={detail.courses} canAssign={canReview && detail.courses.some((c) => changesCourse(c.id))} onAssign={data.setInstructor} />
         </TabsContent>
       </Tabs>
     </div>

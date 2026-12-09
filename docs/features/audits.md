@@ -58,6 +58,9 @@ The status follows from the facts and cannot be set by hand: **open** (no action
   - checks that faculty cannot reopen
   - deletes everything it created
 
+## Role scoping (phase 11)
+An audit can name the programme it covers (**Programme** on the plan form; "Whole university" by default). Changes to that audit, its findings and their actions need the programme in scope (`404 not_found` otherwise); close and reopen also need the Approve right. University-wide audits and KPI or survey findings stay open to everyone with the right. Everyone still reads the whole quality loop. See [auth-and-roles.md](auth-and-roles.md).
+
 ## Known limits and next steps
 - **RSK-1 risk register (P3): deferred.** Likelihood × impact, owners and a heatmap.
 - Audit checklists and the audit calendar mock-ups were removed. Audits are a list with dates, and findings are raised from them directly.

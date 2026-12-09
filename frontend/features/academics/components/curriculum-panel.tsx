@@ -14,6 +14,7 @@ import { curriculumStatusTone } from '@/features/academics/utils'
 import { ApiError, apiRequest } from '@/lib/api/browser-client'
 import { formatDate } from '@/lib/format'
 import { usePermissions } from '@/lib/hooks/use-permissions'
+import { useScope } from '@/lib/hooks/use-scope'
 import { useI18n } from '@/lib/i18n/i18n-context'
 
 interface PanelProps {
@@ -26,7 +27,10 @@ interface PanelProps {
 export function CurriculumPanel({ programId, versions, onChanged }: PanelProps) {
   const { dict } = useI18n()
   const copy = dict.academics.curriculum
-  const { canEdit } = usePermissions()
+  const permissions = usePermissions()
+  // Phase 11: curriculum is programme-level; Faculty and people outside the programme's scope only read it.
+  const inScope = useScope().changesProgram(programId)
+  const canEdit = permissions.canEdit && inScope
   const [editing, setEditing] = useState<CurriculumVersion | 'new' | null>(null)
   const [returning, setReturning] = useState<CurriculumVersion | null>(null)
 
@@ -47,7 +51,7 @@ export function CurriculumPanel({ programId, versions, onChanged }: PanelProps) 
         <ul className="space-y-4">
           {versions.map((version) => (
             <li key={version.id}>
-              <VersionCard version={version} onEdit={() => setEditing(version)} onReturn={() => setReturning(version)} onChanged={onChanged} />
+              <VersionCard version={version} inScope={inScope} onEdit={() => setEditing(version)} onReturn={() => setReturning(version)} onChanged={onChanged} />
             </li>
           ))}
         </ul>
@@ -67,18 +71,22 @@ export function CurriculumPanel({ programId, versions, onChanged }: PanelProps) 
 
 function VersionCard({
   version,
+  inScope,
   onEdit,
   onReturn,
   onChanged,
 }: {
   version: CurriculumVersion
+  inScope: boolean
   onEdit: () => void
   onReturn: () => void
   onChanged: () => Promise<void>
 }) {
   const { dict, format, locale } = useI18n()
   const copy = dict.academics.curriculum
-  const { canEdit, canApprove } = usePermissions()
+  const permissions = usePermissions()
+  const canEdit = permissions.canEdit && inScope
+  const canApprove = permissions.canApprove && inScope
   const [busy, setBusy] = useState(false)
   const next = version.steps.find((step) => !step.done)
 

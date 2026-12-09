@@ -60,6 +60,8 @@ export interface EvidenceItem {
   analysis?: EvidenceAnalysis | null
   tags: CriterionTag[]
   versions: EvidenceVersion[]
+  /** Live records (phase 11, role scoping): false when the record is outside what the caller may change. */
+  canChange?: boolean
 }
 
 export interface EvidenceAnalysis {

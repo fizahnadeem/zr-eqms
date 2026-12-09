@@ -16,7 +16,7 @@ test.describe('single sign-on (AUTH-3)', () => {
       for (const reason of SSO_REFUSAL_REASONS) expect(dict.auth.refused[reason]).toBeTruthy()
       for (const action of AUDIT_ACTIONS) expect(dict.admin.auditLog.actions[action], action).toBeTruthy()
     }
-    expect(AUDIT_ACTIONS).toHaveLength(115)
+    expect(AUDIT_ACTIONS).toHaveLength(121)
   })
 
   test('user-facing sign-in words name no identity provider', () => {

@@ -50,7 +50,25 @@ All of these need a session with the Administer right (`qaDirector` or `universi
 | `PATCH` | `/v1/users/{id}` | `{"role"?, "status"?: "active"\|"suspended", "accessExpiresOn"?: "YYYY-MM-DD"\|null}` | `200 UserOut`. Audited as `roleChanged`, `accountSuspended`, `accountReactivated` or `accessChanged` (`from`, `to`). Suspension ends open sessions. `null` removes the end date; omitted keeps it. Becoming an External Reviewer without an end applies 30 days. | `404 not_found`, `409 cannot_change_self`, `422 invalid_request`, `422 access_end_required` (reviewer without an end), `422 access_end_invalid` |
 | `GET` | `/v1/audit-log` | none | `200 AuditEntryOut[]`, the latest 200, newest first | |
 
-`UserOut` is `{"id","name","email","role","program","status","lastActive","accessExpiresOn","accessExpired","ssoLinked"}`. `accessExpiresOn` is the last day of access, inclusive (UTC), or null. Access errors carry `"fields":["accessExpiresOn"]`. `AuditEntryOut` is `{"id","at","actor","action","target"}`. Both match `frontend/features/admin/types.ts`.
+`UserOut` is `{"id","name","email","role","program","status","lastActive","accessExpiresOn","accessExpired","ssoLinked","collegeId","programIds"}`. `accessExpiresOn` is the last day of access, inclusive (UTC), or null. Access errors carry `"fields":["accessExpiresOn"]`. `AuditEntryOut` is `{"id","at","actor","action","target"}`. Both match `frontend/features/admin/types.ts`.
+
+### Role scoping (`/v1`, phase 11)
+
+**The scope rule, for every route below and in Outcomes, Course files, Academics, Evidence and Audits.** A Dean works within their college's programmes, a Programme Coordinator within their programmes, Faculty within the courses they teach. QA Directors, University Admins and External Reviewers keep the whole university (External Reviewers stay read-only). A same-university person outside the scope gets `404 not_found`, as if the record did not exist; a missing right stays `403 forbidden`; lists leave out what is out of scope. Records with no programme (a university-wide evidence record, an audit without a programme, a KPI or survey finding) stay open to everyone with the right. The table of who sees what is in `docs/features/auth-and-roles.md`.
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/me/scope` | none | `200 {"whole","programIds","courseIds","seenProgramIds"}`. `whole` is true for whole-university roles; `seenProgramIds` adds, for Faculty, the programmes of the courses they teach. | |
+| `GET` | `/v1/colleges` | none | `200 [{"id","code","name","programIds"}]`, by name | |
+| `POST` | `/v1/colleges` | `{"code","name"}` | `201` the college list. Administer right. Audits `collegeCreated`. | `409 college_code_exists` (`fields: ["code"]`, case ignored), `422`, `403` |
+| `PUT` | `/v1/colleges/{id}` | `{"code","name"}` | `200` the college list. Audits `collegeUpdated`. | `404 college_not_found`, `409 college_code_exists`, `403` |
+| `DELETE` | `/v1/colleges/{id}` | none | `204`. Its programmes and Deans keep no college. Audits `collegeDeleted`. | `404 college_not_found`, `403` |
+| `PUT` | `/v1/programs/{id}/college` | `{"collegeId": id \| null}` | `204`. Administer right. Audits `programCollegeChanged`. | `404 program_not_found`, `404 college_not_found`, `403` |
+| `PUT` | `/v1/users/{id}/scope` | Dean: `{"collegeId": id \| null}`; Programme Coordinator: `{"programIds": [id, …]}` (100 at most, replaces the list) | `200 UserOut`. Administer right. Audits `scopeChanged`. | `404 not_found`, `404 college_not_found`, `404 program_not_found`, `422 scope_not_applicable` (any other role), `403` |
+| `GET` | `/v1/instructors` | none | `200 [{"id","name"}]`: active or invited accounts with a teaching role (Faculty, Programme Coordinator, Dean, QA Director), by name. Id and name only. Review right. | `403` |
+| `PUT` | `/v1/courses/{id}/instructor` | `{"userId": id \| null}` | `204`. Review right, and the course in scope. Sets `instructorId` and the course's instructor name. Audits `instructorAssigned`. | `404 course_not_found`, `404 user_not_found`, `422 instructor_role`, `404 not_found` (out of scope), `403` |
+
+`UserOut` gains `collegeId` and `programIds`. `CourseOut` (Outcomes) gains `instructorId`. `EvidenceOut` gains `programId` and `canChange`; `POST /v1/evidence` takes an optional form field `programId` (a programme the caller sees, else `404 not_found`; unknown: `404 program_not_found`). Audits take an optional `programId` and return it.
 
 ### Evidence (`/v1/evidence`, phase 4)
 
@@ -128,7 +146,7 @@ The top bar's bell, for the signed-in person. Computed on request, stored nowher
 
 ### Outcomes (`/v1`, phase 7)
 
-Everyone in the university can read these. Mapping and marks need the Edit right. Importing a programme needs the Administer right. Attainment figures are exact fractions rounded half up to one decimal; `null` means no marks yet. Method and import formats: `docs/features/outcomes.md`.
+Everyone in the university can read these, within their scope (phase 11, see Role scoping). Mapping and marks need the Edit right and the course in scope. Importing a programme needs the Administer right. Attainment figures are exact fractions rounded half up to one decimal; `null` means no marks yet. Method and import formats: `docs/features/outcomes.md`.
 
 | Method | Path | Request | Response | Errors |
 | --- | --- | --- | --- | --- |
@@ -225,7 +243,7 @@ Everyone in the university can read these. Recording values needs the Edit right
 
 ### Audits, findings and actions (`/v1`, phase 8)
 
-Everyone in the university can read these. Writes need the Edit right, except close and reopen, which need the Approve right. The cycle and its rules: `docs/features/audits.md`.
+Everyone in the university can read these. Writes need the Edit right, except close and reopen, which need the Approve right. Since phase 11 an audit may name a programme (`programId`); changes to that audit, its findings and their actions need the programme in scope (see Role scoping). The cycle and its rules: `docs/features/audits.md`.
 
 | Method | Path | Request | Response | Errors |
 | --- | --- | --- | --- | --- |

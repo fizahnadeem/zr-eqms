@@ -16,12 +16,12 @@ from app.core.principal import Principal
 from app.core.security import normalize_email
 from app.models import AuditLog, User, UserStatus
 from app.schemas.users import AuditEntryOut, InviteUser, UpdateUser, UserOut
-from app.services import access, audit, billing
+from app.services import access, audit, billing, scoping
 
 AUDIT_PAGE = 200
 
 
-def to_out(user: User, now: datetime) -> UserOut:
+def to_out(user: User, now: datetime, program_ids: list[str] | None = None) -> UserOut:
     return UserOut(
         id=str(user.id),
         name=user.name,
@@ -33,12 +33,15 @@ def to_out(user: User, now: datetime) -> UserOut:
         access_expires_on=access.last_day(user.access_expires_at),
         access_expired=access.is_expired(user.access_expires_at, now),
         sso_linked=user.sso_subject is not None,
+        college_id=str(user.college_id) if user.college_id else None,
+        program_ids=program_ids or [],
     )
 
 
 async def list_users(session: AsyncSession, now: datetime) -> list[UserOut]:
     users = (await session.execute(select(User).order_by(User.name))).scalars().all()
-    return [to_out(user, now) for user in users]
+    programs = await scoping.program_ids_by_user(session)
+    return [to_out(user, now, programs.get(user.id)) for user in users]
 
 
 async def invite(session: AsyncSession, actor: Principal, body: InviteUser, now: datetime) -> User:

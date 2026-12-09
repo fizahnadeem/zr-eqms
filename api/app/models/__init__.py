@@ -42,6 +42,7 @@ from app.models.regulator import (
     RegulatorDocument,
     UniversityRegulator,
 )
+from app.models.scope import College, UserProgram
 from app.models.sso import SsoConfig, SsoDomain, SsoLogin
 from app.models.university import University
 from app.models.user import User, UserStatus
@@ -52,6 +53,7 @@ __all__ = [
     "Chunk",
     "Clo",
     "CloPloLink",
+    "College",
     "Committee",
     "CommitteeMember",
     "CorrectiveAction",
@@ -107,6 +109,7 @@ __all__ = [
     "University",
     "UniversityRegulator",
     "User",
+    "UserProgram",
     "UserSession",
     "UserStatus",
     "Vendor",

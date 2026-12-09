@@ -68,6 +68,12 @@ export function useAdminData() {
     await reload()
   }
 
+  /** Live only (phase 11, role scoping): a Dean's college or a Programme Coordinator's programmes. */
+  async function setScope(user: AdminUser, scope: { collegeId?: string | null; programIds?: string[] }) {
+    await apiRequest(`/users/${user.id}/scope`, { method: 'PUT', body: scope })
+    await reload()
+  }
+
   /** Live only (AUTH-3): forgets the person's university sign-in account; the API emails them. */
   async function clearSsoLink(user: AdminUser) {
     await apiRequest(`/users/${user.id}/sso-link`, { method: 'DELETE' })
@@ -92,5 +98,6 @@ export function useAdminData() {
     invite,
     setAccessEnd,
     clearSsoLink,
+    setScope,
   }
 }

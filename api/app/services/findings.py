@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ApiError
 from app.core.principal import Principal
-from app.models import CorrectiveAction, Document, Finding, FindingEvent, Kpi, KpiValue, QualityAudit, Survey
+from app.models import CorrectiveAction, Document, Finding, FindingEvent, Kpi, KpiValue, Program, QualityAudit, Survey
 from app.schemas.quality import (
     ActionIn,
     ActionOut,
@@ -63,6 +63,7 @@ async def list_audits(session: AsyncSession) -> list[AuditOut]:
             planned_on=item.planned_on,
             lead_name=item.lead_name,
             status=item.status,
+            program_id=str(item.program_id) if item.program_id else None,
             findings=counts.get(item.id, (0, 0))[0],
             open_findings=counts.get(item.id, (0, 0))[1],
         )
@@ -71,6 +72,8 @@ async def list_audits(session: AsyncSession) -> list[AuditOut]:
 
 
 async def plan_audit(session: AsyncSession, editor: Principal, body: AuditIn, now: datetime) -> QualityAudit:
+    if body.program_id is not None and await session.get(Program, body.program_id) is None:
+        raise ApiError(404, "program_not_found")
     item = QualityAudit(
         university_id=editor.university_id,
         title=body.title.strip(),
@@ -81,6 +84,7 @@ async def plan_audit(session: AsyncSession, editor: Principal, body: AuditIn, no
         status="planned",
         created_by=editor.user_id,
         created_at=now,
+        program_id=body.program_id,
     )
     session.add(item)
     await session.flush()

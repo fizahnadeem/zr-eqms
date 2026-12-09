@@ -106,6 +106,7 @@ class QualityAudit(IdMixin, TenantMixin, CreatedAtMixin, Base):
     kind: Mapped[str] = mapped_column(String(10))  # internal, external
     planned_on: Mapped[date] = mapped_column(Date)
     lead_name: Mapped[str] = mapped_column(String(200))
+    program_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))  # phase 11; empty: university-wide
     status: Mapped[str] = mapped_column(String(12))  # planned, inProgress, completed
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
 

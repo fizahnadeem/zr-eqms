@@ -47,6 +47,28 @@ async def import_program(
     return result
 
 
+async def owner_run(sql: str, **params: Any) -> None:
+    engine = create_async_engine(OWNER_URL)
+    async with engine.begin() as conn:
+        await conn.execute(text(sql), params)
+    await engine.dispose()
+
+
+async def scope_to(world: World, key: str, program: dict[str, Any]) -> None:
+    """Gives a Programme Coordinator the programme (phase 11, role scoping)."""
+    await owner_run(
+        "INSERT INTO user_programs (university_id, user_id, program_id) "
+        "SELECT university_id, id, :p FROM users WHERE id = :u",
+        p=program["id"],
+        u=world.users[key],
+    )
+
+
+async def teach(world: World, key: str, course_id: str) -> None:
+    """Makes the account the course's instructor (phase 11, role scoping)."""
+    await owner_run("UPDATE courses SET instructor_id = :u WHERE id = :c", u=world.users[key], c=course_id)
+
+
 def course(program: dict[str, Any], code: str) -> dict[str, Any]:
     found: dict[str, Any] = next(c for c in program["courses"] if c["code"] == code)
     return found
@@ -152,6 +174,7 @@ async def test_mapping_edits_change_attainment_and_are_audited(world: World) -> 
     client, headers = await signed_in(world, "a-coordinator")
     admin, admin_headers = await signed_in(world, "a-admin")
     program = await import_program(admin, admin_headers)
+    await scope_to(world, "a-coordinator", program)
     cs101 = course(program, "CS101")
     await client.post(f"/v1/courses/{cs101['id']}/marks", json={"csv": CS101}, headers=headers)
     plo1 = next(p for p in program["plos"] if p["code"] == "PLO1")
@@ -238,6 +261,7 @@ async def test_course_file_checklist_report_and_approval(world: World) -> None:
     admin, admin_headers = await signed_in(world, "a-admin")
     coordinator, headers = await signed_in(world, "a-coordinator")
     program = await import_program(admin, admin_headers)
+    await scope_to(world, "a-coordinator", program)
     course_id = course(program, "CS101")["id"]
     files = (await coordinator.get("/v1/course-files")).json()
     assert [(f["code"], f["itemsTotal"], f["requiredRemaining"], f["reportStatus"]) for f in files] == [
@@ -315,6 +339,7 @@ async def test_deleting_a_user_removes_their_name_from_outcome_records(world: Wo
     admin, admin_headers = await signed_in(world, "a-admin")
     coordinator, headers = await signed_in(world, "a-coordinator")
     program = await import_program(admin, admin_headers)
+    await scope_to(world, "a-coordinator", program)
     course_id = course(program, "CS101")["id"]
     await coordinator.post(f"/v1/courses/{course_id}/marks", json={"csv": CS101}, headers=headers)
     await coordinator.patch(f"/v1/course-files/{course_id}/items/courseOutline", json={"done": True}, headers=headers)

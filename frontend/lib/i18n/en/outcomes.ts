@@ -22,6 +22,19 @@ export const enOutcomes = {
     mapping: 'Mapping matrix',
     attainment: 'Attainment',
     marks: 'Marks import',
+    instructors: 'Instructors',
+  },
+  instructors: {
+    description:
+      'Link each course to the account that teaches it. Faculty see and change only the courses they teach.',
+    course: 'Course',
+    instructor: 'Instructor',
+    importedName: 'Imported name: {name}',
+    none: 'No account',
+    choose: 'Instructor of {course}',
+    saved: 'Saved the instructor of {course}.',
+    failed: 'The instructor could not be saved. Try again.',
+    readOnly: 'Only QA Directors, Deans and Programme Coordinators assign instructors.',
   },
   peo: {
     title: 'Program Educational Objectives',

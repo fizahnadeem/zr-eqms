@@ -8,7 +8,7 @@ Conventions:
 - Enumerations are string unions in each module's `types.ts`.
 - Bilingual text uses `LocalizedText` (`{ en, ar? }`). Module labels live in `lib/i18n/`.
 
-## Database (phases 2 to 10)
+## Database (phases 2 to 11)
 
 PostgreSQL 17 with pgvector. Migrations are in `api/migrations/` and are the only way the schema changes (rule 3.3). The full description is in `docs/features/platform.md`.
 
@@ -75,7 +75,11 @@ PostgreSQL 17 with pgvector. Migrations are in `api/migrations/` and are the onl
 | `decisions` | yes | `code` (`DEC-001`, unique), `committee_id`, `meeting_id` (optional, same university), `decided_on`, `summary`, `rationale`, `recorded_by`, `recorded_by_label`, `updated_at` | Phase 10. Deleting a meeting clears `meeting_id`. |
 | `vendors` | yes | `name` (unique, case ignored), `service`, `owner_name`, `owner_id`, `risk` (`low`, `medium`, `high`), `due_diligence` (`pending`, `complete`), `due_diligence_on` (required when complete), `contract_end`, `next_review`, `notes`, `updated_at` | Phase 10. "Expired" due diligence (more than 12 months old) and the contract state (ending within 90 days) are computed by the API from `api/app/core/windows.py`. |
 | `transparency_settings` | yes | `enabled` (off by default), `contact` (required when enabled), `updated_by`, `updated_by_label`, `updated_at` | Phase 10. One row per university. The public page `/transparency/{slug}` reads it with the university found by a plain lookup of `universities.slug`; an unknown slug and a switched-off page give the same 404. |
+| `colleges` | yes | `code` (unique per university, case ignored), `name` | Phase 11 (AUTH-2, migration 0016). A Dean's scope is the programmes of their college. |
+| `user_programs` | yes | `user_id`, `program_id` (primary key both) | Phase 11. A Programme Coordinator's programmes. Composite keys (`university_id`, …) with `ON DELETE CASCADE` on both sides. |
 | `audit_log` | yes | `actor_id`, `actor_label`, `action`, `target_type`, `target_id`, `details` | Append-only for every service role. `action` uses the frontend's `AUDIT_ACTIONS` names. `university_id` may be null only for actions with no tenant: `universityDeleted` (operator), and since phase 10 Super Admin sign-ins and catalogue changes, which the console's Activity page reads (`platform_reads`). Only `erase_user()` may rewrite `actor_label`, to "Deleted user". |
+
+**Role scoping columns (phase 11, migration 0016).** Each is optional, references its parent by (`university_id`, `id`), and becomes null when the parent is deleted (`ON DELETE SET NULL (column)`): `users.college_id` (a Dean's college), `programs.college_id`, `courses.instructor_id` (the account that teaches the course; Faculty scope), `documents.program_id` (the programme an evidence record is filed under; null is university-wide) and `quality_audits.program_id` (the programme audited; null is university-wide). The migration filled `documents.program_id` where the free-text `program` matched exactly one programme's code or name, and `courses.instructor_id` where the imported `instructor` name matched exactly one account's name. Who sees what is in `docs/features/auth-and-roles.md`.
 
 `erase_user(user_id)` (migration 0005) is a `SECURITY DEFINER` function owned by `eqms_owner` and executable by `eqms_app`. Inside the caller's university only, it deletes the documents the person created (cascading to versions, chunks, vectors, links and verdicts), replaces their name in `audit_log`, `criterion_reviews` and `document_versions.uploaded_by_label`, deletes the user row (cascading to sign-in links and sessions) and returns the file keys to remove. Since phases 7 and 8, `services/privacy.py` also replaces the person's name in `mark_imports`, `self_study_sections`, `kpi_values`, `findings`, `corrective_actions` and `finding_events`, in the same transaction. A whole university is erased by the operator command `delete-university` (`ON DELETE CASCADE` from `universities`, then its files folder).
 
@@ -89,7 +93,7 @@ Super Admin requests (phase 10) run as `eqms_app` with `app.platform = 'on'` and
 
 ## Access control
 
-Roles are defined in `lib/permissions.ts` (`RoleId`): `qaDirector`, `dean`, `programCoordinator`, `faculty`, `externalReviewer`, `universityAdmin`. Rights are `canEdit`, `canApprove`, `canReview` (AI verdicts) and `canAdminister` (QA Director and University Admin). Components read them through `usePermissions()`.
+Roles are defined in `lib/permissions.ts` (`RoleId`): `qaDirector`, `dean`, `programCoordinator`, `faculty`, `externalReviewer`, `universityAdmin`. Rights are `canEdit`, `canApprove`, `canReview` (AI verdicts) and `canAdminister` (QA Director and University Admin). Components read them through `usePermissions()`. Since phase 11 the API also limits Deans, Programme Coordinators and Faculty to their college, programmes or courses (`api/app/services/scope.py`, `GET /v1/me/scope`); see `docs/features/auth-and-roles.md`.
 
 ## Accreditation (`features/accreditation/types.ts`)
 
@@ -223,7 +227,7 @@ Phase 10 (GOV-1): served by `/v1/governance/*`; the types match `api/app/schemas
 | --- | --- | --- |
 | `AdminUser` | `id`, `name`, `email`, `role: RoleId`, `program`, `status: AdminUserStatus`, `lastActive`, `accessExpiresOn`, `accessExpired`, `ssoLinked` | `AdminUserStatus` is `active`, `invited` or `suspended`. `accessExpiresOn` is the last day of access (phase 9). `ssoLinked` (phase 10) shows the Clear SSO link action. |
 | `PilotStatus` | `dataMode`, `installationAllowsRealData`, `universityAccessExpiresOn`, `approval` | Phase 9, from `GET /v1/pilot`. |
-| `AuditEntry` | `id`, `at`, `actor`, `action: AuditAction`, `target` | Append-only. `AuditAction` lists every audited write (115 types in `features/admin/types.ts`). |
+| `AuditEntry` | `id`, `at`, `actor`, `action: AuditAction`, `target` | Append-only. `AuditAction` lists every audited write (121 types in `features/admin/types.ts`). |
 
 ## Relationships
 

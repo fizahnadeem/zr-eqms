@@ -125,6 +125,7 @@ class CourseOut(CamelModel):
     title: str
     term: str
     instructor: str
+    instructor_id: str | None = None  # phase 11: the instructor's account (role scoping)
     clos: list[CloOut]
     plo_attainment: dict[str, float]  # PLO code -> course PLO attainment, PLOs with data only
     last_import: datetime | None

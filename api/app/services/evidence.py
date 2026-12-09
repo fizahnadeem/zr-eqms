@@ -12,7 +12,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.errors import ApiError
 from app.core.principal import Principal
-from app.models import Chunk, Criterion, Document, DocumentVersion, EvidenceLink, Job
+from app.models import Chunk, Criterion, Document, DocumentVersion, EvidenceLink, Job, Program
 from app.schemas.evidence import (
     AnalysisOut,
     EvidenceOut,
@@ -25,6 +25,7 @@ from app.schemas.evidence import (
 )
 from app.services import audit, billing
 from app.services.files import StoredFile
+from app.services.scope import Scope
 
 PROCESS_JOB = "process_document"
 
@@ -58,6 +59,7 @@ def to_out(document: Document) -> EvidenceOut:
         title=document.title,
         type=document.type,
         program=document.program,
+        program_id=str(document.program_id) if document.program_id else None,
         file_name=latest.file_name,
         size_kb=max(1, round(latest.size_bytes / 1024)),
         owner=document.owner_name,
@@ -100,6 +102,19 @@ def to_out(document: Document) -> EvidenceOut:
 async def list_evidence(session: AsyncSession) -> list[EvidenceOut]:
     rows = await session.execute(select(Document).options(*_loaded()).order_by(Document.code))  # type: ignore[arg-type]
     return [to_out(document) for document in rows.scalars().unique()]
+
+
+async def changeable_codes(session: AsyncSession, scope: Scope) -> set[str]:
+    """The codes of the records the caller may change (services/scope.py: whole, university-wide records, own
+    uploads, own programmes)."""
+    query = select(Document.code)
+    if not scope.whole:
+        query = query.where(
+            Document.program_id.is_(None)
+            | (Document.created_by == scope.user_id)
+            | Document.program_id.in_(scope.seen_programs or [uuid.uuid4()])
+        )
+    return set(await session.scalars(query))
 
 
 async def get_document(session: AsyncSession, code: str) -> Document:
@@ -145,6 +160,8 @@ def _enqueue(session: AsyncSession, university_id: uuid.UUID, version_id: uuid.U
 
 async def create(session: AsyncSession, actor: Principal, fields: UploadFields, stored: StoredFile) -> Document:
     await billing.check_storage(session, actor.university_id, actor.plan, stored.size_bytes)
+    if fields.program_id is not None and await session.get(Program, fields.program_id) is None:
+        raise ApiError(404, "program_not_found")
     document = Document(
         id=uuid.uuid4(),
         university_id=actor.university_id,
@@ -152,6 +169,7 @@ async def create(session: AsyncSession, actor: Principal, fields: UploadFields, 
         title=fields.title.strip(),
         type=fields.type,
         program=fields.program.strip(),
+        program_id=fields.program_id,
         owner_name=fields.owner.strip(),
         expires_on=fields.expires_on,
         created_by=actor.user_id,

@@ -30,6 +30,7 @@ from app.routers import (
     public_transparency,
     quality,
     regulator,
+    scoping,
     sso,
     users,
 )
@@ -64,6 +65,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(sso.auth_router)
     app.include_router(sso.router)
     app.include_router(users.router)
+    app.include_router(scoping.router)
     app.include_router(evidence.router)
     app.include_router(frameworks.router)
     app.include_router(criteria.router)

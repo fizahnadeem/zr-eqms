@@ -3,6 +3,12 @@
 export type ContributionLevel = 0 | 1 | 2 | 3
 export type BloomLevel = 'remember' | 'understand' | 'apply' | 'analyze' | 'evaluate' | 'create'
 
+/** An account that may teach a course (GET /v1/instructors, phase 11): id and name only. */
+export interface InstructorOption {
+  id: string
+  name: string
+}
+
 export interface ProgramSummary {
   id: string
   code: string
@@ -45,6 +51,8 @@ export interface CourseOffering {
   title: string
   term: string
   instructor: string
+  /** The instructor's account (phase 11, role scoping), or null when only a name was imported. */
+  instructorId?: string | null
   clos: CloOutcome[]
   /** PLO code to course PLO attainment, PLOs with data only. */
   ploAttainment: Partial<Record<string, number>>

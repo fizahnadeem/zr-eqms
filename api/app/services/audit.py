@@ -131,6 +131,13 @@ AuditAction = Literal[
     "vendorUpdated",
     "vendorRemoved",
     "transparencyChanged",
+    # Role scoping (phase 11, AUTH-2).
+    "collegeCreated",
+    "collegeUpdated",
+    "collegeDeleted",
+    "programCollegeChanged",
+    "scopeChanged",
+    "instructorAssigned",
 ]
 
 

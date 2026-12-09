@@ -8,6 +8,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.permissions import Right
 from app.core.plans import Feature
@@ -39,6 +40,7 @@ from app.schemas.quality import (
 )
 from app.services import findings as findings_service
 from app.services import kpis as kpis_service
+from app.services import scope as scope_service
 from app.services import self_study as self_study_service
 from app.services import surveys as surveys_service
 
@@ -144,6 +146,18 @@ async def record_kpi_value(kpi_id: uuid.UUID, body: KpiValueIn, editor: Editor, 
 # --- Audits, findings and actions ---
 
 
+async def _finding_source_scope(session: AsyncSession, principal: Principal, body: FindingIn) -> None:
+    """A finding from an audit follows the audit's programme; from a KPI or a survey it is university-wide (open
+    to everyone with the right)."""
+    program_id = None
+    if body.source == "audit":
+        try:
+            program_id = await scope_service.program_of_audit(session, uuid.UUID(body.source_id))
+        except ValueError:
+            program_id = None
+    (await scope_service.load(session, principal)).check_record(program_id)
+
+
 @router.get("/audits", response_model=list[AuditOut], response_model_by_alias=True, dependencies=QUALITY)
 async def list_audits(principal: CurrentPrincipal) -> list[AuditOut]:
     async with tenant_session(principal.university_id) as session:
@@ -155,6 +169,7 @@ async def list_audits(principal: CurrentPrincipal) -> list[AuditOut]:
 )
 async def plan_audit(body: AuditIn, editor: Editor, current: Now) -> list[AuditOut]:
     async with tenant_session(editor.university_id) as session:
+        (await scope_service.load(session, editor)).check_record(body.program_id)
         await findings_service.plan_audit(session, editor, body, current)
         return await findings_service.list_audits(session)
 
@@ -162,6 +177,9 @@ async def plan_audit(body: AuditIn, editor: Editor, current: Now) -> list[AuditO
 @router.patch("/audits/{audit_id}", response_model=list[AuditOut], response_model_by_alias=True, dependencies=QUALITY)
 async def set_audit_status(audit_id: uuid.UUID, body: AuditStatusIn, editor: Editor) -> list[AuditOut]:
     async with tenant_session(editor.university_id) as session:
+        (await scope_service.load(session, editor)).check_record(
+            await scope_service.program_of_audit(session, audit_id)
+        )
         await findings_service.set_audit_status(session, editor, audit_id, body.status)
         return await findings_service.list_audits(session)
 
@@ -177,6 +195,7 @@ async def list_findings(principal: CurrentPrincipal) -> list[FindingSummary]:
 )
 async def raise_finding(body: FindingIn, editor: Editor, current: Now) -> FindingOut:
     async with tenant_session(editor.university_id) as session:
+        await _finding_source_scope(session, editor, body)
         finding = await findings_service.raise_finding(session, editor, body, current)
         return await findings_service.finding_out(session, finding.id, current.date())
 
@@ -190,6 +209,9 @@ async def get_finding(finding_id: uuid.UUID, principal: CurrentPrincipal, curren
 @router.patch("/findings/{finding_id}", response_model=FindingOut, response_model_by_alias=True, dependencies=QUALITY)
 async def update_finding(finding_id: uuid.UUID, body: FindingPatch, editor: Editor, current: Now) -> FindingOut:
     async with tenant_session(editor.university_id) as session:
+        (await scope_service.load(session, editor)).check_record(
+            await scope_service.program_of_finding(session, finding_id)
+        )
         await findings_service.update_finding(session, editor, finding_id, body, current)
         return await findings_service.finding_out(session, finding_id, current.date())
 
@@ -203,6 +225,9 @@ async def update_finding(finding_id: uuid.UUID, body: FindingPatch, editor: Edit
 )
 async def add_action(finding_id: uuid.UUID, body: ActionIn, editor: Editor, current: Now) -> FindingOut:
     async with tenant_session(editor.university_id) as session:
+        (await scope_service.load(session, editor)).check_record(
+            await scope_service.program_of_finding(session, finding_id)
+        )
         await findings_service.add_action(session, editor, finding_id, body, current)
         return await findings_service.finding_out(session, finding_id, current.date())
 
@@ -212,6 +237,9 @@ async def add_action(finding_id: uuid.UUID, body: ActionIn, editor: Editor, curr
 )
 async def close_finding(finding_id: uuid.UUID, body: CloseIn, approver: Approver, current: Now) -> FindingOut:
     async with tenant_session(approver.university_id) as session:
+        (await scope_service.load(session, approver)).check_record(
+            await scope_service.program_of_finding(session, finding_id)
+        )
         await findings_service.close(session, approver, finding_id, body.note, current)
         return await findings_service.finding_out(session, finding_id, current.date())
 
@@ -221,6 +249,9 @@ async def close_finding(finding_id: uuid.UUID, body: CloseIn, approver: Approver
 )
 async def reopen_finding(finding_id: uuid.UUID, body: CloseIn, approver: Approver, current: Now) -> FindingOut:
     async with tenant_session(approver.university_id) as session:
+        (await scope_service.load(session, approver)).check_record(
+            await scope_service.program_of_finding(session, finding_id)
+        )
         await findings_service.reopen(session, approver, finding_id, body.note, current)
         return await findings_service.finding_out(session, finding_id, current.date())
 
@@ -234,6 +265,9 @@ async def list_actions(principal: CurrentPrincipal, current: Now) -> list[Action
 @router.patch("/actions/{action_id}", response_model=FindingOut, response_model_by_alias=True, dependencies=QUALITY)
 async def update_action(action_id: uuid.UUID, body: ActionPatch, editor: Editor, current: Now) -> FindingOut:
     async with tenant_session(editor.university_id) as session:
+        (await scope_service.load(session, editor)).check_record(
+            await scope_service.program_of_action(session, action_id)
+        )
         await findings_service.update_action(session, editor, action_id, body, current)
         action = await findings_service.action_finding(session, action_id)
         return await findings_service.finding_out(session, action, current.date())

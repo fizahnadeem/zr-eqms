@@ -1,7 +1,8 @@
 // Phase 10 stack check (ACD-1, academics), through the screens of a running stack (outbox notifier). A check
-// programme (a copy of samples/outcomes/program.json under its own code) gets both sample marks files. Faculty
-// draft and submit a curriculum version, add a question and fill in their profile; the QA Director approves the
-// version step by step, reviews and approves the question, writes a rubric, sees the early warnings computed from
+// programme (a copy of samples/outcomes/program.json under its own code) gets both sample marks files. Faculty,
+// linked to CS101 as its instructor, read the curriculum without change buttons (phase 11 role scoping), add a
+// question on their course and fill in their profile; the QA Director drafts, submits and approves a version step by
+// step, reviews and approves the question, writes a rubric, sees the early warnings computed from
 // the marks (hand-checked against the sample: 5 of 6 students flagged), checks one student by ID and sets a
 // workload limit. Faculty cannot see early warnings. Run from frontend/: node scripts/stack-academics-check.mjs.
 // The check programme (with everything under it) and the faculty profile are deleted at the end.
@@ -80,7 +81,10 @@ async function signIn(browser, email) {
 
 async function openAcademics(page) {
   await page.goto(`${BASE}/academics`)
-  await page.getByLabel('Programme', { exact: true }).selectOption({ label: NAME })
+  // Faculty who teach in one programme see no picker, only its name (phase 11 role scoping).
+  const picker = page.getByLabel('Programme', { exact: true })
+  await picker.or(page.getByText(NAME, { exact: true })).first().waitFor()
+  if (await picker.count()) await picker.selectOption({ label: NAME })
   await page.getByText('No curriculum versions for this programme yet.').or(page.getByRole('heading', { name: /^Version 2026/ })).waitFor()
 }
 
@@ -100,29 +104,23 @@ for (const [course, file] of [['CS101', 'marks-cs101.csv'], ['CS201', 'marks-cs2
   const response = await qa.page.request.post(`${BASE}/api/v1/courses/${id}/marks`, { data: { csv }, headers })
   if (response.status() !== 201) fail(`marks ${course} ${response.status()}`)
 }
-psql(`UPDATE courses SET instructor = 'Stack Faculty' WHERE code = 'CS101' AND program_id = '${detail.id}'`)
+psql(
+  `UPDATE courses SET instructor = 'Stack Faculty', instructor_id = (SELECT id FROM users WHERE email = '${FACULTY}') ` +
+    `WHERE code = 'CS101' AND program_id = '${detail.id}'`,
+)
 step(`programme ${CODE} imported with both marks files`)
 
-// 1. Faculty: a curriculum version drafted and submitted, a question, their own profile.
+// 1. Faculty: the curriculum read-only (programme-level, phase 11), a question on their course, their own profile.
 const faculty = await signIn(browser, FACULTY)
 const fp = faculty.page
 await openAcademics(fp)
-await fp.getByRole('button', { name: 'New version' }).click()
-let dialog = fp.getByRole('dialog')
-await dialog.getByLabel('Version name').fill('2026')
-await dialog.getByLabel('In force from').fill('2026-09-01')
-await dialog.getByLabel('What changes in this version').fill('Adds a capstone project.')
-if ((await dialog.getByLabel('Step 3', { exact: true }).inputValue()) !== 'Academic council') fail('default steps missing')
-await dialog.getByRole('button', { name: 'Save' }).click()
-await fp.getByText('Version 2026 saved.').waitFor()
-await fp.getByRole('button', { name: 'Submit for approval' }).click()
-await fp.getByText('Version 2026 submitted.').waitFor()
-if (await fp.getByRole('button', { name: /^Approve:/ }).count()) fail('faculty can approve a curriculum step')
-step('faculty drafted version 2026 with the default three steps and submitted it')
+await fp.getByText('No curriculum versions for this programme yet.').waitFor()
+if (await fp.getByRole('button', { name: 'New version' }).count()) fail('faculty can draft a curriculum version')
+step('faculty read the curriculum without change buttons')
 
 await fp.getByRole('tab', { name: 'Question bank' }).click()
 await fp.getByRole('button', { name: 'Add question' }).click()
-dialog = fp.getByRole('dialog')
+let dialog = fp.getByRole('dialog')
 await dialog.getByLabel('Course', { exact: true }).selectOption({ label: 'CS101 · Programming Fundamentals (2025-26 Fall)' })
 await dialog.getByLabel('Question', { exact: true }).fill(QUESTION)
 await dialog.getByLabel('Bloom level').selectOption('analyze')
@@ -149,11 +147,22 @@ await mine.getByText(/CS101 \(2025-26 Fall\)/).waitFor()
 await mine.getByText('Over limit').waitFor() // 14 of the default 12 hours
 await fp.getByRole('tab', { name: 'Early warnings' }).click()
 await fp.getByText('Early warnings are for QA Directors, Deans and Programme Coordinators.').waitFor()
-step('faculty profile saved, linked to CS101 by instructor name, 14 of 12 h over limit; no early warnings for faculty')
+step('faculty profile saved, linked to CS101 by instructor account, 14 of 12 h over limit; no early warnings for faculty')
 
-// 2. QA Director: approves the version step by step, reviews and approves the question, writes a rubric.
+// 2. QA Director: drafts, submits and approves the version step by step, reviews and approves the question, writes a rubric.
 const page = qa.page
 await openAcademics(page)
+await page.getByRole('button', { name: 'New version' }).click()
+dialog = page.getByRole('dialog')
+await dialog.getByLabel('Version name').fill('2026')
+await dialog.getByLabel('In force from').fill('2026-09-01')
+await dialog.getByLabel('What changes in this version').fill('Adds a capstone project.')
+if ((await dialog.getByLabel('Step 3', { exact: true }).inputValue()) !== 'Academic council') fail('default steps missing')
+await dialog.getByRole('button', { name: 'Save' }).click()
+await page.getByText('Version 2026 saved.').waitFor()
+await page.getByRole('button', { name: 'Submit for approval' }).click()
+await page.getByText('Version 2026 submitted.').waitFor()
+step('QA Director drafted version 2026 with the default three steps and submitted it')
 for (const name of ['Department board', 'Faculty board']) {
   await page.getByRole('button', { name: `Approve: ${name}` }).click()
   await page.getByText(`${name} approved.`).waitFor()

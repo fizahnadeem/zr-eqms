@@ -22,6 +22,8 @@ export interface QualityAudit {
   kind: AuditKind
   plannedOn: string
   leadName: string
+  /** Phase 11: the programme audited, or null for a university-wide audit. */
+  programId?: string | null
   status: AuditStatus
   findings: number
   openFindings: number
@@ -33,6 +35,7 @@ export interface AuditInput {
   kind: AuditKind
   plannedOn: string
   leadName: string
+  programId?: string | null
 }
 
 export interface CorrectiveAction {

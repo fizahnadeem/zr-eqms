@@ -24,6 +24,18 @@ export const arOutcomes: typeof enOutcomes = {
     mapping: 'مصفوفة الربط',
     attainment: 'التحقق',
     marks: 'استيراد الدرجات',
+    instructors: 'المدرّسون',
+  },
+  instructors: {
+    description: 'اربط كل مقرر بحساب من يدرّسه. يرى أعضاء هيئة التدريس المقررات التي يدرّسونها فقط ويعدّلونها.',
+    course: 'المقرر',
+    instructor: 'المدرّس',
+    importedName: 'الاسم المستورد: {name}',
+    none: 'بلا حساب',
+    choose: 'مدرّس {course}',
+    saved: 'حُفظ مدرّس {course}.',
+    failed: 'تعذّر حفظ المدرّس. حاول مرة أخرى.',
+    readOnly: 'يعيّن المدرّسين مدير الجودة والعميد ومنسق البرنامج فقط.',
   },
   peo: {
     title: 'الأهداف التعليمية للبرنامج',

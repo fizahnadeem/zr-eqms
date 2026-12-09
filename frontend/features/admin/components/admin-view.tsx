@@ -8,10 +8,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { AccessEndDialog } from '@/features/admin/components/access-end-dialog'
 import { AuditLogPanel } from '@/features/admin/components/audit-log-panel'
 import { ClearSsoDialog } from '@/features/admin/components/clear-sso-dialog'
+import { CollegesPanel } from '@/features/admin/components/colleges-panel'
 import { DataExportsPanel } from '@/features/admin/components/data-exports-panel'
 import { InviteUserDialog } from '@/features/admin/components/invite-user-dialog'
 import { PilotPanel } from '@/features/admin/components/pilot-panel'
 import { PlanPanel } from '@/features/admin/components/plan-panel'
+import { ScopeDialog } from '@/features/admin/components/scope-dialog'
 import { SsoPanel } from '@/features/admin/components/sso-panel'
 import { UsersPanel } from '@/features/admin/components/users-panel'
 import type { AdminUser } from '@/features/admin/types'
@@ -28,6 +30,7 @@ export function AdminView() {
   const [inviting, setInviting] = useState(false)
   const [editingAccess, setEditingAccess] = useState<AdminUser | null>(null)
   const [clearingSso, setClearingSso] = useState<AdminUser | null>(null)
+  const [editingScope, setEditingScope] = useState<AdminUser | null>(null)
   const [tab, setTab] = useState('users')
 
   useEffect(() => {
@@ -83,6 +86,7 @@ export function AdminView() {
             <TabsTrigger value="exports">{copy.tabs.exports}</TabsTrigger>
             {data.live && <TabsTrigger value="pilot">{copy.tabs.pilot}</TabsTrigger>}
             {data.live && <TabsTrigger value="plan">{dict.plan.admin.tab}</TabsTrigger>}
+            {data.live && <TabsTrigger value="colleges">{copy.tabs.colleges}</TabsTrigger>}
             {data.live && <TabsTrigger value="sso">{copy.tabs.sso}</TabsTrigger>}
           </TabsList>
           <Button onClick={() => setInviting(true)}>{copy.invite.button}</Button>
@@ -96,6 +100,7 @@ export function AdminView() {
             onStatusChange={changeStatus}
             onEditAccess={data.live ? setEditingAccess : undefined}
             onClearSso={data.live ? setClearingSso : undefined}
+            onEditScope={data.live ? setEditingScope : undefined}
           />
         </TabsContent>
         <TabsContent value="auditLog" className="pt-4">
@@ -115,6 +120,11 @@ export function AdminView() {
           </TabsContent>
         )}
         {data.live && (
+          <TabsContent value="colleges" className="pt-4">
+            <CollegesPanel />
+          </TabsContent>
+        )}
+        {data.live && (
           <TabsContent value="sso" className="pt-4">
             <SsoPanel />
           </TabsContent>
@@ -128,6 +138,16 @@ export function AdminView() {
           onConfirm={async (user) => {
             await data.clearSsoLink(user)
             toast.success(format(copy.clearSso.cleared, { name: user.name }))
+          }}
+        />
+      )}
+      {editingScope && (
+        <ScopeDialog
+          user={editingScope}
+          onOpenChange={(open) => !open && setEditingScope(null)}
+          onSave={async (user, scope) => {
+            await data.setScope(user, scope)
+            toast.success(format(copy.scope.saved, { name: user.name }))
           }}
         />
       )}

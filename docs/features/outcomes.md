@@ -99,6 +99,10 @@ Step 1 runs in SQL as an exact sum and count per student and CLO. The rest is `a
 - End to end: `frontend/tests/e2e/outcomes.spec.ts` covers the signed-out state.
 - Live stack: `frontend/scripts/stack-outcomes-check.mjs` imports a check programme, imports both CSVs through the UI and checks every figure in the worked example. It also checks the refused file, a mapping edit, Arabic, the audit log and roles, then deletes the check programme.
 
+## Role scoping and instructors (phase 11)
+- The programme list and programme pages show only programmes in the caller's scope; mapping changes and marks imports need the course in scope (`404 not_found` otherwise). See [auth-and-roles.md](auth-and-roles.md).
+- **Instructors tab**: each course is linked to the account that teaches it (`PUT /v1/courses/{id}/instructor`, Review right, the course in scope; candidates from `GET /v1/instructors`, id and name only). The link decides which courses Faculty see. A course whose imported name matched no account shows "Imported name: …" until it is linked. Audited as `instructorAssigned`.
+
 ## Known limits and next steps
 - **Exit test (owner step):** a QA expert reviews and signs `docs/evaluation/attainment-worked-example.md` and answers its open questions. These are assessment weighting, the 50% threshold, how students without marks are handled, pooled versus averaged PLOs, and the default targets.
 - Every assessment has equal weight. Weighted assessments would need a weight column and a rule change.

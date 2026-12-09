@@ -82,6 +82,11 @@ When signed in, a notice says the data is live. Users and the audit log come fro
   - suspend and reactivate, audited
 - Stack: `frontend/scripts/stack-auth-check.mjs` (live invite, suspend, reactivate and audit rows); `frontend/scripts/stack-crawl-check.mjs` (no API errors on the screen for any role)
 
+## Colleges and scope (phase 11)
+- **Colleges tab** (live): add and remove colleges, and put each programme in its college. Audited as `collegeCreated`, `collegeDeleted`, `programCollegeChanged`.
+- **Users → Scope** (live, Deans and Programme Coordinators): a Dean gets one college; a Programme Coordinator gets programmes. Audited as `scopeChanged`. Until then a Dean or Coordinator sees no programmes.
+- Who sees what: [auth-and-roles.md](auth-and-roles.md).
+
 ## Known limits and next steps
 - Exports are built in the browser from the loaded rows. A server export endpoint comes with data retention (phase 6).
 - The audit log has no paging or filters yet. It shows the latest 200 entries.

@@ -18,6 +18,7 @@ import type { CourseOffering } from '@/features/outcomes/types'
 import { ApiError, apiRequest } from '@/lib/api/browser-client'
 import { formatPercent } from '@/lib/format'
 import { usePermissions } from '@/lib/hooks/use-permissions'
+import { useScope } from '@/lib/hooks/use-scope'
 import { useI18n } from '@/lib/i18n/i18n-context'
 
 interface BankProps {
@@ -34,6 +35,9 @@ export function QuestionBank({ courses, questions, onChanged }: BankProps) {
   const copy = dict.academics.questions
   const session = useSession()
   const { canEdit, canReview, canApprove } = usePermissions()
+  // Phase 11: questions follow their course; change buttons only for courses in the caller's scope.
+  const { changesCourse } = useScope()
+  const editableCourses = courses.filter((course) => changesCourse(course.id))
   const [courseId, setCourseId] = useState('')
   const [editing, setEditing] = useState<BankQuestion | 'new' | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -60,7 +64,7 @@ export function QuestionBank({ courses, questions, onChanged }: BankProps) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <p className="max-w-2xl text-sm text-muted-foreground">{copy.description}</p>
-        {canEdit && (
+        {canEdit && editableCourses.length > 0 && (
           <Button size="sm" onClick={() => setEditing('new')}>
             <Plus aria-hidden="true" className="size-4" />
             {copy.add}
@@ -146,17 +150,17 @@ export function QuestionBank({ courses, questions, onChanged }: BankProps) {
                     <td className="p-3 text-muted-foreground">{question.author}</td>
                     <td className="p-3">
                       <div className="flex flex-wrap gap-2">
-                        {canEdit && (mine || canReview) && (
+                        {canEdit && changesCourse(question.courseId) && (mine || canReview) && (
                           <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => setEditing(question)}>
                             {dict.academics.edit}
                           </Button>
                         )}
-                        {canReview && !mine && question.status === 'draft' && (
+                        {canReview && changesCourse(question.courseId) && !mine && question.status === 'draft' && (
                           <Button size="sm" disabled={busy !== null} onClick={() => void act(question, 'review')}>
                             {copy.review}
                           </Button>
                         )}
-                        {canApprove && question.status === 'reviewed' && (
+                        {canApprove && changesCourse(question.courseId) && question.status === 'reviewed' && (
                           <Button size="sm" disabled={busy !== null} onClick={() => void act(question, 'approve')}>
                             {copy.approve}
                           </Button>
@@ -172,9 +176,9 @@ export function QuestionBank({ courses, questions, onChanged }: BankProps) {
       )}
       {editing && (
         <QuestionDialog
-          courses={courses}
+          courses={editing === 'new' ? editableCourses : courses}
           question={editing === 'new' ? null : editing}
-          initialCourse={courseId || courses[0].id}
+          initialCourse={editableCourses.find((c) => c.id === courseId)?.id ?? editableCourses[0]?.id ?? courses[0].id}
           canDelete={editing !== 'new' && (canApprove || (editing.authorId === session?.userId && editing.status === 'draft'))}
           onClose={() => setEditing(null)}
           onChanged={onChanged}

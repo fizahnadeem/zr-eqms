@@ -27,7 +27,7 @@ The screen has a programme selector and five tabs.
 3. **Rubrics** (Edit right writes): course, title and 1 to 12 criteria with whole-number weights that add up to 100; each criterion may point at a CLO of the course.
 4. **Faculty**
    1. **Fill in my profile** (everyone except External Reviewers): rank, qualification, specialisation, teaching hours per week (0-80, one decimal), advisees, research outputs (title, year, type; up to 50).
-   2. The list shows everyone who has filled in a profile (suspended accounts are hidden). **Courses** are the course offerings whose instructor field matches the person's name.
+   2. The list shows everyone who has filled in a profile (suspended accounts are hidden). **Courses** are the course offerings linked to the person's account as instructor (phase 11, **Outcomes → Instructors**).
    3. Workload is teaching hours against the person's limit (12 h by default): within, near (90% or more) or over. Administrators (**Set limit**) change the limit.
 5. **Early warnings** (Review right: QA Director, Dean, Programme Coordinator)
    1. Computed from imported marks each time; nothing is stored. Flags:
@@ -64,14 +64,17 @@ The screen has a programme selector and five tabs.
 - Question text is exam content: kept out of logs and the audit log, and hidden from External Reviewers.
 
 ## Tests
-- Backend: `api/tests/test_academics.py`: curriculum steps in order, return clears them, approved is final and in force, duplicate names refused; question CLO must be the course's, the author cannot review, approval needs review, edits return to draft, External Reviewers get 403, no question text in the audit log; rubric weights and CLOs; profiles per account, courses by instructor name, workload limit by administrators, isolation, deletion with the account; early warnings matching the hand-checked sample (6 students, 5 flagged), lookup by ID in any case, Review right needed; Basic plan gets 402. Route security covers the new routes automatically.
+- Backend: `api/tests/test_academics.py`: curriculum steps in order, return clears them, approved is final and in force, duplicate names refused; question CLO must be the course's, the author cannot review, approval needs review, edits return to draft, External Reviewers get 403, no question text in the audit log; rubric weights and CLOs; profiles per account, courses by linked instructor account, workload limit by administrators, isolation, deletion with the account; early warnings matching the hand-checked sample (6 students, 5 flagged), lookup by ID in any case, Review right needed; Basic plan gets 402. Route security covers the new routes automatically.
 - Unit: `frontend/tests/unit/academics.spec.ts`
 - End to end: `/academics` in the route, accessibility and mobile runs (signed-out state)
 - Stack: `frontend/scripts/stack-academics-check.mjs`: faculty draft, submit, add a question and a profile; the QA Director approves the steps, reviews and approves the question, writes a rubric (refused at 90%), sees 5 of 6 students flagged by code, finds S03 by ID and raises a workload limit; faculty cannot see warnings; the audit log has all ten actions without question text.
 
+## Role scoping (phase 11)
+Curriculum versions, the question bank, rubrics and early warnings follow the programme or course: a Dean works on their college's programmes, a Programme Coordinator on their programmes, Faculty on the courses they teach (questions and rubrics), with programme lists read-only for the programmes they teach in. Out of scope is `404 not_found`. See the who-sees-what table in [auth-and-roles.md](auth-and-roles.md).
+
 ## Known limits and next steps
 - Attendance and LMS-inactivity flags come with the LMS.
-- Courses on a profile are matched by the instructor's name as typed in the programme import; a different spelling does not match.
+- Fixed in phase 11: courses on a profile come from the linked instructor account, not from matching the typed name. Migration 0016 linked existing courses where the imported name matched exactly one account; the rest are linked on **Outcomes → Instructors**.
 - No curriculum document upload or comparison between versions; the "changes" text describes them. Course lists per version are not tracked.
 - Questions cannot yet be assembled into an exam paper; rubric scores are not recorded per student.
 - Workload uses self-reported teaching hours, not timetables.

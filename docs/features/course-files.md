@@ -44,6 +44,9 @@ Each course offering has one course file. A course file is a completeness checkl
 - End to end: `frontend/tests/e2e/outcomes.spec.ts` covers the signed-out state.
 - Live stack: `frontend/scripts/stack-outcomes-check.mjs` checks draft, save, the checklist, approval, the lock, the print page, the 409 for marks after approval, and that Faculty can tick items but not approve.
 
+## Role scoping (phase 11)
+The course file list shows only courses in the caller's scope (Faculty: the courses they teach). Opening, ticking, saving, drafting and approving a file outside the scope is `404 not_found`. See [auth-and-roles.md](auth-and-roles.md).
+
 ## Known limits and next steps
 - Checklist items are ticked by hand. They do not link to uploaded evidence files yet.
 - Export is the browser's print-to-PDF. No PDF is generated on the server.

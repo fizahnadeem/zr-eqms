@@ -67,5 +67,11 @@ export function useOutcomes() {
     return result
   }
 
-  return { programs, programId, detail, state, reload, selectProgram, setMapping, importMarks }
+  /** Phase 11: links a course to the account that teaches it (Review right, within the caller's scope). */
+  async function setInstructor(courseId: string, userId: string | null) {
+    await apiRequest(`/courses/${courseId}/instructor`, { method: 'PUT', body: { userId } })
+    if (programId) await loadDetail(programId)
+  }
+
+  return { programs, programId, detail, state, reload, selectProgram, setMapping, importMarks, setInstructor }
 }

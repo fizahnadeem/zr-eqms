@@ -141,6 +141,7 @@ def _course_out(loaded: _Loaded, course: Course) -> CourseOut:
         title=course.title,
         term=course.term,
         instructor=course.instructor,
+        instructor_id=str(course.instructor_id) if course.instructor_id else None,
         clos=clos,
         plo_attainment=plo_attainment,
         last_import=loaded.imports.get(course.id),

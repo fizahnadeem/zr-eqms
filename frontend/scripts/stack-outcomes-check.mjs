@@ -26,6 +26,7 @@ process.on('uncaughtException', (e) => {
 
 function cleanup() {
   execSync(`docker compose exec -T db psql -U postgres -d eqms -qc "DELETE FROM programs WHERE code = '${CODE}'"`, { cwd: VM })
+  execSync(`docker compose exec -T db psql -U postgres -d eqms -qc "DELETE FROM colleges WHERE code = '${CODE}'"`, { cwd: VM })
 }
 
 function linkFor(email) {
@@ -115,6 +116,8 @@ for (const expected of [/CS101[\s\S]*CLO1[\s\S]*\t5\t\s*60\.0%/, /CS101[\s\S]*CL
 }
 step('CLOs: 60.0 (5), 80.0 (5), 50.0 (4), 66.7 (3), CLO3 "No data" (R1-R4)')
 await page.getByRole('tab', { name: 'Attainment' }).click()
+await page.getByRole('tab', { name: 'Attainment', selected: true }).waitFor()
+await page.getByRole('tabpanel').getByRole('row').filter({ hasText: 'CLO1' }).waitFor({ state: 'detached' })
 const course101 = await page.getByRole('tabpanel').getByRole('row').filter({ hasText: 'CS101' }).innerText()
 const course201 = await page.getByRole('tabpanel').getByRole('row').filter({ hasText: 'CS201' }).innerText()
 if (!/65\.0%[\s\S]*80\.0%/.test(course101) || !/50\.0%[\s\S]*66\.7%/.test(course201)) fail(`course PLO figures: ${course101} | ${course201}`)
@@ -191,7 +194,27 @@ for (const action of ['Imported a program', 'Imported marks', 'Changed CLO to PL
 step('audit log: programme import, marks, mapping, report saved and approved')
 if (qa.errors.length) fail(`page errors: ${qa.errors.join(' | ')}`)
 
-// Faculty edit but do not approve.
+// Phase 11, role scoping: colleges on the admin screen, and the instructor picker on the Outcomes screen.
+await page.getByRole('tab', { name: 'Colleges' }).click()
+await page.getByLabel('Code').fill(CODE)
+await page.getByLabel('Name', { exact: true }).fill(`College ${CODE}`)
+await page.getByRole('button', { name: 'Add college' }).click()
+await page.getByRole('row').filter({ hasText: `College ${CODE}` }).waitFor()
+await page.getByLabel(`College of ${NAME}`).selectOption({ label: `College ${CODE}` })
+await page.getByText(`Moved ${CODE}.`).waitFor()
+step('colleges: added one and moved the check programme into it')
+const facultyName = execSync(
+  `docker compose exec -T db psql -U postgres -d eqms -tAc "SELECT name FROM users WHERE email = 'stack.faculty@example.edu'"`,
+  { cwd: VM },
+).toString().trim()
+await page.goto(`${BASE}/outcomes`)
+await page.getByLabel('Program', { exact: true }).selectOption({ label: NAME })
+await page.getByRole('tab', { name: 'Instructors' }).click()
+await page.getByLabel('Instructor of CS201').selectOption({ label: facultyName })
+await page.getByText('Saved the instructor of CS201.').waitFor()
+step('instructors: CS201 linked to the faculty account')
+
+// Faculty edit their own courses but do not approve; they do not see courses they do not teach.
 const faculty = await signIn(browser, 'stack.faculty@example.edu')
 await faculty.page.goto(`${BASE}/course-files`)
 await faculty.page.getByRole('listitem').filter({ hasText: CODE }).filter({ hasText: 'CS201' }).getByRole('button', { name: /Open course file/ }).click()
@@ -199,6 +222,12 @@ await faculty.page.getByText('Only QA Directors and Deans can approve course rep
 if (await faculty.page.getByRole('button', { name: 'Approve report' }).count()) fail('faculty sees Approve')
 if (!(await faculty.page.getByLabel('Course outline').isEnabled())) fail('faculty cannot tick the checklist')
 step('faculty: can complete the checklist, cannot approve')
+await faculty.page.goto(`${BASE}/course-files`)
+await faculty.page.getByRole('listitem').filter({ hasText: CODE }).filter({ hasText: 'CS201' }).waitFor()
+if (await faculty.page.getByRole('listitem').filter({ hasText: CODE }).filter({ hasText: 'CS101' }).count()) {
+  fail('faculty sees a course they do not teach')
+}
+step('faculty: sees only the course they teach')
 if (faculty.errors.length) fail(`faculty page errors: ${faculty.errors.join(' | ')}`)
 
 await browser.close()

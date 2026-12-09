@@ -28,6 +28,7 @@ class Program(IdMixin, TenantMixin, CreatedAtMixin, Base):
     code: Mapped[str] = mapped_column(String(40))
     name: Mapped[str] = mapped_column(String(200))
     pass_threshold: Mapped[int] = mapped_column(SmallInteger)
+    college_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))  # phase 11, role scoping
 
     peos: Mapped[list["Peo"]] = relationship(order_by="Peo.position", viewonly=True)
     plos: Mapped[list["Plo"]] = relationship(order_by="Plo.position", viewonly=True)
@@ -66,7 +67,8 @@ class Course(IdMixin, TenantMixin, Base):
     code: Mapped[str] = mapped_column(String(30))
     title: Mapped[str] = mapped_column(String(200))
     term: Mapped[str] = mapped_column(String(40))
-    instructor: Mapped[str] = mapped_column(String(200))
+    instructor: Mapped[str] = mapped_column(String(200))  # the shown name; kept in step with instructor_id
+    instructor_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))  # phase 11: the teaching account
     position: Mapped[int] = mapped_column(Integer)
 
     clos: Mapped[list["Clo"]] = relationship(order_by="Clo.position", viewonly=True)

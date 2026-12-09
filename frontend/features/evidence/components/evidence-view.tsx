@@ -140,7 +140,7 @@ export function EvidenceView() {
           <EvidenceDetail
             key={selected.id}
             item={selected}
-            canEdit={canEdit}
+            canEdit={canEdit && selected.canChange !== false}
             live={data.live}
             onTagStatusChange={handleTagStatus}
             onAcceptAllTags={handleAcceptAll}
