@@ -51,3 +51,4 @@ class AuditEntryOut(CamelModel):
     actor: str
     action: str
     target: str
+    target_type: str = ""  # phase 11

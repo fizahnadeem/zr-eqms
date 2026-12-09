@@ -4,9 +4,11 @@ export interface CsvColumn<T> {
   value: (row: T) => string | number | null
 }
 
+/** Cells starting like a formula open as text in spreadsheets (formula injection), as the API's exports do. */
 function escapeCell(value: string | number | null): string {
   if (value === null) return ''
-  const text = String(value)
+  const raw = String(value)
+  const text = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 
@@ -17,7 +19,8 @@ export function toCsv<T>(rows: T[], columns: CsvColumn<T>[]): string {
 }
 
 export function downloadCsv(filename: string, csv: string) {
-  const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' })
+  const body = csv.startsWith('\uFEFF') ? csv : `\uFEFF${csv}`
+  const blob = new Blob([body], { type: 'text/csv;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url

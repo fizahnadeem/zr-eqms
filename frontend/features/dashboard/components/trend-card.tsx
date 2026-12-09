@@ -2,10 +2,11 @@
 
 import { BarChart } from '@/components/charts/bar-chart'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import type { TrendPoint } from '@/features/dashboard/types'
+import type { TermAttainment } from '@/features/dashboard/types'
 import { useI18n } from '@/lib/i18n/i18n-context'
 
-export function TrendCard({ trend, target }: { trend: TrendPoint[]; target: number }) {
+/** Mean PLO attainment by term across the programmes the person sees. */
+export function TrendCard({ trend, target }: { trend: TermAttainment[]; target: number }) {
   const { dict, format } = useI18n()
   const copy = dict.dashboard.trend
   return (

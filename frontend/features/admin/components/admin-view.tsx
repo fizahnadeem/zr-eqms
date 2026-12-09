@@ -104,10 +104,10 @@ export function AdminView() {
           />
         </TabsContent>
         <TabsContent value="auditLog" className="pt-4">
-          <AuditLogPanel entries={data.entries} />
+          <AuditLogPanel entries={data.entries} live={data.live} />
         </TabsContent>
         <TabsContent value="exports" className="pt-4">
-          <DataExportsPanel users={data.users} entries={data.entries} />
+          <DataExportsPanel users={data.users} entries={data.entries} live={data.live} />
         </TabsContent>
         {data.live && (
           <TabsContent value="pilot" className="pt-4">

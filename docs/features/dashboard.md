@@ -3,41 +3,41 @@
 | | |
 |---|---|
 | Requirement IDs | KPI-1 (role dashboard), design 5.6 |
-| Phase | Frontend: 0–1, 8 · Backend: 8 (KPIs, findings and actions) |
-| Status | Signed in: **My KPIs** and **Open findings and actions** cards from the API (phase 8). The other cards still have no data source and stay hidden. Signed out with no data: the shared empty state. |
-| Owner roles | All staff roles. Accepting AI insights: reviewer roles. Marking actions done: editor roles. |
+| Phase | Frontend: 0–1, 8, 11 · Backend: 8 (KPIs, findings and actions), 11 (aggregates) |
+| Status | Signed in: every card is live. Signed out: the shared empty state. AI insights: **Planned** (card removed) |
+| Owner roles | All staff roles. Programme-level figures follow role scoping |
 
 ## Purpose
-Answers "how ready are we, and what needs me today?" for the selected university, campus and cycle.
+Answers "how ready are we, and what needs me today?" for the person's university.
 
 ## User flows
-0. **Signed in** (phase 8, KPI-1 "a dashboard per role"):
-   - **My KPIs**: the KPIs owned by the user's role, each with latest value, target and status in words. QA Director and University Admin see all KPIs.
-   - **Open findings and actions**: the count of open findings and overdue actions, up to six open findings and five overdue actions, each linking to the finding.
-1. **Readiness**: weighted score for the selected framework, with a breakdown by standard. It reflects accepted human reviews.
-2. **Needs your attention**:
-   - evidence gaps, linking to their criterion review
-   - expiring and expired documents, linking to the evidence record
-   - overdue actions, each with "Mark done" (audited)
-3. **PLO attainment trend**: bars against the 70% target line, plus a screen-reader table.
-4. **Program comparison**: horizontal bars, each with a target tick.
-5. **Upcoming deadlines and visits.**
-6. **AI insights**: each cites its source record and is labelled "AI suggestion" until accepted or dismissed (audited).
+Signed in, the dashboard shows:
+1. **My KPIs** (phase 8): the KPIs owned by the user's role, each with latest value, target and status in words. QA Director and University Admin see all KPIs.
+2. **Open findings and actions** (phase 8): the count of open findings and overdue actions, up to six open findings and five overdue actions, each linking to the finding.
+3. **Accreditation readiness** (phase 11): a weighted score per framework (met 1, partly met 0.5, missing and unclear 0, as on the accreditation screen), criteria met, a breakdown by standard, and a link when AI results wait for a person.
+4. **Upcoming deadlines and visits** (phase 11): the next 90 days, 12 at most: audits and external visits, corrective actions due, evidence expiring, surveys closing. Each links to its screen.
+5. **PLO attainment trend** (phase 11): by term, the mean of the programmes' PLO attainment, against the 70% line, with a screen-reader table.
+6. **Programme comparison** (phase 11): mean PLO attainment per programme from all imported marks. Programmes without marks are named below the chart, not drawn as 0%.
+
+Cards outside the plan are left out (trend and comparison need `outcomes`; audits, actions and surveys in deadlines need `quality`). A Programme Coordinator, Dean or Faculty member sees programme figures only for the programmes in their scope.
+
+**AI insights: Planned.** The demo-era card is removed. AI suggestions that cite records already appear where the decision is made (criterion review, self-study, course reports); a dashboard digest of them is not built.
 
 ## Frontend
 - Route: `app/(app)/dashboard/page.tsx`
-- Components: `features/dashboard/components/*`, shared chart `components/charts/bar-chart.tsx`
-- Live cards: `features/dashboard/components/quality-cards.tsx` (`GET /v1/kpis?mine=true`, `/v1/findings`, `/v1/actions`); with no session it renders the page's fallback.
-- Data for the other cards: `lib/services/dashboard.ts` (still empty). Each renders only when it has data.
-- State: `lib/store/actions/dashboard.ts`. The topbar context comes from the store (`org`).
+- Components: `features/dashboard/components/{quality-cards,live-cards,readiness-card,deadlines-card,trend-card,program-comparison-card}.tsx`, chart `components/charts/bar-chart.tsx`
+- Data: `features/dashboard/use-dashboard.ts` (`GET /v1/dashboard`), `quality-cards.tsx` (`/v1/kpis?mine=true`, `/v1/findings`, `/v1/actions`)
+- States: loading, error with retry, empty deadlines; a card with no data is left out. i18n: `lib/i18n/{en,ar}/dashboard.ts`
 
 ## Backend
-No dashboard endpoint of its own: the live cards use the KPI and findings routes ([kpis.md](kpis.md), [audits.md](audits.md)). Readiness, trend, programme comparison, deadlines and insights cards still need their aggregates.
+- `GET /v1/dashboard` (`api/app/routers/dashboard.py`, `api/app/services/dashboard.py`): computed per request from frameworks and human reviews, outcomes (the same attainment rules R1 to R9 as the outcomes screens), evidence, audits, actions and surveys. Nothing stored, nothing audited (read-only).
+- Tenant isolation: one `tenant_session` (row-level security); scope from `services/scope.py`.
 
 ## Tests
-- End to end: `frontend/tests/e2e/dashboard.spec.ts` (signed out)
-- Live stack: `frontend/scripts/stack-loop-check.mjs` checks that My KPIs lists a new KPI; `stack-crawl-check.mjs` opens the dashboard as each role
+- Backend: `api/tests/test_reporting.py` (readiness after a review, trend and comparison from marks, deadlines, scope, plan, isolation)
+- End to end: `frontend/tests/e2e/dashboard.spec.ts` (signed out); unit: `frontend/tests/unit/reporting.spec.ts`
+- Live stack: `frontend/scripts/stack-reporting-check.mjs` (cards live), `stack-loop-check.mjs` (My KPIs), `stack-crawl-check.mjs` (every role)
 
 ## Known limits and next steps
-- Roles see KPIs by owner role, not by college or programme.
-- Readiness, attainment trend, comparison, deadlines and insights are not yet fed from the live modules.
+- Terms are listed in the order the programmes list them until term dates exist (phase 11, slice 5).
+- Readiness counts every active framework; there is no per-campus or per-cycle filter.

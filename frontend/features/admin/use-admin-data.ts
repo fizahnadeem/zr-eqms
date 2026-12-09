@@ -12,8 +12,8 @@ import { useEqmsStore } from '@/lib/store/eqms-store'
 type LoadState = 'idle' | 'loading' | 'ready' | 'error'
 
 /**
- * Users and audit log for the admin screen. Signed in: the API (GET/POST/PATCH /v1/users, GET /v1/audit-log),
- * which audits every change. Demo mode: the client store, which audits locally.
+ * Users and audit log for the admin screen. Signed in: the API (GET/POST/PATCH /v1/users), which audits every
+ * change; the audit log tab pages and filters on the server itself (phase 11). Demo mode: the client store.
  */
 export function useAdminData() {
   const session = useSession()
@@ -24,19 +24,13 @@ export function useAdminData() {
   const storeUsers = useEqmsStore((state) => state.users)
   const storeEntries = useEqmsStore((state) => state.auditLog)
   const [users, setUsers] = useState<AdminUser[]>([])
-  const [entries, setEntries] = useState<AuditEntry[]>([])
   const [state, setState] = useState<LoadState>(fetchLive ? 'loading' : 'ready')
 
   const reload = useCallback(async () => {
     if (!fetchLive) return
     setState('loading')
     try {
-      const [nextUsers, nextEntries] = await Promise.all([
-        apiRequest<AdminUser[]>('/users'),
-        apiRequest<AuditEntry[]>('/audit-log'),
-      ])
-      setUsers(nextUsers)
-      setEntries(nextEntries)
+      setUsers(await apiRequest<AdminUser[]>('/users'))
       setState('ready')
     } catch {
       setState('error')
@@ -90,7 +84,7 @@ export function useAdminData() {
     live,
     currentUserId: session?.userId ?? null,
     users: live ? users : storeUsers,
-    entries: live ? entries : storeEntries,
+    entries: live ? ([] as AuditEntry[]) : storeEntries,
     state,
     reload,
     changeRole,

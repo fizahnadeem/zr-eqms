@@ -4,7 +4,7 @@
 |---|---|
 | Requirement IDs | AUTH-2, NFR "every change and approval is audited" |
 | Phase | Frontend: 1, 3, 9 and 10 · Backend: 3, 9 and 10 |
-| Status | Frontend: built · Backend: built (users and audit log); exports are client-side |
+| Status | Frontend: built · Backend: built (users, audit log with filters and paging, server CSV exports) |
 | Owner roles | QA Director, University Admin |
 
 ## User flows
@@ -19,8 +19,8 @@
       Their role, sessions and the sign-in mode do not change. Their next university sign-in links again, only with
       a verified email. See [sso.md](sso.md).
    7. **Access ends** (phase 9): the invite dialog takes an optional last day of access; External Reviewers always get one (30 days when left empty, 90 at most). The list shows each person's last day or "Access ended", and "Change" in the row sets or removes it. See [pilot.md](pilot.md).
-2. **Audit log**: an append-only list of audited actions, newest first (the API returns the latest 200).
-3. **Exports**: users or audit log as CSV (UTF-8 with BOM). Each export is itself audited.
+2. **Audit log**: an append-only list of audited actions, newest first. Signed in (phase 11): filter by action, person (part of the name) and date range, 50 entries a page with **Load more**, and **Export these entries** as CSV with the same filters.
+3. **Exports**: users or audit log as CSV (UTF-8 with BOM). Signed in, the server builds the file from the full records (`POST /v1/exports/{dataset}`, Administer right) and audits it as `dataExported` with the row count. Cells starting with `=`, `+`, `-`, `@`, a tab or a carriage return get a leading apostrophe, so spreadsheets open them as text (formula injection). Demo mode builds the file in the browser with the same guard.
 4. **Pilot readiness** (phase 9, signed in only): whether the workspace may hold real data, the written approval in force, the university's access end and the checklist before real data. Read-only; the operator records approvals. See [pilot.md](pilot.md).
 5. **Plan and billing** (phase 10, signed in only): the university's plan, what it includes, users and storage used, and sent invoices, read-only; `?tab=plan` opens it (the invoice email links there). Changes go to info@zircomium.com. See [plans.md](plans.md). Inviting or reactivating beyond the plan's users is refused with a message.
 6. **Single sign-on** (phase 10, AUTH-3, signed in only): read-only. It shows:
@@ -88,6 +88,6 @@ When signed in, a notice says the data is live. Users and the audit log come fro
 - Who sees what: [auth-and-roles.md](auth-and-roles.md).
 
 ## Known limits and next steps
-- Exports are built in the browser from the loaded rows. A server export endpoint comes with data retention (phase 6).
-- The audit log has no paging or filters yet. It shows the latest 200 entries.
+- The audit log export stops at 50,000 rows; narrow the dates for more.
+- The rate of exports is not limited; each one is in the audit log.
 - Every module with a backend writes its audit entries in the API, in the same transaction as the change. Only demo mode (no session) and the modules still without a backend (governance and vendors, until slice 4) use the client store.

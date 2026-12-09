@@ -1,7 +1,7 @@
 # 6. Memory
 Update after every session.
 
-## Status (2026-12-09, phase 11 slice 3)
+## Status (2026-12-09, phase 11 slice 4)
 - Phase 0 and phase 1 frontend complete in `frontend/` (Next.js 16, mock data, client store in localStorage).
 - Frontend checks pass: lint, typecheck, build, 20 unit tests, 135 Playwright tests (desktop 1440px, mobile 360px, WCAG 2.1 AA in en/light and ar/dark).
 - Phase 2 (backend foundation) complete: `api/` (FastAPI), `worker/` (queue + DemoProvider), `deploy/vm/` (Compose, Caddy, Postgres roles). Stack runs locally; memory measured (peak 418 MiB total, see deploy/vm/README.md). 14 api and 21 worker tests pass, including tenant isolation against Postgres.
@@ -117,6 +117,11 @@ Update after every session.
   - "AI suggestion" in the self-study editor and the course report, inserted only on click, never saved by itself
   - evaluation `python -m worker.evalset.assistant` (`docs/evaluation/assistant.md`)
   - checks: 147 api and 72 worker tests, 194 Playwright; every stack check (AI check now asks the assistant and drafts) and SSO pass; log scan clean, no question text in any log
+- Phase 11 slice 4 (dashboard and reporting) built:
+  - `GET /v1/dashboard`: readiness per framework, PLO attainment by term and by programme (scoped, plan-gated), deadlines for 90 days; AI insights card removed and marked Planned
+  - audit log filters (action, person, dates) and paging (`before` cursor); `POST /v1/exports/{users|audit-log}` CSV (Administer, audited `dataExported`, formula-safe, BOM); demo CSV given the same guard
+  - invoice print page `/admin/invoices/{id}/print` (browser print to PDF)
+  - checks: 151 api and 72 worker tests, 197 Playwright; every stack check (new `stack-reporting-check.mjs`; pilot and regulators checks now read audit cells, not the filter's options) and SSO pass; log scan clean
 - Docs synced with the code (2026-12-07): features README (governance, vendors, assistant rows), platform.md (Gemini built, migrations 0001-0012, job kinds), legal-questions.md (backups 3 days; 7 is the configuration cap), admin.md and app-shell.md (client store only in demo mode and for modules without a backend; signed-in notifications gap), settings.md (access expiry does not delete data), API contract accreditation rows (live only). Governance design proposed, waiting for owner approval
 - Feature backends built: platform and operations, sign-in and roles, administration, evidence (with expiry reminders), framework import, accreditation status, review and self-study, AI evaluation, data deletion, outcomes and course files, surveys, KPIs, audits and actions, access expiry and the real-data gate, regulators and the Super Admin console, plans and invoices, academics, governance and vendors.
 - Next: owner merges `phase-6`, `phase-6-fixes`, `phase-7`, `phase-8`, `phase-9`, then `phase-10`; owner collects each regulator's official documents and framework files for the console; QA expert sign-off for phase 7; deploy to the VM (`deploy/vm/OPERATIONS.md`, section 1) with real SMTP; Vertex AI set-up and the Gemini evaluation run; before real data the owner steps in `docs/pilot/README.md` (legal and residency review, signed DPA, independent pentest, Arabic AI-label check, signed approval); owner sets real prices and decides whether the plan contents suit; before deploying phase 10, `SECRET_ENCRYPTION_KEY` in the VM `.env` and the password manager (OPERATIONS.md section 11); before an SSO customer goes live, one supervised real-provider sign-in (pilot checklist item 8)
@@ -190,6 +195,10 @@ Update after every session.
 | Assistant scope and limits (slice 3) | Ask: anyone signed in, searching university-wide evidence plus evidence of programmes in their scope. Drafts: Edit right; course report also needs `outcomes`, scope and imported marks. 30 calls per person per hour (in memory, like O-3). Not audited: nothing is stored or changed; saving a suggestion is audited as before |
 | Assistant checks (slice 3) | Citations checked like verdict quotes; an answer with no checked citation is withheld (`unsupported`). Unknown evidence codes in self-study drafts become `[?]`. A course narrative with any number not in the computed figures is withheld (`rejected`). Course narratives get figures from the existing deterministic draft, so the model never computes. Suggestions are only put in the editor on a person's click, never saved |
 | Assistant evaluation (slice 3) | 16 questions (8 en, 8 ar: answerable, unanswerable, injection, cross-language) and 4 drafts. Demo: abstain, injection and citation validity 100% in both languages; cross-language misses expected (demo matches words). Safety rows are a regression test |
+| Dashboard (slice 4) | One read-only aggregate endpoint computed per request, nothing cached. Readiness uses the accreditation screen's weights. Trend = mean of programme PLO attainment per term; comparison = mean PLO attainment per programme over all marks; programmes without marks named, never drawn as 0. Deadlines: 90 days, 12 items, from evidence expiry, audits (external = visit), actions due, surveys closing |
+| Exports (slice 4) | POST (CSRF applies) returning CSV, built per request, never stored; audited with dataset and row count; apostrophe prefix for cells starting = + - @ tab CR; UTF-8 BOM. Audit export caps at 50,000 rows and shares the log's filters; no details column (details can name others) |
+| Audit paging (slice 4) | Keyset paging by (created_at, id) with the last entry's id as `before`; default page stays 200 so existing callers are unchanged, the screen asks for 50. Actor filter is a literal substring |
+| Invoice print (slice 4) | A print-styled page from the existing `/v1/plan` data; the browser saves PDF. Issuer shown as Zircomium with the contact email; no tax or bank fields (payment is arranged outside the app) |
 | Demo seed scope | Seeding users for every role, with scope, is done in slice 8 (local walkthrough), not slice 1 |
 
 ## HR to education mapping
@@ -246,3 +255,4 @@ Update after every session.
 | 2026-12-09 | Phase 11 started on `phase-11` (row added to 4-phases.md). Slice 1 role scoping (AUTH-2): colleges, coordinator programmes, course instructors, scope checks in every programme-level area with one 404 rule, admin and outcomes screens, docs | Slice 2: privacy and input quality |
 | 2026-12-09 | Phase 11 slice 2: name stripping for labels and signature blocks (en/ar) with a recall set, Arabic OCR best model measured and not adopted, Download my data, notification preferences on the server, daily purge of expired sign-ins, retention options documented | Slice 3: AI assistant and drafting |
 | 2026-12-09 | Phase 11 slice 3 (AI-4): assistant drawer answering from the caller's own, in-scope evidence with checked quotes; AI suggestions for self-study sections and course narratives, never saved without a person; LISTEN/NOTIFY transport storing nothing but token counts; per-person rate limit; assistant evaluation set (en/ar); stack AI check extended | Slice 4: dashboard and reporting |
+| 2026-12-09 | Phase 11 slice 4: live dashboard cards (readiness, deadlines, attainment trend, programme comparison), AI insights marked Planned; audit log filters and paging; server CSV exports (audited, formula-safe); invoice print page; stack reporting check | Slice 5: workflow completions |

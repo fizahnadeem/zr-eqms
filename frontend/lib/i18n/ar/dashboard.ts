@@ -2,7 +2,7 @@ import type { enDashboard } from '../en/dashboard'
 
 export const arDashboard: typeof enDashboard = {
   title: 'لوحة المعلومات',
-  description: 'مؤشراتك والملاحظات والإجراءات المفتوحة والجاهزية والمواعيد النهائية.',
+  description: 'مؤشراتك والملاحظات والإجراءات المفتوحة والجاهزية والتحقق والمواعيد.',
   readiness: {
     title: 'جاهزية الاعتماد',
     description: 'درجة مرجحة عبر جميع معايير الإطار المختار.',
@@ -10,6 +10,7 @@ export const arDashboard: typeof enDashboard = {
     score: 'درجة الجاهزية',
     criteriaMet: '{met} من {total} معايير مستوفاة',
     breakdown: 'التفصيل حسب المعيار',
+    awaitingReview: '{count} من نتائج الذكاء الاصطناعي بانتظار مراجعة بشرية',
   },
   attention: {
     title: 'يتطلب انتباهك',
@@ -32,15 +33,17 @@ export const arDashboard: typeof enDashboard = {
   },
   comparison: {
     title: 'مقارنة البرامج',
-    description: 'متوسط تحقق مخرجات البرنامج للفصل الحالي.',
+    description: 'متوسط تحقق مخرجات البرنامج لكل برنامج، من كل الدرجات المستوردة.',
     attainment: 'التحقق',
+    noMarks: 'لم تُستورد درجات بعد: {programs}',
   },
   deadlines: {
     title: 'المواعيد والزيارات القادمة',
-    description: 'مواعيد التقديم والزيارات الخارجية في الأشهر القادمة.',
+    description: 'عمليات التدقيق والزيارات الخارجية والإجراءات المستحقة وانتهاء الأدلة وإغلاق الاستبيانات خلال 90 يوماً.',
     deadline: 'موعد نهائي',
     visit: 'زيارة',
     empty: 'لا توجد أحداث قادمة.',
+    kinds: { audit: 'تدقيق', visit: 'زيارة خارجية', action: 'إجراء مستحق', expiry: 'انتهاء دليل', survey: 'إغلاق استبيان' },
   },
   insights: {
     title: 'رؤى الذكاء الاصطناعي',

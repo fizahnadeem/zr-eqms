@@ -17,6 +17,7 @@ from app.routers import (
     auth,
     course_files,
     criteria,
+    dashboard,
     evidence,
     frameworks,
     governance,
@@ -71,6 +72,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(frameworks.router)
     app.include_router(criteria.router)
     app.include_router(ai.router)
+    app.include_router(dashboard.router)
     app.include_router(assistant.router)
     app.include_router(me.router)
     app.include_router(notifications.router)

@@ -3,9 +3,11 @@ keeps every query inside the caller's university: another university's user is s
 
 import uuid
 from collections.abc import Mapping
-from datetime import datetime
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import Select, select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -149,9 +151,53 @@ async def _set_end(session: AsyncSession, actor: Principal, user: User, body: Up
     await _audit(session, actor, "accessChanged", user, details)
 
 
-async def audit_entries(session: AsyncSession) -> list[AuditEntryOut]:
-    rows = (await session.execute(select(AuditLog).order_by(AuditLog.created_at.desc()).limit(AUDIT_PAGE))).scalars()
+@dataclass(frozen=True)
+class AuditFilter:
+    """Audit log filters (phase 11, slice 4). Dates are UTC days, inclusive. `before` is the id of the last entry of
+    the previous page: the next page starts after it (newest first)."""
+
+    action: str | None = None
+    actor: str | None = None  # part of the actor's name, any case
+    target_type: str | None = None
+    since: date | None = None
+    until: date | None = None
+    before: uuid.UUID | None = None
+
+
+def _filtered(query: Select[Any], where: AuditFilter) -> Select[Any]:
+    if where.action:
+        query = query.where(AuditLog.action == where.action)
+    if where.actor:
+        escaped = where.actor.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        query = query.where(AuditLog.actor_label.ilike(f"%{escaped}%", escape="\\"))
+    if where.target_type:
+        query = query.where(AuditLog.target_type == where.target_type)
+    if where.since:
+        query = query.where(AuditLog.created_at >= datetime.combine(where.since, time.min, UTC))
+    if where.until:
+        query = query.where(AuditLog.created_at < datetime.combine(where.until + timedelta(days=1), time.min, UTC))
+    return query
+
+
+async def audit_entries(
+    session: AsyncSession, where: AuditFilter | None = None, limit: int = AUDIT_PAGE
+) -> list[AuditEntryOut]:
+    where = where or AuditFilter()
+    query = _filtered(select(AuditLog), where)
+    if where.before is not None:
+        anchor = await session.get(AuditLog, where.before)
+        if anchor is not None:
+            query = query.where(tuple_(AuditLog.created_at, AuditLog.id) < tuple_(anchor.created_at, anchor.id))
+    query = query.order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).limit(limit)
+    rows = (await session.execute(query)).scalars()
     return [
-        AuditEntryOut(id=str(row.id), at=row.created_at, actor=row.actor_label, action=row.action, target=row.target_id)
+        AuditEntryOut(
+            id=str(row.id),
+            at=row.created_at,
+            actor=row.actor_label,
+            action=row.action,
+            target=row.target_id,
+            target_type=row.target_type,
+        )
         for row in rows
     ]

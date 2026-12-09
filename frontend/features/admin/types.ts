@@ -167,6 +167,7 @@ export const AUDIT_ACTIONS = [
   // Privacy (phase 11, slice 2).
   'personalDataExported',
   'notificationPreferencesChanged',
+  'dataExported',
 ] as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]
@@ -177,6 +178,8 @@ export interface AuditEntry {
   actor: string
   action: AuditAction
   target: string
+  /** Phase 11: the kind of record (user, document, finding…); empty in demo mode. */
+  targetType?: string
 }
 
 /** Phase 9 legal gate, as GET /v1/pilot returns it. */

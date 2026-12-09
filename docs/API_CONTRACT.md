@@ -48,7 +48,8 @@ All of these need a session with the Administer right (`qaDirector` or `universi
 | `GET` | `/v1/users` | none | `200 UserOut[]`, sorted by name | |
 | `POST` | `/v1/users` | `{"email","name","role","program"?,"accessExpiresOn"?}` | `201 UserOut` (`status: "invited"`). An invitation email is sent and `userInvited` is audited. An External Reviewer without `accessExpiresOn` gets 30 days. | `409 email_unavailable` (any university), `422 invalid_request`, `422 access_end_invalid` (past, or more than 90 days ahead for a reviewer) |
 | `PATCH` | `/v1/users/{id}` | `{"role"?, "status"?: "active"\|"suspended", "accessExpiresOn"?: "YYYY-MM-DD"\|null}` | `200 UserOut`. Audited as `roleChanged`, `accountSuspended`, `accountReactivated` or `accessChanged` (`from`, `to`). Suspension ends open sessions. `null` removes the end date; omitted keeps it. Becoming an External Reviewer without an end applies 30 days. | `404 not_found`, `409 cannot_change_self`, `422 invalid_request`, `422 access_end_required` (reviewer without an end), `422 access_end_invalid` |
-| `GET` | `/v1/audit-log` | none | `200 AuditEntryOut[]`, the latest 200, newest first | |
+| `GET` | `/v1/audit-log` | query: `action`, `actor` (part of the name, any case; `%` and `_` are literal), `targetType`, `from`, `to` (UTC days, inclusive), `before` (id of the previous page's last entry), `limit` (1-200, default 200) | `200 AuditEntryOut[]` (`{"id","at","actor","action","target","targetType"}`), newest first. A page shorter than `limit` is the last. | `422`, `403` |
+| `POST` | `/v1/exports/{dataset}` | `dataset`: `users` or `audit-log`; for `audit-log` the same query filters as above (CSRF) | `200 text/csv` attachment, UTF-8 with BOM, formula-like cells prefixed with `'`. Users: `name,email,role,status,last_active,access_expires_on,sso_linked`. Audit log: `at,actor,action,target_type,target`, up to 50,000 rows. Audits `dataExported` (`dataset`, `rows`). Administer right. | `422`, `403` |
 
 `UserOut` is `{"id","name","email","role","program","status","lastActive","accessExpiresOn","accessExpired","ssoLinked","collegeId","programIds"}`. `accessExpiresOn` is the last day of access, inclusive (UTC), or null. Access errors carry `"fields":["accessExpiresOn"]`. `AuditEntryOut` is `{"id","at","actor","action","target"}`. Both match `frontend/features/admin/types.ts`.
 
@@ -121,6 +122,12 @@ Any signed-in user reads; evaluations and reviews need the Review right (QA Dire
 
 - `VerdictOut`: `{"id","status","suggestedStatus","verified","quote","rationale","confidence","evidenceId","evidenceTitle","page","sourceText","passages","provider","model","createdAt"}`. `status` is after the quote check; `suggestedStatus` is what the model said. `sourceText` is the stored chunk the quote was checked against.
 - `ReviewOut`: `{"id","decision","finalStatus","aiStatus","note","reviewer","reviewerRole","verdictId","at"}`, newest first.
+
+### Dashboard (`/v1/dashboard`, phase 11)
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/dashboard` | none | `200 {"readiness":[{"frameworkId","name","version","score","met","total","awaitingReview","standards":[{"standard","score","met","total"}]}],"trend":[{"term","attainment","programs"}],"target","programs":[{"programId","code","name","attainment"\|null,"plosAttained","plos"}],"deadlines":[{"date","kind":"audit"\|"visit"\|"action"\|"expiry"\|"survey","title","href"}]}`. Anyone signed in. Readiness weights met 1, partly met 0.5. Trend and programmes need the `outcomes` feature and follow the caller's scope; audits, actions and surveys in deadlines need `quality`. Deadlines: the next 90 days, 12 at most. | `401` |
 
 ### AI usage (`/v1/ai`, phase 5)
 
@@ -434,7 +441,8 @@ All internal pages sit under the `(app)` route group and read data through `lib/
 | `/kpis` | KPIs | Signed in: `/api/v1/kpis…`. Signed out: empty state |
 | `/governance` (`?tab=minutes`, `policies`, `decisions`, `publicPage`) | Governance | Signed in: `/api/v1/governance/committees`, `…/meetings`, `…/policies`, `…/decisions`, `…/transparency`, `…/people` (Edit right). Signed out: empty state |
 | `/vendors` | Vendors | Signed in: `/api/v1/governance/vendors`, `…/people` (Edit right). Signed out: empty state |
-| `/admin` (`?tab=plan` opens Plan and billing) | Administration (QA Director, University Admin) | Signed in: `/api/v1/users`, `/api/v1/audit-log`, `/api/v1/plan`. Demo: client store (`users`, `auditLog`) |
+| `/admin` (`?tab=plan` opens Plan and billing) | Administration (QA Director, University Admin) | Signed in: `/api/v1/users`, `/api/v1/audit-log` (filters, paging), `/api/v1/exports/*`, `/api/v1/plan`. Demo: client store (`users`, `auditLog`) |
+| `/admin/invoices/[id]/print` | A sent invoice laid out for printing (phase 11) | `/api/v1/plan` |
 | `/settings` | Settings | Profile and university from the session; preferences in the browser |
 
 | `/regulator` | Regulator (every role, read-only) | Signed in: `/api/v1/regulator`, document downloads from `/api/v1/regulator/documents/{id}/file` |
@@ -447,7 +455,6 @@ These are not implemented. They describe the shape a backend should expose once 
 
 | Method | Path | Purpose | Role |
 | --- | --- | --- | --- |
-| `GET` | `/api/admin/exports/{dataset}.csv` | Export `users` or `audit-log` as CSV | QA Director |
 
 Conventions for these endpoints:
 - Errors use the same shape as the implemented route: `{ "error": "<code>" }`, with `fields` for validation errors.

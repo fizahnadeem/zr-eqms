@@ -141,6 +141,8 @@ AuditAction = Literal[
     # Privacy (phase 11, slice 2).
     "personalDataExported",
     "notificationPreferencesChanged",
+    # Reporting (phase 11, slice 4).
+    "dataExported",
 ]
 
 
