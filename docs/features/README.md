@@ -10,14 +10,14 @@ A feature's file is written when its frontend is built and completed when its ba
 | Sign-in and roles | [auth-and-roles.md](auth-and-roles.md) | AUTH-1, AUTH-2 | Built | Built (phase 3) |
 | App shell and i18n | [app-shell.md](app-shell.md) | NFR 1.5 | Built | n/a |
 | Dashboard | [dashboard.md](dashboard.md) | KPI-1 (part) | Built | All cards live (phases 8 and 11); AI insights Planned |
-| Accreditation and criterion review | [accreditation.md](accreditation.md) | ACC-1 to ACC-4, AI-2, AI-3 | Built | Import (phase 4), AI evaluation and review (phase 5), self-study (phase 8) built |
+| Accreditation and criterion review | [accreditation.md](accreditation.md) | ACC-1 to ACC-4, AI-2, AI-3 | Built | Mock reviewer live (phase 11); import (phase 4), AI evaluation and review (phase 5), self-study (phase 8) built |
 | Evidence library | [evidence.md](evidence.md) | EVD-1, EVD-2, EVD-3, AI-1, AI-3 | Built | Built (phases 4 to 6) |
 | AI evaluation pipeline | [ai-evaluation.md](ai-evaluation.md) | AI-1, AI-2, AI-3, rule 3.5 | In accreditation and evidence | Built (phase 5); Gemini awaiting a Vertex AI project |
 | Outcomes (OBE) | [outcomes.md](outcomes.md) | OBE-1, OBE-2 | Built | Built (phase 7); QA expert sign-off pending |
 | Course files | [course-files.md](course-files.md) | CRS-1 | Built | Built (phase 7) |
 | Surveys | [surveys.md](surveys.md) | SUR-1 | Built | Built (phase 8) |
 | KPIs | [kpis.md](kpis.md) | KPI-1 | Built | Built (phase 8) |
-| Audits and actions | [audits.md](audits.md) | AUD-1; RSK-1 deferred | Built | Built (phase 8); risk register deferred |
+| Audits and actions | [audits.md](audits.md) | AUD-1, RSK-1 | Built | Built (phase 8); risk register (phase 11) |
 | Academics | [academics.md](academics.md) | ACD-1 | Built | Built (phase 10); attendance and LMS signals wait for the LMS |
 | Governance and transparency | [governance.md](governance.md) | GOV-1 | Built (strategy, workflows, report builder planned) | Built (phase 10, slice 4) |
 | Vendors | [vendors.md](vendors.md) | GOV-1 (part) | Built | Built (phase 10, slice 4) |

@@ -33,7 +33,7 @@ Priority: P1 demo, P2 pilot, P3 later.
 | ACC-1 | Frameworks and standards tree (HEC PSG-2023, NCAAA first; UAE CAA, Oman, Qatar, ABET, AACSB later) | Standards can be imported and versioned | P1 |
 | ACC-2 | Gap analysis | Each criterion shows met, partly met, unclear or missing | P1 |
 | ACC-3 | Self-study editor | Sections cite evidence; approval flow | P2 |
-| ACC-4 | Mock reviewer | Questions refer to actual weaknesses | P3 |
+| ACC-4 | Mock reviewer | Questions refer to actual weaknesses | P3 (live since phase 11, slice 7: rule-based questions from decisions, evidence, expiry and the self-study; docs/features/accreditation.md) |
 | EVD-1 | Upload PDF, DOCX, scans | Arabic and English text extracted | P1 |
 | EVD-2 | Reuse, versions, expiry | One file links to many criteria | P1 |
 | EVD-3 | Delete my data | Gone everywhere, backups included, within 7 days | P1 |
@@ -47,7 +47,7 @@ Priority: P1 demo, P2 pilot, P3 later.
 | SUR-1 | Surveys in English, Arabic, Urdu | Mobile response and analysis | P2 |
 | KPI-1 | KPI library, targets, trends | Dashboard per role | P2 |
 | AUD-1 | Audits, findings, actions | Closing-the-loop history visible | P2 |
-| RSK-1 | Risk register | Heatmap and owners | P3 (deferred: not built in phase 8, see docs/features/audits.md) |
+| RSK-1 | Risk register | Heatmap and owners | P3 (built in phase 11, slice 7: likelihood × impact, owners, heatmap, finding links; docs/features/audits.md) |
 | ACD-1 | Curriculum, question bank, faculty profiles, early warnings | Linked to outcomes and reports (built in phase 10 on the programmes, courses and CLOs of OBE-1; early warnings from marks, attendance and LMS signals with the LMS; `docs/features/academics.md`) | P3 |
 | GOV-1 | Committees, policies, strategy, workflows, report builder | Actions tracked (committees, minutes with actions, policy register, decision log, vendors and the public transparency page built in phase 10, `docs/features/governance.md` and `docs/features/vendors.md`; strategy, workflows and report builder planned) | P3 |
 | COM-1 | Landing, pricing, plans, invoices, super admin | Plans control features (built in phase 10: Basic, Pro, Enterprise; invoices by email, no online payment; `docs/features/plans.md`) | P3 |

@@ -61,6 +61,10 @@ async def erase_me(
         "UPDATE findings SET raised_by_label = :label WHERE raised_by = :id",
         "UPDATE findings SET closed_by_label = :label WHERE closed_by = :id",
         "UPDATE corrective_actions SET completed_by_label = :label WHERE completed_by = :id",
+        # Phase 11: action owners and risk owners linked to the account, and who added a risk.
+        "UPDATE corrective_actions SET owner_name = :label WHERE owner_id = :id",
+        "UPDATE risks SET owner_name = :label WHERE owner_id = :id",
+        "UPDATE risks SET created_by_label = :label WHERE created_by = :id",
         "UPDATE finding_events SET actor_label = :label WHERE actor_id = :id",
         # Phase 10 academics (migration 0012). The faculty profile goes with the account (ON DELETE CASCADE).
         "UPDATE curriculum_versions SET created_by_label = :label WHERE created_by = :id",

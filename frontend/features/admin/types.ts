@@ -176,6 +176,11 @@ export const AUDIT_ACTIONS = [
   'outcomeEdited',
   'termSaved',
   'termDeleted',
+  // Risk register (phase 11, slice 7).
+  'riskAdded',
+  'riskUpdated',
+  'riskFindingLinked',
+  'riskFindingUnlinked',
 ] as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]

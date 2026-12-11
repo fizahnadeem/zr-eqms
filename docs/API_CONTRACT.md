@@ -104,6 +104,7 @@ Allowed files are PDF, DOCX, XLSX, JPG/JPEG, PNG and TIF/TIFF, up to `MAX_UPLOAD
 | --- | --- | --- | --- | --- |
 | `GET` | `/v1/frameworks` | none | `200 FrameworkOut[]`: `{"id","code","name","body","version","importedOn","criteriaCount","criteria":[CriterionOut]}` | |
 | `GET` | `/v1/frameworks/{id}` | none | `200 FrameworkOut` | `404 framework_not_found` |
+| `GET` | `/v1/frameworks/{id}/mock-review` | none | `200 MockReviewOut` (phase 11, ACC-4): `{"frameworkId","criteria","major","minor","observation","ready","findings":[{"criterionId","code","standard","title","severity","questions":[{"rule","severity","codes"}]}]}`. Rule codes: `notMet`, `partlyMet`, `undecided`, `noEvidence`, `expiredEvidence` (`codes` names the records), `noNarrative`, `narrativeDraft`, `narrativeUncited`, `verdictWaiting`, `newEvidence`. Findings are criteria with at least one question, most serious first; counts are criteria by their most serious question; `ready` means no major. Computed per request, nothing stored, not audited. Any signed-in user. | `404 framework_not_found` |
 | `POST` | `/v1/frameworks/{id}/evaluate` | none | `202 {"queued","alreadyRunning"}`: one `evaluate_criterion` job per criterion not already queued or running. Audits `evaluationRequested`. Needs the Review right. | `404`, `403 forbidden` |
 
 `CriterionOut`: `{"id","code","standard","title","weight","status","evidenceIds","awaitingReview","evaluating","newEvidence"}`. `newEvidence` (phase 11) is true when the criterion has an AI verdict and, since the latest one, an evidence link was accepted or a linked document's new version finished processing; it never starts an evaluation. `status` is the final status of the latest human review, `unclear` until there is one. `evidenceIds` are the codes of accepted evidence links. `awaitingReview` is true when an AI verdict is newer than the latest review.
@@ -298,6 +299,18 @@ Everyone in the university can read these. Writes need the Edit right, except cl
 | `PATCH` | `/v1/actions/{id}` | `{"status"?,"evidenceCode"?,"completionNote"?,"ownerId"?}` (a new owner is reminded again) | `200 FindingOut` of the action's finding. Audits `actionCompleted` when it becomes done, otherwise `actionUpdated`. | `409 evidence_required` (done without an evidence code), `404 evidence_not_found`, `409 finding_closed`, `404 action_not_found`, `422`, `403` |
 
 Since phase 10 (REG-1) the list holds only the framework versions the Super Admin switched on for the university, from its allocated regulators. Universities cannot import: `POST /v1/frameworks` answers `405`. Framework versions are imported per regulator in the console (`POST /v1/platform/regulators/{id}/frameworks`) or by `app.cli import-framework FILE --regulator CODE`.
+
+### Risk register (`/v1/risks`, phase 11)
+
+RSK-1. Plan feature `quality` (`402 feature_not_in_plan` otherwise). Everyone in the university reads; writes need the Edit right. Risks are university-wide (no programme scope). Rules: `docs/features/audits.md`.
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/risks` | none | `200 [RiskOut]`: closed last, then highest score, then code. `RiskOut` is `{"id","code","title","description","category","likelihood","impact","score","level","ownerName","ownerId","mitigation","status","reviewOn","reviewDue","findings":[{"id","code","statement","status"}],"createdBy","createdAt","updatedAt"}`. `score` = likelihood × impact; `level` is `low` (1-4), `medium` (5-9), `high` (10-14) or `critical` (15-25); `reviewDue` is true when `reviewOn` has come and the risk is not closed. | |
+| `POST` | `/v1/risks` | `{"title","description"?,"category","likelihood":1-5,"impact":1-5,"ownerId"?,"ownerName"?,"mitigation"?,"reviewOn"?}`; `category` is `academic`, `compliance`, `operational`, `financial`, `reputational` or `strategic`; an owner (`ownerId` of an account that is not suspended, or a typed `ownerName`) is required | `201 RiskOut` with the next code (R-001, …), status `open`. Audits `riskAdded` (category, score). | `404 owner_not_found`, `422`, `403` |
+| `PATCH` | `/v1/risks/{id}` | any of the create fields, plus `"status"` (`open`, `mitigating`, `accepted`, `closed`) and `"clearReviewOn": true` | `200 RiskOut`. Audits `riskUpdated` with from/to for likelihood, impact, status and category, the names of changed text fields, the review date and the new score; nothing when nothing changed. | `404 risk_not_found`, `404 owner_not_found`, `422`, `403` |
+| `PUT` | `/v1/risks/{id}/findings/{findingId}` | none | `200 RiskOut`. Linking twice is harmless. Audits `riskFindingLinked` (finding code). | `404 risk_not_found`, `404 finding_not_found`, `403` |
+| `DELETE` | `/v1/risks/{id}/findings/{findingId}` | none | `200 RiskOut`. Audits `riskFindingUnlinked`. | `404 link_not_found`, `404 risk_not_found`, `403` |
 
 ### Governance and vendors (`/v1/governance`, phase 10)
 

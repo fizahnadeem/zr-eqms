@@ -331,6 +331,10 @@ export const arAdmin: typeof enAdmin = {
       outcomeEdited: 'عدّل عبارة مخرج أو مستهدفه',
       termSaved: 'حدّد تواريخ فصل دراسي',
       termDeleted: 'أزال تواريخ فصل دراسي',
+      riskAdded: 'أضاف خطراً',
+      riskUpdated: 'عدّل خطراً',
+      riskFindingLinked: 'ربط ملاحظة بخطر',
+      riskFindingUnlinked: 'ألغى ربط ملاحظة بخطر',
     },
   },
   exports: {

@@ -54,6 +54,7 @@ from app.models.regulator import (
     RegulatorDocument,
     UniversityRegulator,
 )
+from app.models.risks import Risk, RiskFinding
 from app.models.scope import College, UserProgram
 from app.models.sso import SsoConfig, SsoDomain, SsoLogin
 from app.models.university import University
@@ -111,6 +112,8 @@ __all__ = [
     "RealDataApproval",
     "Regulator",
     "RegulatorDocument",
+    "Risk",
+    "RiskFinding",
     "Rubric",
     "SelfStudySection",
     "SsoConfig",

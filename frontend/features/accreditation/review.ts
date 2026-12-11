@@ -1,32 +1,7 @@
-import type { Criterion, ReviewFinding } from './types'
+import type { ReviewQuestion } from './types'
+import type { Dictionary } from '@/lib/i18n/en'
 
-type Severity = ReviewFinding['severity']
-
-const SEVERITY_BY_STATUS: Partial<Record<Criterion['status'], Severity>> = {
-  missing: 'major',
-  partial: 'minor',
-  unclear: 'observation',
-}
-
-// Mock reviewer: questions come from actual weaknesses in the criteria (ACC-4).
-export function buildReviewFindings(criteria: Criterion[]): ReviewFinding[] {
-  return criteria.flatMap((criterion) => {
-    const severity = SEVERITY_BY_STATUS[criterion.status]
-    if (!severity) return []
-    return [
-      {
-        id: `${criterion.id}-finding`,
-        criterionId: criterion.id,
-        severity,
-        text: criterion.gap ?? criterion.title,
-      },
-    ]
-  })
-}
-
-export function countBySeverity(findings: ReviewFinding[]): Record<Severity, number> {
-  return findings.reduce<Record<Severity, number>>(
-    (counts, finding) => ({ ...counts, [finding.severity]: counts[finding.severity] + 1 }),
-    { major: 0, minor: 0, observation: 0 },
-  )
+/** Mock reviewer (ACC-4): the reader's words for one rule-based question; the API sends rule codes only. */
+export function questionText(copy: Dictionary['accreditation']['review'], question: ReviewQuestion): string {
+  return copy.questions[question.rule].replace('{codes}', question.codes.join(', '))
 }

@@ -1,7 +1,7 @@
 # 6. Memory
 Update after every session.
 
-## Status (2026-12-11, phase 11 slice 6)
+## Status (2026-12-11, phase 11 slice 7)
 - Phase 0 and phase 1 frontend complete in `frontend/` (Next.js 16, mock data, client store in localStorage).
 - Frontend checks pass: lint, typecheck, build, 20 unit tests, 135 Playwright tests (desktop 1440px, mobile 360px, WCAG 2.1 AA in en/light and ar/dark).
 - Phase 2 (backend foundation) complete: `api/` (FastAPI), `worker/` (queue + DemoProvider), `deploy/vm/` (Compose, Caddy, Postgres roles). Stack runs locally; memory measured (peak 418 MiB total, see deploy/vm/README.md). 14 api and 21 worker tests pass, including tenant isolation against Postgres.
@@ -136,6 +136,11 @@ Update after every session.
   - security review addendum (O-14: styles keep `'unsafe-inline'`)
   - zircomium mark (owner's logo, 2026-12-11) in the shell, sign-in pages, console, pricing and print headers; favicons and Apple icon rebuilt from it
   - web Dockerfile installs with lower pnpm concurrency and a long fetch timeout (pnpm segfaulted and the registry was slow after a Docker restart)
+- Phase 11 slice 7 (risk register and mock reviewer) built (migration 0019):
+  - risk register (RSK-1) as a Risks tab under Audits: likelihood × impact with fixed level bands, owners by account or name, status, review date, 5 × 5 heatmap that filters the list, finding links; plan feature `quality`; four audit actions (135 in the frontend list)
+  - mock reviewer (ACC-4) live: `GET /v1/frameworks/{id}/mock-review`, ten rules over decisions, evidence, expiry, self-study and AI state; questions worded on the screen in en/ar
+  - Delete my data now also relabels actions owned by account (a slice 5 gap) and risks owned or added
+  - loop stack check covers both; strategy (GOV-1 part) not started, see Decisions
 - Docs synced with the code (2026-12-07): features README (governance, vendors, assistant rows), platform.md (Gemini built, migrations 0001-0012, job kinds), legal-questions.md (backups 3 days; 7 is the configuration cap), admin.md and app-shell.md (client store only in demo mode and for modules without a backend; signed-in notifications gap), settings.md (access expiry does not delete data), API contract accreditation rows (live only). Governance design proposed, waiting for owner approval
 - Feature backends built: platform and operations, sign-in and roles, administration, evidence (with expiry reminders), framework import, accreditation status, review and self-study, AI evaluation, data deletion, outcomes and course files, surveys, KPIs, audits and actions, access expiry and the real-data gate, regulators and the Super Admin console, plans and invoices, academics, governance and vendors.
 - Next: owner merges `phase-6`, `phase-6-fixes`, `phase-7`, `phase-8`, `phase-9`, then `phase-10`; owner collects each regulator's official documents and framework files for the console; QA expert sign-off for phase 7; deploy to the VM (`deploy/vm/OPERATIONS.md`, section 1) with real SMTP; Vertex AI set-up and the Gemini evaluation run; before real data the owner steps in `docs/pilot/README.md` (legal and residency review, signed DPA, independent pentest, Arabic AI-label check, signed approval); owner sets real prices and decides whether the plan contents suit; before deploying phase 10, `SECRET_ENCRYPTION_KEY` in the VM `.env` and the password manager (OPERATIONS.md section 11); before an SSO customer goes live, one supervised real-provider sign-in (pilot checklist item 8)
@@ -222,6 +227,10 @@ Update after every session.
 | CSP (slice 6) | Nonce per request in `proxy.ts` with `'strict-dynamic'`; styles keep `'unsafe-inline'` (style attributes); prefetches and static files skip the proxy; API routes get a deny-all policy from `next.config.mjs` |
 | Container hardening (slice 6) | `no-new-privileges` and `cap_drop: ALL` everywhere; add back only what a service needs (Caddy `NET_BIND_SERVICE`; Postgres `CHOWN DAC_OVERRIDE FOWNER SETGID SETUID`). Proof is a full restore, repeated on the VM after the first deploy |
 | Logo (slice 6) | One `BrandMark` component drawing the owner's polygon in `currentColor`, so the black and white files are the same mark in light and dark themes |
+| Risk levels (slice 7) | Score = likelihood × impact, each 1-5; fixed bands low 1-4, medium 5-9, high 10-14, critical 15-25, computed (not stored) by the API and mirrored in `risks.ts`. No per-university matrix: the simplest rule that covers RSK-1 |
+| Risk scope and record (slice 7) | Risks are university-wide (no programme scope), read by everyone, written with the Edit right, under the Audits page and plan feature `quality`. No delete: a closed risk stays (the app role has no `DELETE` on `risks`). Codes R-001 upwards |
+| Mock reviewer (slice 7) | Rule-based, no AI, computed per request and not stored or audited. Ten rules; severity major (not met, no evidence), minor (partly met, expired evidence, no narrative), observation (the rest). A criterion takes its most serious question; ready = no major. The API returns rule codes and the screen words them, so both languages stay in the dictionaries |
+| Strategy (slice 7) | GOV-1 strategy is the lowest priority of phase 11: left until slice 8 (local walkthrough) and the finish checks are done, then built only if all of them pass |
 | Demo seed scope | Seeding users for every role, with scope, is done in slice 8 (local walkthrough), not slice 1 |
 
 ## HR to education mapping
@@ -281,3 +290,4 @@ Update after every session.
 | 2026-12-09 | Phase 11 slice 4: live dashboard cards (readiness, deadlines, attainment trend, programme comparison), AI insights marked Planned; audit log filters and paging; server CSV exports (audited, formula-safe); invoice print page; stack reporting check | Slice 5: workflow completions |
 | 2026-12-10 | Phase 11 slice 5: new-evidence flag, checklist evidence links and reopening, outcome statement and target edits, KPI edit and retire, action owners with reminder emails, term dates; migration 0018; outcomes and loop stack checks extended | Slice 6: hardening |
 | 2026-12-11 | Phase 11 slice 6: nonce-based CSP (O-2), no-new-privileges and dropped capabilities (O-4) proven with a full restore drill, security addendum, zircomium logo | Slice 7: risk register, mock reviewer |
+| 2026-12-11 | Phase 11 slice 7: risk register (RSK-1, migration 0019) with heatmap, owners and finding links; live rule-based mock reviewer (ACC-4); Delete my data relabels owned actions and risks; loop stack check extended | Slice 8: local walkthrough |

@@ -21,7 +21,13 @@ Frameworks are the university's own records, so every screen needs a session. Wi
    - Readiness, how many criteria are reviewed and how many AI verdicts are waiting.
    - **Evaluate all criteria with AI** (Review right): queues one evaluation per criterion; the page refreshes until all are done.
    - **Standards** tab: criteria grouped by standard. Each shows its status as icon plus label (Met, Partly met, Missing, Unclear; ACC-2), linked evidence, and whether an AI verdict is waiting or an evaluation is running.
-   - **Mock review** tab (ACC-4): findings from criteria that are partly met (minor), missing (major) or unclear (observation).
+   - **Mock review** tab (ACC-4, live since phase 11): **Run mock review** asks the API (`GET /v1/frameworks/{id}/mock-review`) for the questions an external reviewer would ask, from the framework's actual weaknesses. Rule-based, no AI, nothing stored. Per criterion it checks:
+     - the latest human decision: missing → "not met" (major), partial → "partly met" (minor), none or unclear → "undecided" (observation)
+     - no accepted evidence link (major); a linked evidence record past its expiry date (minor, naming the codes)
+     - the self-study: no section (minor), a draft (observation), no evidence code cited (observation)
+     - an AI verdict waiting for a person, and evidence changed since the last AI evaluation (observations)
+
+     Each criterion with a question is listed with its most serious severity and its questions, worded in the reader's language (the API sends rule codes only). The summary counts criteria by severity; **Ready for submission** means no major finding. Each criterion links to its review page.
 3. **Criterion review** (`/accreditation/<framework id>/<criterion id>`) (AI-2, AI-3):
    1. The AI verdict appears in a dashed "AI suggestion" frame with the verdict, confidence, exact quote, reasoning and the stored source passage it came from.
    2. The quote was checked word for word against that passage by the worker. Verified quotes are highlighted in the passage. Otherwise the verdict is **Unclear** with a warning (rule 3.5), and the model's own verdict is kept for the record.
@@ -41,9 +47,9 @@ Readiness weights met as 1 and partly met as 0.5, by criterion weight. A criteri
 ## Frontend
 - Routes: `app/(app)/accreditation/page.tsx`, `[frameworkId]/page.tsx`, `[frameworkId]/[criterionId]/page.tsx`. Framework and criterion pages accept only UUIDs and need a session; anything else is not found.
 - Live components (`features/accreditation/components/`): imported-frameworks, live-framework-detail, live-standards-tree, live-criterion-review, review-history
-- Shared: verdict-suggestion-panel, verdict-review-form (calls the API through `onSubmit`), criterion-status-badge, mock-review
+- Shared: verdict-suggestion-panel, verdict-review-form (calls the API through `onSubmit`), criterion-status-badge, mock-review (phase 11: calls the API; wording in `review.ts` `questionText`)
 - Self-study: self-study-section-list, self-study-editor; data `use-self-study.ts`; citation rule `self-study.ts` (`citationCodes`, the same `EV-` plus 3 to 6 digits as the API)
-- Data: `use-imported-frameworks.ts`, `use-live-framework.ts`, `use-live-criterion.ts` (both refresh every 3 s while an evaluation runs); types in `live-types.ts`; `live-utils.ts` maps live records onto the shapes the readiness score, mock reviewer and suggestion panel already use
+- Data: `use-imported-frameworks.ts`, `use-live-framework.ts`, `use-live-criterion.ts` (both refresh every 3 s while an evaluation runs); types in `live-types.ts`; `live-utils.ts` maps live records onto the shapes the readiness score and suggestion panel already use
 - Logic: `utils.ts` (`readinessScore`, `verifyQuote`, `checkSuggestion`, `applyReviews`, `splitAroundQuote`)
 - Permissions: `canReview` (evaluate and decide), `canEdit`, `canApprove`
 - States: loading (`aria-busy`), not found, error with retry, evaluating, evaluation failed with code, no verdict, outdated verdict, read-only
@@ -111,7 +117,7 @@ Retrieve, evaluate, verify, review (2-architecture.md 2.5); full detail in [ai-e
 - **Review:** nothing counts toward readiness until a reviewer accepts or changes it.
 
 ## Tests
-- Unit: `frontend/tests/unit/accreditation.spec.ts` (quote verification, readiness weights, review application, mock-review findings, framework versions) and `accreditation-live.spec.ts` (live ids, readiness with unreviewed criteria, stored quote check shown as is)
+- Unit: `frontend/tests/unit/accreditation.spec.ts` (quote verification, readiness weights, review application, a mock-review question in every language for every rule, framework versions) and `accreditation-live.spec.ts` (live ids, readiness with unreviewed criteria, stored quote check shown as is)
 - End to end: `frontend/tests/e2e/accreditation.spec.ts` (demo mode)
 - API: `api/tests/test_evaluation.py`:
   - status only from human reviews; accept, change and reject rules; outdated verdict and no verdict refused
@@ -122,6 +128,8 @@ Retrieve, evaluate, verify, review (2-architecture.md 2.5); full detail in [ai-e
 - Worker: `worker/tests/test_ai_jobs.py`, `test_pipeline.py` (see [ai-evaluation.md](ai-evaluation.md))
 - API: `api/tests/test_quality.py::test_self_study_cites_evidence_and_needs_an_approver` (save, citation check, approval, reopening on change, permissions, isolation)
 - Unit: `frontend/tests/unit/quality.spec.ts` (citation rule)
+- API: `api/tests/test_risks.py::test_mock_review_asks_about_actual_weaknesses` (phase 11): an empty criterion asks about evidence, narrative and decision; the questions change as a draft, a citation, an approval and a decision are added; expired evidence names its code; ready only without a major finding; isolation
+- Stack: `frontend/scripts/stack-loop-check.mjs` (phase 11) runs the mock review from the screen after approving a section and checks nothing is asked about that section
 - Stack: `frontend/scripts/stack-ai-check.mjs` evaluates the seeded HEC framework from the screen and records a review
 - Stack: `frontend/scripts/stack-loop-check.mjs` saves a section with a missing citation (approval blocked), fixes it and approves it
 

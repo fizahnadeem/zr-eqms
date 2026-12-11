@@ -4,7 +4,8 @@
 // closing is refused until a new KPI value meets the target; then the QA Director verifies and closes, and the
 // finding's history and the audit log show every step. Also: a survey built in three languages, opened, answered
 // anonymously in Urdu through its public link, analysed and closed; a self-study section saved with a citation
-// and approved; the dashboard's KPI and open-loop cards; faculty cannot close or reopen.
+// and approved; the dashboard's KPI and open-loop cards; faculty cannot close or reopen. Phase 11: the mock reviewer's
+// questions for the framework, and a risk scored, filtered on the heatmap, linked to the finding and audited.
 // Run from frontend/: node scripts/stack-loop-check.mjs. Everything it creates is deleted at the end.
 import './localhost-dns.mjs'
 import { chromium } from '@playwright/test'
@@ -19,6 +20,7 @@ const KPI_CODE = `CHK-${RUN}`
 const KPI_NAME = `Loop check ${RUN}`
 const SURVEY = `Loop check survey ${RUN}`
 const ACTION = `Weekly tutoring for ${RUN}`
+const RISK = `Loop check risk ${RUN}`
 const step = (m) => console.log('ok -', m)
 const fail = (m) => {
   throw new Error(m)
@@ -33,6 +35,7 @@ function cleanup() {
       ` OR survey_id IN (SELECT id FROM surveys WHERE title->>'en' = '${SURVEY}');` +
       ` DELETE FROM kpis WHERE code = '${KPI_CODE}';` +
       ` DELETE FROM surveys WHERE title->>'en' = '${SURVEY}';` +
+      ` DELETE FROM risks WHERE title = '${RISK}';` +
       (state.criterion ? ` DELETE FROM self_study_sections WHERE criterion_id = '${state.criterion}';` : ''),
   )
 }
@@ -302,6 +305,60 @@ await page.getByText(/Saved by Stack QA/).waitFor()
 await page.getByRole('button', { name: 'Approve section' }).click()
 await page.getByText(/Approved by Stack QA on/).waitFor()
 step(`self-study ${criterionCode}: a missing citation blocks approval; cited section saved and approved`)
+
+// 9a. Mock reviewer (ACC-4): questions from the framework's actual weaknesses; the approved, cited section asks none.
+await page.getByRole('tab', { name: 'Mock review' }).click()
+await page.getByRole('button', { name: 'Run mock review' }).click()
+await page.getByText(/criteria checked/).waitFor()
+const review = await (await api(page, 'GET', `/frameworks/${frameworkId}/mock-review`)).json()
+if (review.major + review.minor + review.observation < review.findings.length) fail(`mock review counts: ${JSON.stringify(review).slice(0, 300)}`)
+const reviewed = review.findings.find((f) => f.criterionId === criterionId)
+const narrativeRules = (reviewed?.questions ?? []).map((q) => q.rule).filter((r) => r.startsWith('narrative') || r === 'noNarrative')
+if (narrativeRules.length) fail(`mock review still asks about the approved section: ${narrativeRules}`)
+if (review.ready !== (review.major === 0)) fail('mock review: ready must mean no major finding')
+if (review.findings.length && !(await page.getByRole('region', { name: 'Findings' }).getByRole('listitem').count())) fail('mock review findings not shown')
+step(`mock review: ${review.major} major, ${review.minor} minor, ${review.observation} observations; nothing asked about ${criterionCode}'s approved section`)
+if (qa.errors.length) fail(`page errors: ${qa.errors.join(' | ')}`)
+
+// 9b. Risk register (RSK-1): add, score, heatmap filter, link the loop's finding, change status.
+await page.goto(`${BASE}/audits`)
+await page.getByRole('tab', { name: 'Risks' }).click()
+// The check deletes its risk afterwards, so its code comes round again: read only this run's audit rows.
+const riskSince = psql('SELECT now()')
+await page.getByRole('button', { name: 'Add risk' }).click()
+const riskDialog = page.getByRole('dialog')
+await riskDialog.getByLabel('Risk', { exact: true }).fill(RISK)
+await riskDialog.getByLabel('Category').selectOption('compliance')
+await riskDialog.getByLabel('Likelihood').selectOption('4')
+await riskDialog.getByLabel('Impact').selectOption('4')
+await riskDialog.getByText('Score 16: Critical').waitFor()
+const riskOwner = riskDialog.getByLabel('Owner', { exact: true })
+await riskOwner.locator('option', { hasText: 'Stack QA' }).first().waitFor({ state: 'attached' })
+await riskOwner.selectOption({ label: (await riskOwner.locator('option', { hasText: 'Stack QA' }).first().innerText()).trim() })
+await riskDialog.getByLabel('Mitigation plan').fill('Monthly accreditation readiness review.')
+await riskDialog.getByRole('button', { name: 'Save risk' }).click()
+await page.getByText(/R-\d{3} added\./).waitFor()
+const riskCode = (await page.getByText(/R-\d{3} added\./).first().innerText()).match(/R-\d{3}/)[0]
+const card = page.getByRole('listitem').filter({ hasText: RISK })
+await card.getByText('Critical · Score 16').waitFor()
+await page.getByRole('button', { name: /^Likelihood 4, impact 4: Critical, \d+ risks$/ }).click()
+await page.getByText('Showing likelihood 4, impact 4').waitFor()
+await card.waitFor()
+await page.getByRole('button', { name: /^Likelihood 1, impact 1: Low/ }).click()
+if (await page.getByRole('listitem').filter({ hasText: RISK }).count()) fail('heatmap filter kept a risk from another cell')
+await page.getByRole('button', { name: 'Show all risks' }).click()
+await card.getByLabel('Link a finding').selectOption(findingId)
+await card.getByRole('button', { name: 'Link', exact: true }).click()
+await card.getByRole('button', { name: /^Unlink F-/ }).waitFor()
+await card.getByRole('button', { name: `Edit ${riskCode}` }).click()
+await page.getByRole('dialog').getByLabel('Status').selectOption('mitigating')
+await page.getByRole('dialog').getByRole('button', { name: 'Save risk' }).click()
+await card.getByText('Mitigating', { exact: true }).waitFor()
+const riskActions = psql(`SELECT string_agg(action, ',' ORDER BY created_at) FROM audit_log WHERE target_type = 'risk' AND created_at >= '${riskSince}' AND target_id = (SELECT code FROM risks WHERE title = '${RISK}')`)
+if (riskActions !== 'riskAdded,riskFindingLinked,riskUpdated') fail(`risk audit trail: ${riskActions}`)
+const riskLogged = psql(`SELECT count(*) FROM audit_log WHERE target_type = 'risk' AND details::text LIKE '%${RISK}%'`)
+if (riskLogged !== '0') fail('a risk title reached the audit log')
+step(`risk ${riskCode}: 4 x 4 = 16 critical, owner Stack QA, heatmap filter, finding linked, status mitigating; audited without its title`)
 if (qa.errors.length) fail(`page errors: ${qa.errors.join(' | ')}`)
 
 // 10. Faculty see the closed loop but cannot close or reopen.
@@ -317,5 +374,5 @@ if (faculty.errors.length) fail(`faculty page errors: ${faculty.errors.join(' | 
 await state.cleanEvidence()
 await browser.close()
 cleanup()
-step(`check KPI, finding, survey, section and evidence ${state.evidence} deleted`)
+step(`check KPI, finding, survey, section, risk and evidence ${state.evidence} deleted`)
 console.log('stack loop check passed')

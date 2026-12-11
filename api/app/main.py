@@ -32,6 +32,7 @@ from app.routers import (
     public_transparency,
     quality,
     regulator,
+    risks,
     scoping,
     sso,
     users,
@@ -88,6 +89,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(platform.router)
     app.include_router(public_surveys.router)
     app.include_router(public_transparency.router)
+    app.include_router(risks.router)
 
     # Order: the request log wraps everything, so refused requests are logged too.
     app.add_middleware(ProxySecretMiddleware, secret=settings.proxy_secret.get_secret_value())

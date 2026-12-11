@@ -329,6 +329,10 @@ export const enAdmin = {
       outcomeEdited: 'Edited an outcome statement or target',
       termSaved: 'Set term dates',
       termDeleted: 'Removed term dates',
+      riskAdded: 'Added a risk',
+      riskUpdated: 'Changed a risk',
+      riskFindingLinked: 'Linked a finding to a risk',
+      riskFindingUnlinked: 'Unlinked a finding from a risk',
     },
   },
   exports: {

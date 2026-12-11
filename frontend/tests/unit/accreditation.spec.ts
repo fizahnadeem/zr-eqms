@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test'
-import { buildReviewFindings, countBySeverity } from '@/features/accreditation/review'
+import { questionText } from '@/features/accreditation/review'
 import type { Criterion, VerdictSuggestion } from '@/features/accreditation/types'
 import { applyReviews, checkSuggestion, readinessScore, splitAroundQuote, verifyQuote } from '@/features/accreditation/utils'
+import { dictionaries } from '@/lib/i18n/dictionaries'
 
 const criterion = (id: string, status: Criterion['status'], weight: number): Criterion => ({
   id,
@@ -93,10 +94,13 @@ test.describe('readiness and reviews (ACC-2, AI-3)', () => {
     expect(result.map((item) => item.status)).toEqual(['met', 'missing', 'partial'])
   })
 
-  test('mock review findings come from actual weaknesses only (ACC-4)', () => {
-    const criteria = [criterion('a', 'met', 1), criterion('b', 'missing', 1), criterion('c', 'partial', 1), criterion('d', 'unclear', 1)]
-    const findings = buildReviewFindings(criteria)
-    expect(findings.map((finding) => finding.criterionId)).toEqual(['b', 'c', 'd'])
-    expect(countBySeverity(findings)).toEqual({ major: 1, minor: 1, observation: 1 })
+  test('every mock review rule has a question in every language (ACC-4)', () => {
+    const rules = ['notMet', 'partlyMet', 'undecided', 'noEvidence', 'expiredEvidence', 'noNarrative', 'narrativeDraft', 'narrativeUncited', 'verdictWaiting', 'newEvidence'] as const
+    for (const dict of Object.values(dictionaries)) {
+      for (const rule of rules) expect(dict.accreditation.review.questions[rule], rule).toBeTruthy()
+      const text = questionText(dict.accreditation.review, { rule: 'expiredEvidence', severity: 'minor', codes: ['EV-001', 'EV-002'] })
+      expect(text).toContain('EV-001, EV-002')
+      expect(text).not.toContain('{codes}')
+    }
   })
 })

@@ -151,6 +151,11 @@ AuditAction = Literal[
     "outcomeEdited",
     "termSaved",
     "termDeleted",
+    # Risk register (phase 11, slice 7).
+    "riskAdded",
+    "riskUpdated",
+    "riskFindingLinked",
+    "riskFindingUnlinked",
 ]
 
 

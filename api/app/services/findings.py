@@ -275,7 +275,7 @@ async def add_action(
 ) -> None:
     finding = await _finding(session, finding_id)
     _not_closed(finding)
-    owner = await _owner(session, body.owner_id)
+    owner = await owner_account(session, body.owner_id)
     if owner is None and not (body.owner_name or "").strip():
         raise ApiError(422, "invalid_request", ["ownerName"])
     action = CorrectiveAction(
@@ -297,7 +297,7 @@ async def add_action(
     await _audit(session, editor, "actionAdded", "finding", finding.code, {"dueOn": body.due_on.isoformat()})
 
 
-async def _owner(session: AsyncSession, owner_id: uuid.UUID | None) -> User | None:
+async def owner_account(session: AsyncSession, owner_id: uuid.UUID | None) -> User | None:
     """An action owner account (phase 11): someone in this university who is not suspended."""
     if owner_id is None:
         return None
@@ -329,7 +329,7 @@ async def update_action(
         action.completion_note = body.completion_note.strip()
     reassigned = False
     if body.owner_id is not None and body.owner_id != action.owner_id:
-        owner = await _owner(session, body.owner_id)
+        owner = await owner_account(session, body.owner_id)
         assert owner is not None
         action.owner_id, action.owner_name, action.reminded_for = owner.id, owner.name, None
         reassigned = True
