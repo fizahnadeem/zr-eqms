@@ -152,6 +152,8 @@ services:
       PROXY_SECRET: ${PROXY_SECRET:?}
       # app.cli approve-real-data refuses unless this installation is allowed real data.
       REAL_DATA_ALLOWED: ${REAL_DATA_ALLOWED:-false}
+      # app.cli seed-walkthrough refuses unless this is a local stack (PUBLIC_URL on localhost; slice 8).
+      PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL in .env}
       # encrypt-secrets and rotate-encryption-key (O-7).
       SECRET_ENCRYPTION_KEY: ${SECRET_ENCRYPTION_KEY:?set SECRET_ENCRYPTION_KEY in .env (openssl rand -base64 32)}
       SECRET_ENCRYPTION_KEY_PREVIOUS: ${SECRET_ENCRYPTION_KEY_PREVIOUS:-}

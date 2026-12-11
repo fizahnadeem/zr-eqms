@@ -1,5 +1,7 @@
 # Samples
 
+How to use them in a local walkthrough, role by role: [docs/LOCAL_TEST_GUIDE.md](../docs/LOCAL_TEST_GUIDE.md).
+
 Synthetic files for the demo and the stack checks (rule 3.2.1: no real data). Everything here is invented,
 including "Al Noor University (sample)" and its contact details, which exist to show identifier stripping.
 

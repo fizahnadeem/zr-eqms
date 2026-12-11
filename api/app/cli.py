@@ -3,6 +3,9 @@
 python -m app.cli seed-demo        the regulator catalogue with the sample frameworks, the five synthetic demo
                                    universities with their regulators, and the demo programme, KPIs, survey,
                                    audit, curriculum versions, questions and rubric (idempotent)
+python -m app.cli seed-walkthrough  local testing only (refused unless PUBLIC_URL is localhost): in every demo
+                                   university the sample programme, a college, and one user per role with
+                                   scope (docs/LOCAL_TEST_GUIDE.md); prints the accounts and the survey link
 python -m app.cli enqueue-smoke N  queue N demo AI jobs to prove the worker and provider end to end
 python -m app.cli add-user EMAIL NAME ROLE [--university demo]
 python -m app.cli import-framework FILE.json --regulator CODE      add one framework version to a regulator
@@ -796,10 +799,132 @@ async def secrets_command(command: str, database: str | None) -> None:
     print(json.dumps(report.as_dict()))
 
 
+# Local walkthrough (phase 11, slice 8): one account per role in each demo university, with scope.
+WALKTHROUGH_ROLES: tuple[tuple[str, str, str], ...] = (
+    ("admin", Role.UNIVERSITY_ADMIN.value, "University Admin"),
+    ("qa", Role.QA_DIRECTOR.value, "QA Director"),
+    ("dean", Role.DEAN.value, "Dean"),
+    ("coordinator", Role.PROGRAM_COORDINATOR.value, "Programme Coordinator"),
+    ("faculty", Role.FACULTY.value, "Faculty"),
+    ("reviewer", Role.EXTERNAL_REVIEWER.value, "External Reviewer"),
+)
+WALKTHROUGH_COLLEGE = ("COC", "College of Computing (sample)")
+WALKTHROUGH_COURSE = "CS101"
+
+
+def walkthrough_email(key: str, slug: str) -> str:
+    return f"{key}@{slug}.example.edu"
+
+
+async def seed_walkthrough() -> None:
+    """Synthetic accounts for testing every role on a workstation. Refused on any real site: the accounts are
+    predictable, so they exist only where PUBLIC_URL is localhost."""
+    settings = get_settings()
+    if not settings.is_local or settings.real_data_allowed:
+        raise SystemExit("refused: seed-walkthrough is for a local stack only (PUBLIC_URL on localhost)")
+    seed = json.loads(await asyncio.to_thread(SEED_REGULATORS.read_text, encoding="utf-8"))
+    program_body = ProgramImport.model_validate_json(
+        await asyncio.to_thread(SAMPLE_PROGRAM.read_text, encoding="utf-8")
+    )
+    today = utcnow().date()
+    report: list[dict[str, object]] = []
+    for university in seed["universities"]:
+        slug = university["slug"]
+        university_id = await _university_id(slug)
+        await _import_program(university_id, program_body)
+        async with system_session() as session:
+            params = {"u": university_id, "code": WALKTHROUGH_COLLEGE[0], "name": WALKTHROUGH_COLLEGE[1]}
+            await session.execute(
+                text(
+                    "INSERT INTO colleges (university_id, code, name) "
+                    "SELECT :u, CAST(:code AS varchar), CAST(:name AS varchar) WHERE NOT EXISTS "
+                    "(SELECT 1 FROM colleges WHERE university_id = :u AND lower(code) = lower(CAST(:code AS varchar)))"
+                ),
+                params,
+            )
+            college_id = await session.scalar(
+                text("SELECT id FROM colleges WHERE university_id = :u AND lower(code) = lower(:code)"), params
+            )
+            program_id = await session.scalar(
+                text("SELECT id FROM programs WHERE university_id = :u AND code = :code"),
+                {"u": university_id, "code": program_body.code},
+            )
+            await session.execute(
+                text("UPDATE programs SET college_id = :c WHERE id = :p AND college_id IS NULL"),
+                {"c": college_id, "p": program_id},
+            )
+            short = university["name"].split(" (")[0]
+            accounts = []
+            for key, role, label in WALKTHROUGH_ROLES:
+                email = walkthrough_email(key, slug)
+                name = f"Sample {label}, {short}"
+                ends = default_reviewer_end(today, settings) if role == Role.EXTERNAL_REVIEWER.value else None
+                user_id = (
+                    await session.execute(
+                        text(
+                            "INSERT INTO users (university_id, email, name, role, access_expires_at) "
+                            "VALUES (:u, :email, :name, :role, :ends) ON CONFLICT (email) DO NOTHING RETURNING id"
+                        ),
+                        {"u": university_id, "email": email, "name": name, "role": role, "ends": ends},
+                    )
+                ).scalar_one_or_none()
+                if user_id is not None:
+                    await audit.record(
+                        session,
+                        "userInvited",
+                        university_id=university_id,
+                        actor_id=None,
+                        actor_label="operator",
+                        target_type="user",
+                        target_id=str(user_id),
+                        details={"role": role},
+                    )
+                user_id = await session.scalar(
+                    text("SELECT id FROM users WHERE email = :email AND university_id = :u"),
+                    {"email": email, "u": university_id},
+                )
+                if user_id is None:
+                    continue  # the address belongs to another university: leave it alone
+                if role == Role.DEAN.value:
+                    await session.execute(
+                        text("UPDATE users SET college_id = :c WHERE id = :id AND college_id IS NULL"),
+                        {"c": college_id, "id": user_id},
+                    )
+                elif role == Role.PROGRAM_COORDINATOR.value:
+                    await session.execute(
+                        text(
+                            "INSERT INTO user_programs (university_id, user_id, program_id) VALUES (:u, :id, :p) "
+                            "ON CONFLICT DO NOTHING"
+                        ),
+                        {"u": university_id, "id": user_id, "p": program_id},
+                    )
+                elif role == Role.FACULTY.value:
+                    await session.execute(
+                        text(
+                            "UPDATE courses SET instructor_id = :id, instructor = :name "
+                            "WHERE program_id = :p AND code = :code AND instructor_id IS NULL"
+                        ),
+                        {"id": user_id, "name": name, "p": program_id, "code": WALKTHROUGH_COURSE},
+                    )
+                accounts.append({"email": email, "role": role})
+        report.append({"university": slug, "plan": university["plan"], "accounts": accounts})
+    async with system_session() as session:
+        token = await session.scalar(
+            text(
+                "SELECT s.token FROM surveys s JOIN universities u ON u.id = s.university_id "
+                "WHERE u.slug = :slug AND s.status = 'open' ORDER BY s.created_at LIMIT 1"
+            ),
+            {"slug": DEMO_SLUG},
+        )
+    survey = f"{settings.public_url}/respond/{token}" if token else None
+    print(json.dumps({"universities": report, "surveyLink": survey}, indent=2))
+
+
 async def main() -> None:
     parser = argparse.ArgumentParser(prog="app.cli")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("seed-demo")
+    commands.add_parser("seed-walkthrough")
     smoke = commands.add_parser("enqueue-smoke")
     smoke.add_argument("count", type=int, nargs="?", default=10)
     user = commands.add_parser("add-user")
@@ -859,6 +984,8 @@ async def main() -> None:
     try:
         if args.command == "seed-demo":
             await seed_demo()
+        elif args.command == "seed-walkthrough":
+            await seed_walkthrough()
         elif args.command == "add-user":
             await add_user(args.email, args.name, args.role, args.university)
         elif args.command == "import-framework":
