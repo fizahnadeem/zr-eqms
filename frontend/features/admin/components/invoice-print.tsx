@@ -1,5 +1,6 @@
 'use client'
 
+import { BrandMark } from '@/components/shared/brand-mark'
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { EmptyState } from '@/components/shared/empty-state'
@@ -66,7 +67,10 @@ function PrintableInvoice({ invoiceId, universityName }: { invoiceId: string; un
       <header className="flex flex-wrap items-start justify-between gap-6 border-b border-border pb-6">
         <div className="space-y-1">
           <p className="text-sm text-muted-foreground">{copy.from}</p>
-          <p className="font-semibold">{copy.issuer}</p>
+          <p className="flex items-center gap-2 font-semibold">
+            <BrandMark className="size-6" />
+            {copy.issuer}
+          </p>
           <p className="text-sm" dir="ltr">
             {plan.contactEmail}
           </p>

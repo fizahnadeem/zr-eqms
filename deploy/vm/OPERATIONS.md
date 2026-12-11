@@ -79,6 +79,7 @@ Spacemail delivered 10 to 15 minutes late in the HR agent's rehearsal. Sign-in l
 | Where | `/srv/zr/backups/eqms/` on the VM disk, with a SHA-256 file per backup. No disk snapshots (rule 3.2.6). |
 | Retention | 3 days (`BACKUP_RETENTION_DAYS`, at most 7). Deleted data leaves every backup within 3 days. |
 | Test | `test-restore.sh` restores the newest backup into `eqms_restore_test`, compares row counts and checks that row-level security came back and that every stored file key is in the archive. Since phase 10 it also runs `check-secrets` on the scratch copy and fails unless every encrypted value decrypts with the keys in `.env` (section 11). Then it drops the scratch database. |
+| Hardening drill | Containers run with `no-new-privileges` and no Linux capabilities except Caddy's `NET_BIND_SERVICE` and the database entrypoint's five (security review O-4). After the first deploy, and after any change to the Compose security settings, run `backup.sh`, then `restore.sh <file> --yes` in a quiet hour, and check the stack comes back healthy with the same row counts. Proven locally on 2026-12-11. |
 
 Set up (you, on the VM, once):
 ```sh

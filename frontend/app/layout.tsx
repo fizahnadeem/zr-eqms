@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import { Geist, Geist_Mono, IBM_Plex_Sans_Arabic } from 'next/font/google'
+import { headers } from 'next/headers'
 import { AppProviders } from '@/components/layout/app-providers'
 import { getServerLocale } from '@/lib/i18n/server'
 import { DIRECTION } from '@/lib/i18n/types'
@@ -41,6 +42,8 @@ export default async function RootLayout({
   children: React.ReactNode
 }>) {
   const locale = await getServerLocale()
+  // The per-request nonce from proxy.ts, for the theme script (Next.js adds it to its own scripts itself).
+  const nonce = (await headers()).get('x-nonce') ?? undefined
 
   return (
     <html
@@ -50,7 +53,7 @@ export default async function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} ${plexArabic.variable} bg-background text-foreground`}
     >
       <body className="antialiased">
-        <AppProviders locale={locale}>{children}</AppProviders>
+        <AppProviders locale={locale} nonce={nonce}>{children}</AppProviders>
       </body>
     </html>
   )

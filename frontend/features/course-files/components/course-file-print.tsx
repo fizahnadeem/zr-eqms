@@ -1,5 +1,6 @@
 'use client'
 
+import { BrandMark } from '@/components/shared/brand-mark'
 import Link from 'next/link'
 import { EmptyState } from '@/components/shared/empty-state'
 import { ErrorState } from '@/components/shared/error-state'
@@ -42,6 +43,7 @@ function PrintableFile({ courseId }: { courseId: string }) {
         </Link>
       </div>
       <header className="space-y-1">
+        <BrandMark className="mb-2 size-7" />
         <p className="text-sm text-muted-foreground">{`${copy.printTitle} · ${file.program} · ${file.term}`}</p>
         <h1 className="text-2xl font-semibold text-balance">{`${file.code} ${file.title}`}</h1>
         <p className="text-sm">{file.instructor}</p>

@@ -1,5 +1,6 @@
 'use client'
 
+import { BrandMark } from '@/components/shared/brand-mark'
 import { Menu } from 'lucide-react'
 import { usePathname } from 'next/navigation'
 import { useState } from 'react'
@@ -29,7 +30,10 @@ export function MobileNav() {
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side={dir === 'rtl' ? 'right' : 'left'} className="w-72 gap-0 p-0">
           <SheetHeader className="border-b border-border p-4">
-            <SheetTitle>{dict.shell.productName}</SheetTitle>
+            <SheetTitle className="flex items-center gap-2">
+              <BrandMark className="size-6" />
+              <span className="lowercase tracking-tight">{dict.shell.productName}</span>
+            </SheetTitle>
             <SheetDescription className="sr-only">{dict.shell.nav.label}</SheetDescription>
           </SheetHeader>
           <nav aria-label={dict.shell.nav.label} className="space-y-1 p-2">

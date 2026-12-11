@@ -26,6 +26,10 @@
   - no sample records ship: a module without a data source shows `EmptyState` with "not connected to a data source yet"
 - **AI content**: `AiSuggestionFrame` marks unapproved AI output (design 5.1). `EvidenceLink` keeps evidence one click away.
 
+## Brand and page security (phase 11)
+- **Logo**: `components/shared/brand-mark.tsx` draws the zircomium mark in the current text colour (near-black in light mode, white in dark). It sits next to the product name in the sidebar (alone when collapsed), the mobile menu, the sign-in and console sign-in pages, the console header, the pricing page and the invoice and course-file print headers. Favicons (`public/icon.svg`, the 32px light and dark PNGs) and `apple-icon.png` use the same shape.
+- **Content-Security-Policy**: `proxy.ts` gives every page a fresh nonce; the root layout passes it to the theme script. Details in `docs/security/security-review-2026-12.md` (phase 11 hardening addendum).
+
 ## Files
 `components/layout/*` (`notifications-menu.tsx`: live and demo sources), `components/shared/*`, `features/notifications/*`, `lib/i18n/*`, `lib/store/*` (demo mode only: the role switcher, demo notifications and the modules without a backend)
 

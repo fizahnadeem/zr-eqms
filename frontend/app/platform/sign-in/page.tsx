@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { BrandMark } from '@/components/shared/brand-mark'
 import { PlatformSignInForm } from '@/features/platform/components/platform-sign-in-form'
 import { getServerDictionary } from '@/lib/i18n/server'
 
@@ -13,7 +14,10 @@ export default async function PlatformSignInPage() {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-background px-4 py-12">
       <div className="w-full max-w-sm space-y-6">
-        <p className="text-center font-semibold lowercase tracking-tight">{dict.platform.name}</p>
+        <p className="flex items-center justify-center gap-2 font-semibold lowercase tracking-tight">
+          <BrandMark className="size-7" />
+          {dict.platform.name}
+        </p>
         <div className="space-y-6 rounded-lg border border-border bg-card p-6">
           <div className="space-y-1.5">
             <h1 className="text-2xl font-semibold tracking-tight">{copy.title}</h1>

@@ -8,12 +8,14 @@ import type { Locale } from '@/lib/i18n/types'
 
 interface AppProvidersProps {
   locale: Locale
+  /** The Content-Security-Policy nonce for the theme script (proxy.ts). */
+  nonce?: string
   children: React.ReactNode
 }
 
-export function AppProviders({ locale, children }: AppProvidersProps) {
+export function AppProviders({ locale, nonce, children }: AppProvidersProps) {
   return (
-    <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+    <ThemeProvider nonce={nonce} attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
       <I18nProvider locale={locale}>
         <TooltipProvider>
           {children}

@@ -1,7 +1,7 @@
 # 6. Memory
 Update after every session.
 
-## Status (2026-12-10, phase 11 slice 5)
+## Status (2026-12-11, phase 11 slice 6)
 - Phase 0 and phase 1 frontend complete in `frontend/` (Next.js 16, mock data, client store in localStorage).
 - Frontend checks pass: lint, typecheck, build, 20 unit tests, 135 Playwright tests (desktop 1440px, mobile 360px, WCAG 2.1 AA in en/light and ar/dark).
 - Phase 2 (backend foundation) complete: `api/` (FastAPI), `worker/` (queue + DemoProvider), `deploy/vm/` (Compose, Caddy, Postgres roles). Stack runs locally; memory measured (peak 418 MiB total, see deploy/vm/README.md). 14 api and 21 worker tests pass, including tenant isolation against Postgres.
@@ -130,6 +130,12 @@ Update after every session.
   - corrective action owners picked from accounts (`GET /v1/action-owners`), daily reminder emails for actions due within 7 days or overdue, once per due date, honouring "Actions due" (`auditDue`); `send-action-reminders` in `reminders.sh`
   - term dates (Outcomes → Terms, administrators): trends order terms by start date
   - checks: see the log row of 2026-12-10
+- Phase 11 slice 6 (hardening) built:
+  - nonce-based CSP from `frontend/proxy.ts` (O-2 closed); API responses get `default-src 'none'`
+  - every Compose service `no-new-privileges` and `cap_drop: ALL` (Caddy adds `NET_BIND_SERVICE`, db adds five for its entrypoint) (O-4 closed), proven with backup, test-restore and a full `restore.sh` on the local stack
+  - security review addendum (O-14: styles keep `'unsafe-inline'`)
+  - zircomium mark (owner's logo, 2026-12-11) in the shell, sign-in pages, console, pricing and print headers; favicons and Apple icon rebuilt from it
+  - web Dockerfile installs with lower pnpm concurrency and a long fetch timeout (pnpm segfaulted and the registry was slow after a Docker restart)
 - Docs synced with the code (2026-12-07): features README (governance, vendors, assistant rows), platform.md (Gemini built, migrations 0001-0012, job kinds), legal-questions.md (backups 3 days; 7 is the configuration cap), admin.md and app-shell.md (client store only in demo mode and for modules without a backend; signed-in notifications gap), settings.md (access expiry does not delete data), API contract accreditation rows (live only). Governance design proposed, waiting for owner approval
 - Feature backends built: platform and operations, sign-in and roles, administration, evidence (with expiry reminders), framework import, accreditation status, review and self-study, AI evaluation, data deletion, outcomes and course files, surveys, KPIs, audits and actions, access expiry and the real-data gate, regulators and the Super Admin console, plans and invoices, academics, governance and vendors.
 - Next: owner merges `phase-6`, `phase-6-fixes`, `phase-7`, `phase-8`, `phase-9`, then `phase-10`; owner collects each regulator's official documents and framework files for the console; QA expert sign-off for phase 7; deploy to the VM (`deploy/vm/OPERATIONS.md`, section 1) with real SMTP; Vertex AI set-up and the Gemini evaluation run; before real data the owner steps in `docs/pilot/README.md` (legal and residency review, signed DPA, independent pentest, Arabic AI-label check, signed approval); owner sets real prices and decides whether the plan contents suit; before deploying phase 10, `SECRET_ENCRYPTION_KEY` in the VM `.env` and the password manager (OPERATIONS.md section 11); before an SSO customer goes live, one supervised real-provider sign-in (pilot checklist item 8)
@@ -213,6 +219,9 @@ Update after every session.
 | KPI edit and retire (slice 5) | Code and unit fixed once created (values depend on them). Retire keeps history, refuses new values (409 `kpi_retired`), hides from lists and "mine"; restore undoes it. Name changes audited as changed, without text |
 | Action owners (slice 5) | `owner_id` optional; the account's name becomes `owner_name` (label kept if the account is deleted, `ON DELETE SET NULL`). Reminder window 7 days including overdue, once per due date (`reminded_for`), reset on reassign or new due date; skipped for inactive accounts and when `auditDue` is off. Suspended accounts are not offered |
 | Term dates (slice 5) | A separate `academic_terms` table matched to `courses.term` by exact name (no foreign key, terms are free text in imports). Undated terms sort last by name. Administer right; university-wide |
+| CSP (slice 6) | Nonce per request in `proxy.ts` with `'strict-dynamic'`; styles keep `'unsafe-inline'` (style attributes); prefetches and static files skip the proxy; API routes get a deny-all policy from `next.config.mjs` |
+| Container hardening (slice 6) | `no-new-privileges` and `cap_drop: ALL` everywhere; add back only what a service needs (Caddy `NET_BIND_SERVICE`; Postgres `CHOWN DAC_OVERRIDE FOWNER SETGID SETUID`). Proof is a full restore, repeated on the VM after the first deploy |
+| Logo (slice 6) | One `BrandMark` component drawing the owner's polygon in `currentColor`, so the black and white files are the same mark in light and dark themes |
 | Demo seed scope | Seeding users for every role, with scope, is done in slice 8 (local walkthrough), not slice 1 |
 
 ## HR to education mapping
@@ -271,3 +280,4 @@ Update after every session.
 | 2026-12-09 | Phase 11 slice 3 (AI-4): assistant drawer answering from the caller's own, in-scope evidence with checked quotes; AI suggestions for self-study sections and course narratives, never saved without a person; LISTEN/NOTIFY transport storing nothing but token counts; per-person rate limit; assistant evaluation set (en/ar); stack AI check extended | Slice 4: dashboard and reporting |
 | 2026-12-09 | Phase 11 slice 4: live dashboard cards (readiness, deadlines, attainment trend, programme comparison), AI insights marked Planned; audit log filters and paging; server CSV exports (audited, formula-safe); invoice print page; stack reporting check | Slice 5: workflow completions |
 | 2026-12-10 | Phase 11 slice 5: new-evidence flag, checklist evidence links and reopening, outcome statement and target edits, KPI edit and retire, action owners with reminder emails, term dates; migration 0018; outcomes and loop stack checks extended | Slice 6: hardening |
+| 2026-12-11 | Phase 11 slice 6: nonce-based CSP (O-2), no-new-privileges and dropped capabilities (O-4) proven with a full restore drill, security addendum, zircomium logo | Slice 7: risk register, mock reviewer |
