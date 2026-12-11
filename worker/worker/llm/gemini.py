@@ -60,7 +60,14 @@ class GeminiProvider:
         missing = [name.upper() for name in REQUIRED if not getattr(settings, name)]
         if missing:
             raise ValueError(f"LLM_PROVIDER=gemini needs: {', '.join(missing)}")
-        self._models = {"extract": str(settings.vertex_model_extract), "evaluate": str(settings.vertex_model_evaluate)}
+        evaluate_model = str(settings.vertex_model_evaluate)
+        # Phase 11 (AI-4): the assistant and drafting use the evaluation model; both need careful reading.
+        self._models = {
+            "extract": str(settings.vertex_model_extract),
+            "evaluate": evaluate_model,
+            "assist": evaluate_model,
+            "draft": evaluate_model,
+        }
         self.embedding_model = str(settings.vertex_model_embed)
         self._dimensions = settings.embedding_dimensions
         self._batch = settings.embed_batch_size

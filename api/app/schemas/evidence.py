@@ -47,6 +47,8 @@ class EvidenceOut(CamelModel):
     title: str
     type: EvidenceType
     program: str
+    program_id: str | None = None  # phase 11; empty: university-wide
+    can_change: bool = True  # phase 11: whether the caller's scope lets them change it (services/scope.py)
     file_name: str
     size_kb: int
     owner: str
@@ -90,6 +92,8 @@ class UploadFields(CamelModel):
     owner: str = Field(min_length=1, max_length=200)
     expires_on: date | None = None
     note: str = Field(default="", max_length=500)
+    # Phase 11: the programme the record is filed under (role scoping). Empty: university-wide.
+    program_id: uuid.UUID | None = None
 
 
 class VersionFields(CamelModel):

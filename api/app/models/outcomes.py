@@ -6,10 +6,21 @@ Child rows reference their parent by (university_id, id), as in migration 0003.
 """
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, DateTime, ForeignKeyConstraint, Integer, Numeric, SmallInteger, String, Text, func
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    ForeignKeyConstraint,
+    Integer,
+    Numeric,
+    SmallInteger,
+    String,
+    Text,
+    func,
+)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -28,6 +39,7 @@ class Program(IdMixin, TenantMixin, CreatedAtMixin, Base):
     code: Mapped[str] = mapped_column(String(40))
     name: Mapped[str] = mapped_column(String(200))
     pass_threshold: Mapped[int] = mapped_column(SmallInteger)
+    college_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))  # phase 11, role scoping
 
     peos: Mapped[list["Peo"]] = relationship(order_by="Peo.position", viewonly=True)
     plos: Mapped[list["Plo"]] = relationship(order_by="Plo.position", viewonly=True)
@@ -66,10 +78,21 @@ class Course(IdMixin, TenantMixin, Base):
     code: Mapped[str] = mapped_column(String(30))
     title: Mapped[str] = mapped_column(String(200))
     term: Mapped[str] = mapped_column(String(40))
-    instructor: Mapped[str] = mapped_column(String(200))
+    instructor: Mapped[str] = mapped_column(String(200))  # the shown name; kept in step with instructor_id
+    instructor_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))  # phase 11: the teaching account
     position: Mapped[int] = mapped_column(Integer)
 
     clos: Mapped[list["Clo"]] = relationship(order_by="Clo.position", viewonly=True)
+
+
+class AcademicTerm(IdMixin, TenantMixin, CreatedAtMixin, Base):
+    """Phase 11: a term's dates, so terms order by date. Matched to courses by name (courses.term)."""
+
+    __tablename__ = "academic_terms"
+
+    name: Mapped[str] = mapped_column(String(40))
+    starts_on: Mapped[date] = mapped_column(Date)
+    ends_on: Mapped[date | None] = mapped_column(Date)
 
 
 class Clo(IdMixin, TenantMixin, Base):
@@ -138,6 +161,10 @@ class CourseFile(IdMixin, TenantMixin, Base):
     approved_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     approved_by_label: Mapped[str | None] = mapped_column(String(200))
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Phase 11: the last reopening of an approved file, by an approver, with their note.
+    reopened_by_label: Mapped[str | None] = mapped_column(String(200))
+    reopened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reopen_note: Mapped[str | None] = mapped_column(String(1000))
 
     items: Mapped[list["CourseFileItem"]] = relationship(order_by="CourseFileItem.position", viewonly=True)
 
@@ -154,3 +181,4 @@ class CourseFileItem(IdMixin, TenantMixin, Base):
     done_by_label: Mapped[str | None] = mapped_column(String(200))
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     position: Mapped[int] = mapped_column(Integer)
+    evidence_code: Mapped[str | None] = mapped_column(String(20))  # phase 11: the evidence that shows it was done

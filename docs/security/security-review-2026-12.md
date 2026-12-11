@@ -43,9 +43,9 @@ first real-data pilot (owner step, see "Open items").
 | ID | Severity | Item | Plan |
 |---|---|---|---|
 | O-1 | Medium | No independent penetration test yet. | **Owner:** commission one against the pilot installation before real data; record its reference in the approval (`securityReviewRef`). |
-| O-2 | Low | The CSP allows inline scripts (`'unsafe-inline'`), which the App Router and the theme script need without nonces. No page uses `dangerouslySetInnerHTML`, and React escapes output. | Follow-up: a nonce-based policy set in the Next proxy. |
+| O-2 | Low | ~~The CSP allows inline scripts (`'unsafe-inline'`).~~ **Closed 2026-12-11 (phase 11, slice 6):** nonce-based policy from `frontend/proxy.ts`; see the hardening addendum below. | Done. |
 | O-3 | Low | Sign-in rate limits live in the API process's memory, so they reset on restart and do not cover more than one API instance. | Enough for one VM. Move them to Postgres if the API ever runs as more than one instance. |
-| O-4 | Low | Compose services do not set `no-new-privileges` or drop Linux capabilities. | Hardening when the VM deploy is next touched; test it with a full restore drill. |
+| O-4 | Low | ~~Compose services do not set `no-new-privileges` or drop Linux capabilities.~~ **Closed 2026-12-11 (phase 11, slice 6):** every service, proven with a full restore drill; see the hardening addendum below. | Done. |
 | O-5 | Low | The shared platform Caddy's `security` snippet is outside this repository. | The web app now sends its own headers (F-2). Check that the snippet sends HSTS. |
 | O-6 | Info | Dev-only peer warnings (eslint 10 against older eslint plugins). | No security effect; update when the plugins support eslint 10. |
 
@@ -154,6 +154,52 @@ by configuration, and where an outside party vouches for who someone is. It was 
 | O-11 | Info | A configured email domain reveals that the university uses EQMS (discovery answers by domain). | Accepted; it reveals nothing about any person. |
 | O-12 | Info | Whoever controls the VM can read the encryption key in `.env`, as with every other secret there. | Same trust boundary as the database password; covered by IAP-only SSH. |
 | O-13 | Medium | Single sign-on has been tested only against the Dex stand-in, not a real Microsoft Entra ID or Google tenant. | **Owner:** one supervised sign-in against the first customer's real provider before they go live (OPERATIONS.md section 11). Until then plans.md says "coming". |
+
+## Addendum: phase 11, hardening (2026-12-11)
+
+**Content-Security-Policy with nonces (O-2 closed).** `frontend/proxy.ts` runs for every page (not the API proxy,
+Next's static files or files from `public/`) and makes a fresh random nonce per request. Pages get:
+
+```
+default-src 'self'; script-src 'self' 'nonce-<random>' 'strict-dynamic'; style-src 'self' 'unsafe-inline';
+img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self';
+form-action 'self'; frame-ancestors 'none'
+```
+
+- Next.js reads the nonce from the request's policy and puts it on its own scripts; the root layout passes it (`x-nonce`)
+  to the theme script (`next-themes`). `'strict-dynamic'` lets those scripts load the app's chunks. An inline or
+  injected script without the nonce does not run. Every page is rendered per request already (the layout reads the
+  locale cookie), which nonces need.
+- Styles keep `'unsafe-inline'`: components set `style` attributes, which nonces cannot cover. Style injection cannot
+  run script; this is the residual risk, recorded as O-14 (Info).
+- The API proxy and the health probe get `default-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';
+  frame-ancestors 'none'` from `next.config.mjs`, since they never render.
+- Tests: `frontend/tests/e2e/security-headers.spec.ts` checks the nonce changes per request, `script-src` has no
+  `'unsafe-inline'`, every script in a page carries the nonce, and four pages load and hydrate with no CSP violation.
+  Checked live through Caddy on the local stack.
+
+**Container hardening (O-4 closed).** `deploy/vm/docker-compose.yml` gives every service (`caddy`, `web`, `api`,
+`worker`, `migrate`, `db`) `security_opt: no-new-privileges:true` and `cap_drop: [ALL]`. Only two add anything back:
+
+| Service | Added capabilities | Why |
+|---|---|---|
+| `caddy` | `NET_BIND_SERVICE` | binds ports 80 and 443 inside the container |
+| `db` | `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETGID`, `SETUID` | the Postgres entrypoint prepares the data directory as root, then switches to the `postgres` user |
+
+`web`, `api` and `worker` already run as the unprivileged `eqms` user and need none.
+
+**Proof (2026-12-11, local stack).** Under these settings:
+- `backup.sh` produced an encrypted backup, and `test-restore.sh` passed: 76 row-level security policies restored, no
+  referenced file missing.
+- `restore.sh --yes` replaced the live database and files from it. Row counts in eight tables were identical before
+  and after, and every service came back healthy.
+- Every stack check, the SSO check and the log scan pass.
+
+The same drill must be repeated on the VM after the first deploy (OPERATIONS.md, Backups).
+
+| ID | Severity | Item | Plan |
+|---|---|---|---|
+| O-14 | Info | Styles allow `'unsafe-inline'` (style attributes); nonces cannot cover them. | Accepted: CSS cannot run script, and script and object sources are locked down. Revisit if components stop using style attributes. |
 
 ## How to repeat this review
 

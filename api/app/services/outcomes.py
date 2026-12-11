@@ -7,7 +7,7 @@ here in SQL as an exact sum and count per student and CLO, so no repeating decim
 import uuid
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from fractions import Fraction
 
 from sqlalchemy import delete, func, select
@@ -17,19 +17,35 @@ from sqlalchemy.orm import selectinload
 
 from app.core.errors import ApiError
 from app.core.principal import Principal
-from app.models import Clo, CloPloLink, Course, CourseFile, CourseFileItem, Mark, MarkImport, Peo, Plo, Program
+from app.models import (
+    AcademicTerm,
+    Clo,
+    CloPloLink,
+    Course,
+    CourseFile,
+    CourseFileItem,
+    Mark,
+    MarkImport,
+    Peo,
+    Plo,
+    Program,
+)
 from app.schemas.outcomes import (
     CloOut,
     CourseOut,
+    OutcomePatch,
     PeoOut,
     PloOut,
     ProgramDetail,
     ProgramImport,
     ProgramSummary,
+    TermIn,
+    TermOut,
     TrendPoint,
 )
 from app.services import attainment, audit
 from app.services.course_files import CHECKLIST
+from app.services.scope import Scope
 
 
 @dataclass
@@ -141,6 +157,7 @@ def _course_out(loaded: _Loaded, course: Course) -> CourseOut:
         title=course.title,
         term=course.term,
         instructor=course.instructor,
+        instructor_id=str(course.instructor_id) if course.instructor_id else None,
         clos=clos,
         plo_attainment=plo_attainment,
         last_import=loaded.imports.get(course.id),
@@ -149,12 +166,16 @@ def _course_out(loaded: _Loaded, course: Course) -> CourseOut:
     )
 
 
-def _trend(loaded: _Loaded) -> list[TrendPoint]:
+def _trend(loaded: _Loaded, dates: dict[str, date] | None = None) -> list[TrendPoint]:
+    """By term: dated terms by start date (phase 11), then undated ones in import order."""
+    dates = dates or {}
     terms: dict[str, set[uuid.UUID]] = {}  # in import order
     for course in loaded.program.courses:
         terms.setdefault(course.term, set()).update(clo.id for clo in course.clos)
+    ordered = sorted(terms, key=lambda name: (name not in dates, dates.get(name, date.min)))
     points: list[TrendPoint] = []
-    for term, clo_ids in terms.items():
+    for term in ordered:
+        clo_ids = terms[term]
         values = {plo.code: _weighted(loaded, plo.id, clo_ids) for plo in loaded.program.plos}
         present = {code: value for code, value in values.items() if value is not None}
         overall = attainment.rounded(attainment.mean(present.values()))
@@ -162,6 +183,7 @@ def _trend(loaded: _Loaded) -> list[TrendPoint]:
             points.append(
                 TrendPoint(
                     term=term,
+                    starts_on=dates.get(term),
                     attainment=overall,
                     plos={code: attainment.rounded(value) or 0.0 for code, value in present.items()},
                 )
@@ -201,10 +223,10 @@ async def program_detail(session: AsyncSession, program_id: uuid.UUID) -> Progra
         code=program.code,
         name=program.name,
         pass_threshold=program.pass_threshold,
-        peos=[PeoOut(code=peo.code, statement=peo.statement) for peo in program.peos],
+        peos=[PeoOut(id=str(peo.id), code=peo.code, statement=peo.statement) for peo in program.peos],
         plos=plos,
         courses=[_course_out(loaded, course) for course in program.courses],
-        trend=_trend(loaded),
+        trend=_trend(loaded, await term_dates(session)),
     )
 
 
@@ -335,4 +357,140 @@ async def set_mapping(
         target_type="mapping",
         target_id=f"{course.code} {clo.code} → {plo.code}",
         details={"from": previous, "to": level, "term": course.term},
+    )
+
+
+# --- Phase 11: editing outcome statements and targets, and term dates ---
+
+
+async def _edit(
+    session: AsyncSession, editor: Principal, outcome: Peo | Plo | Clo, kind: str, label: str, body: OutcomePatch
+) -> None:
+    changed: list[str] = []
+    if body.statement is not None and body.statement.strip() != outcome.statement:
+        outcome.statement = body.statement.strip()
+        changed.append("statement")
+    details: dict[str, object] = {"kind": kind}
+    if body.target is not None and not isinstance(outcome, Peo) and body.target != outcome.target:
+        details["target"] = {"from": outcome.target, "to": body.target}
+        outcome.target = body.target
+        changed.append("target")
+    if not changed:
+        return
+    details["changed"] = changed
+    await session.flush()
+    await audit.record(
+        session,
+        "outcomeEdited",
+        university_id=editor.university_id,
+        actor_id=editor.user_id,
+        actor_label=editor.name,
+        target_type=kind,
+        target_id=label,
+        details=details,
+    )
+
+
+async def edit_peo(session: AsyncSession, editor: Principal, peo_id: uuid.UUID, body: OutcomePatch) -> uuid.UUID:
+    peo = await session.get(Peo, peo_id)
+    if peo is None:
+        raise ApiError(404, "outcome_not_found")
+    program = await get_program(session, peo.program_id)
+    await _edit(session, editor, peo, "peo", f"{program.code} {peo.code}", body)
+    return program.id
+
+
+async def edit_plo(session: AsyncSession, editor: Principal, plo_id: uuid.UUID, body: OutcomePatch) -> uuid.UUID:
+    plo = await session.get(Plo, plo_id)
+    if plo is None:
+        raise ApiError(404, "outcome_not_found")
+    program = await get_program(session, plo.program_id)
+    await _edit(session, editor, plo, "plo", f"{program.code} {plo.code}", body)
+    return program.id
+
+
+async def edit_clo(session: AsyncSession, editor: Principal, clo_id: uuid.UUID, body: OutcomePatch) -> uuid.UUID:
+    """Refused once the course file is approved (the approval locks what the report quotes); reopen it first."""
+    clo = await session.get(Clo, clo_id)
+    course = await session.get(Course, clo.course_id) if clo else None
+    if clo is None or course is None:
+        raise ApiError(404, "outcome_not_found")
+    status = (
+        await session.execute(select(CourseFile.report_status).where(CourseFile.course_id == course.id))
+    ).scalar_one_or_none()
+    if status == "approved":
+        raise ApiError(409, "course_file_locked")
+    await _edit(session, editor, clo, "clo", f"{course.code} {course.term} {clo.code}", body)
+    return course.program_id
+
+
+async def program_of_peo(session: AsyncSession, peo_id: uuid.UUID) -> uuid.UUID | None:
+    return (await session.execute(select(Peo.program_id).where(Peo.id == peo_id))).scalar_one_or_none()
+
+
+async def term_dates(session: AsyncSession) -> dict[str, date]:
+    rows = await session.execute(select(AcademicTerm.name, AcademicTerm.starts_on))
+    return {name: starts_on for name, starts_on in rows}
+
+
+async def list_terms(session: AsyncSession, scope: Scope) -> list[TermOut]:
+    """Terms named by courses the person sees, plus dated terms with no course yet."""
+    counts: dict[str, int] = {}
+    for course_term, program_id in await session.execute(select(Course.term, Course.program_id)):
+        if scope.sees_program(program_id):
+            counts[course_term] = counts.get(course_term, 0) + 1
+    dated = {t.name: t for t in (await session.execute(select(AcademicTerm))).scalars()}
+    names = list(dict.fromkeys([*counts, *dated]))
+    terms = [
+        TermOut(
+            name=name,
+            starts_on=dated[name].starts_on if name in dated else None,
+            ends_on=dated[name].ends_on if name in dated else None,
+            courses=counts.get(name, 0),
+        )
+        for name in names
+    ]
+    return sorted(terms, key=lambda t: (t.starts_on is None, t.starts_on or date.min, t.name))
+
+
+async def save_term(session: AsyncSession, admin: Principal, name: str, body: TermIn) -> None:
+    name = name.strip()
+    if not name or len(name) > 40:
+        raise ApiError(422, "invalid_request", ["name"])
+    if body.ends_on is not None and body.ends_on <= body.starts_on:
+        raise ApiError(422, "invalid_request", ["endsOn"])
+    term = (await session.execute(select(AcademicTerm).where(AcademicTerm.name == name))).scalar_one_or_none()
+    if term is None:
+        term = AcademicTerm(university_id=admin.university_id, name=name, starts_on=body.starts_on)
+        session.add(term)
+    elif (term.starts_on, term.ends_on) == (body.starts_on, body.ends_on):
+        return
+    term.starts_on, term.ends_on = body.starts_on, body.ends_on
+    await session.flush()
+    await audit.record(
+        session,
+        "termSaved",
+        university_id=admin.university_id,
+        actor_id=admin.user_id,
+        actor_label=admin.name,
+        target_type="term",
+        target_id=name,
+        details={"startsOn": body.starts_on.isoformat(), "endsOn": body.ends_on.isoformat() if body.ends_on else None},
+    )
+
+
+async def delete_term(session: AsyncSession, admin: Principal, name: str) -> None:
+    term = (await session.execute(select(AcademicTerm).where(AcademicTerm.name == name))).scalar_one_or_none()
+    if term is None:
+        raise ApiError(404, "term_not_found")
+    await session.delete(term)
+    await session.flush()
+    await audit.record(
+        session,
+        "termDeleted",
+        university_id=admin.university_id,
+        actor_id=admin.user_id,
+        actor_label=admin.name,
+        target_type="term",
+        target_id=name,
     )

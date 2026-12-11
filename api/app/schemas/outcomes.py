@@ -3,7 +3,7 @@
 Import format: docs/features/outcomes.md.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import Field, field_validator, model_validator
@@ -93,6 +93,7 @@ class ProgramSummary(CamelModel):
 
 
 class PeoOut(CamelModel):
+    id: str | None = None  # phase 11: to edit the statement
     code: str
     statement: str
 
@@ -125,6 +126,7 @@ class CourseOut(CamelModel):
     title: str
     term: str
     instructor: str
+    instructor_id: str | None = None  # phase 11: the instructor's account (role scoping)
     clos: list[CloOut]
     plo_attainment: dict[str, float]  # PLO code -> course PLO attainment, PLOs with data only
     last_import: datetime | None
@@ -134,6 +136,7 @@ class CourseOut(CamelModel):
 
 class TrendPoint(CamelModel):
     term: str
+    starts_on: date | None = None  # phase 11: from the term's dates, when set
     attainment: float
     plos: dict[str, float]
 
@@ -147,6 +150,28 @@ class ProgramDetail(CamelModel):
     plos: list[PloOut]
     courses: list[CourseOut]
     trend: list[TrendPoint]
+
+
+class OutcomePatch(CamelModel):
+    """Phase 11: edit a PEO's statement, or a PLO's or CLO's statement and target. Omitted fields stay. Codes, Bloom
+    levels and mappings are not changed here; rules R1 to R9 are unchanged."""
+
+    statement: str | None = Field(default=None, min_length=1, max_length=1000)
+    target: int | None = Field(default=None, ge=1, le=100)
+
+
+class TermIn(CamelModel):
+    starts_on: date
+    ends_on: date | None = None
+
+
+class TermOut(CamelModel):
+    """A term named by the university's courses, with its dates when set. Ordered by start date, undated last."""
+
+    name: str
+    starts_on: date | None
+    ends_on: date | None
+    courses: int
 
 
 class MappingIn(CamelModel):

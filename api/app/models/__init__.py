@@ -21,7 +21,19 @@ from app.models.governance import (
 )
 from app.models.job import Job, JobStatus
 from app.models.llm_usage import LlmUsage
-from app.models.outcomes import Clo, CloPloLink, Course, CourseFile, CourseFileItem, Mark, MarkImport, Peo, Plo, Program
+from app.models.outcomes import (
+    AcademicTerm,
+    Clo,
+    CloPloLink,
+    Course,
+    CourseFile,
+    CourseFileItem,
+    Mark,
+    MarkImport,
+    Peo,
+    Plo,
+    Program,
+)
 from app.models.pilot import RealDataApproval
 from app.models.platform import PlatformAdmin, PlatformLoginToken, PlatformSession
 from app.models.quality import (
@@ -42,16 +54,21 @@ from app.models.regulator import (
     RegulatorDocument,
     UniversityRegulator,
 )
+from app.models.risks import Risk, RiskFinding
+from app.models.scope import College, UserProgram
 from app.models.sso import SsoConfig, SsoDomain, SsoLogin
+from app.models.strategy import StrategicGoal, StrategicGoalKpi
 from app.models.university import University
 from app.models.user import User, UserStatus
 
 __all__ = [
+    "AcademicTerm",
     "AuditLog",
     "BankQuestion",
     "Chunk",
     "Clo",
     "CloPloLink",
+    "College",
     "Committee",
     "CommitteeMember",
     "CorrectiveAction",
@@ -96,17 +113,22 @@ __all__ = [
     "RealDataApproval",
     "Regulator",
     "RegulatorDocument",
+    "Risk",
+    "RiskFinding",
     "Rubric",
     "SelfStudySection",
     "SsoConfig",
     "SsoDomain",
     "SsoLogin",
+    "StrategicGoal",
+    "StrategicGoalKpi",
     "Survey",
     "SurveyResponse",
     "TransparencySettings",
     "University",
     "UniversityRegulator",
     "User",
+    "UserProgram",
     "UserSession",
     "UserStatus",
     "Vendor",

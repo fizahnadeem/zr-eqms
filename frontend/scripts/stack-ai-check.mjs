@@ -2,7 +2,7 @@
 // uploads two synthetic files (English policy, Arabic minutes), waits for text extraction and AI analysis, checks
 // AI tag suggestions and the AI summary, evaluates every criterion of the seeded HEC framework from the screen,
 // re-checks every stored quote against its source passage, records a review on the review screen, and reports
-// verdicts, timing and token usage. Needs stack.qa@example.edu (qaDirector), see deploy/vm/README.md.
+// verdicts, timing and token usage, then asks the assistant in the drawer and drafts a self-study suggestion (phase 11). Needs stack.qa@example.edu (qaDirector), see deploy/vm/README.md.
 // Run from frontend/: node scripts/stack-ai-check.mjs. Tokens and document text are never printed.
 import { chromium } from '@playwright/test'
 import { execSync } from 'node:child_process'
@@ -154,6 +154,32 @@ const audit = (await api('/audit-log')).body
 if (!audit.some((entry) => entry.action === 'verdictReviewed')) throw new Error('review not audited')
 if (!audit.some((entry) => entry.action === 'evaluationRequested')) throw new Error('evaluation request not audited')
 step(`${verifiedTarget.code} accepted on the review screen: status ${after.criterion.status}, audited`)
+
+// 4b. The assistant (AI-4, phase 11): ask in the drawer, answers quote the documents; a self-study suggestion.
+await page.goto(`${BASE}/dashboard`)
+await page.getByRole('button', { name: 'AI Assistant' }).click()
+const drawer = page.getByRole('dialog')
+await drawer.getByLabel('Your question').fill('Who approved the strategic plan?')
+await drawer.getByRole('button', { name: 'Ask', exact: true }).click()
+await drawer.getByText('Every quote was checked against the document text.').waitFor({ timeout: 60000 })
+const cited = await drawer.locator('a[href^="/evidence?id="]').first().getAttribute('href')
+if (!codes.some((code) => cited?.endsWith(encodeURIComponent(code)))) throw new Error('assistant cited something else')
+await page.keyboard.press('Escape')
+const asked = await api('/assistant/ask', { method: 'POST', json: { question: 'Who approved the strategic plan?', locale: 'en' } })
+if (asked.status !== 200 || asked.body.status !== 'answered') throw new Error(`ask: ${asked.status} ${asked.body?.status}`)
+for (const source of asked.body.sources) {
+  const item = (await api(`/evidence/${source.code}`)).body
+  if (!item) throw new Error('source missing')
+}
+const unknown = await api('/assistant/ask', { method: 'POST', json: { question: 'What colour is the swimming pool lifeguard rota?', locale: 'en' } })
+if (unknown.status !== 200 || !['no_evidence', 'unsupported', 'answered'].includes(unknown.body.status)) throw new Error('unanswerable question')
+const drafted = await api('/assistant/draft', { method: 'POST', json: { kind: 'selfStudy', criterionId: verifiedTarget.id, locale: 'en' } })
+if (drafted.status !== 200 || !['drafted', 'no_evidence'].includes(drafted.body.status)) throw new Error(`draft: ${drafted.status}`)
+const section = (await api(`/criteria/${verifiedTarget.id}/self-study`)).body
+if (section.status !== 'empty' && section.content.includes(drafted.body.text || '\u0000')) throw new Error('a suggestion was saved')
+const auditAfter = (await api('/audit-log')).body
+if (auditAfter.some((entry) => /assistant/i.test(entry.action))) throw new Error('assistant wrote to the audit log')
+step(`assistant answered with ${asked.body.sources.length} checked source(s); self-study suggestion ${drafted.body.status}, not saved`)
 
 // 5. Usage and clean-up.
 const usage = (await api('/ai/usage')).body.rows

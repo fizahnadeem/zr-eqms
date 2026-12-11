@@ -40,6 +40,7 @@ function LiveCriterionRow({ frameworkId, criterion }: { frameworkId: string; cri
       <div className="flex flex-wrap items-center gap-3">
         {criterion.evaluating && <StatusBadge tone="neutral">{live.evaluating}</StatusBadge>}
         {criterion.awaitingReview && <StatusBadge tone="brand">{copy.awaitingReview}</StatusBadge>}
+        {criterion.newEvidence && !criterion.evaluating && <StatusBadge tone="warning">{live.newEvidence}</StatusBadge>}
         <Link
           href={`/accreditation/${frameworkId}/${criterion.id}`}
           aria-label={`${copy.reviewVerdict}: ${criterion.code}`}

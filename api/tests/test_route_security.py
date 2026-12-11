@@ -2,6 +2,7 @@
 quietly skip sign-in or CSRF. Public routes are listed here by name, each with its reason. Since phase 10 the
 Super Admin console (/v1/platform) has its own session and CSRF check, and must never accept a university session."""
 
+import inspect
 from collections.abc import Callable, Iterator
 from typing import Any
 
@@ -46,6 +47,48 @@ PLATFORM = "/v1/platform/"
 NO_CSRF: dict[tuple[str, str], str] = {
     ("POST", "/v1/auth/csrf"): "issues a fresh CSRF token for the session; changes nothing else",
     ("POST", "/v1/platform/auth/csrf"): "issues a fresh CSRF token for the console session; changes nothing else",
+}
+
+
+# Phase 11, role scoping (services/scope.py): every route in these modules checks the caller's scope, or is listed
+# here with the reason it does not need to.
+SCOPED_MODULES = {"outcomes", "course_files", "academics", "evidence", "quality", "scoping"}
+SCOPE_EXEMPT: dict[tuple[str, str], str] = {
+    ("POST", "/v1/programs"): "programme import, Administrator only (whole university)",
+    ("GET", "/v1/evidence/{code}/text"): "evidence reads are university-wide; changes are scoped",
+    ("POST", "/v1/evidence/{code}/tags"): "scoped through _check_change",
+    ("PATCH", "/v1/evidence/{code}/tags/{tag_id}"): "scoped through _check_change",
+    ("DELETE", "/v1/evidence/{code}"): "scoped through _check_change",
+    ("GET", "/v1/faculty"): "faculty profiles, Administer right (whole university)",
+    ("GET", "/v1/faculty/me"): "the caller's own profile",
+    ("PUT", "/v1/faculty/me"): "the caller's own profile",
+    ("PUT", "/v1/faculty/{user_id}/workload-limit"): "Administer right (whole university)",
+    ("GET", "/v1/actions"): "the quality loop is read university-wide; changes follow the audit's programme",
+    ("GET", "/v1/audits"): "the quality loop is read university-wide; changes follow the audit's programme",
+    ("GET", "/v1/findings"): "the quality loop is read university-wide; changes follow the audit's programme",
+    ("GET", "/v1/findings/{finding_id}"): "the quality loop is read university-wide",
+    ("GET", "/v1/criteria/{criterion_id}/self-study"): "accreditation self-study, university-wide",
+    ("PUT", "/v1/criteria/{criterion_id}/self-study"): "accreditation self-study, university-wide",
+    ("POST", "/v1/criteria/{criterion_id}/self-study/approve"): "accreditation self-study, Approve right",
+    ("GET", "/v1/frameworks/{framework_id}/self-study"): "accreditation self-study, university-wide",
+    ("GET", "/v1/kpis"): "KPIs are university-wide",
+    ("POST", "/v1/kpis"): "KPIs are university-wide",
+    ("POST", "/v1/kpis/{kpi_id}/values"): "KPIs are university-wide",
+    ("PATCH", "/v1/kpis/{kpi_id}"): "KPIs are university-wide (Administrator)",
+    ("POST", "/v1/kpis/{kpi_id}/retire"): "KPIs are university-wide (Administrator)",
+    ("POST", "/v1/kpis/{kpi_id}/restore"): "KPIs are university-wide (Administrator)",
+    ("GET", "/v1/action-owners"): "the university's account names, for picking an action owner",
+    ("GET", "/v1/surveys"): "surveys are university-wide",
+    ("POST", "/v1/surveys"): "surveys are university-wide",
+    ("PUT", "/v1/surveys/{survey_id}"): "surveys are university-wide",
+    ("GET", "/v1/surveys/{survey_id}/results"): "surveys are university-wide",
+    ("POST", "/v1/surveys/{survey_id}/status"): "surveys are university-wide",
+    ("GET", "/v1/colleges"): "college names, read by everyone signed in",
+    ("GET", "/v1/instructors"): "teaching-role names for the picker, Review right; assigning is scoped",
+    ("POST", "/v1/colleges"): "Administrator only (whole university)",
+    ("PUT", "/v1/colleges/{college_id}"): "Administrator only (whole university)",
+    ("DELETE", "/v1/colleges/{college_id}"): "Administrator only (whole university)",
+    ("PUT", "/v1/programs/{program_id}/college"): "Administrator only (whole university)",
 }
 
 
@@ -128,6 +171,23 @@ def test_the_allowlists_name_real_routes() -> None:
     table = {(method, path) for method, path, _ in routes()}
     assert set(PUBLIC) <= table
     assert set(NO_CSRF) <= table
+
+
+def scoped_routes() -> list[tuple[str, str, bool]]:
+    app = create_app(get_settings())
+    found = []
+    for route in api_routes(app.routes):
+        if route.endpoint.__module__.rsplit(".", 1)[-1] in SCOPED_MODULES:
+            checks = "scope" in inspect.getsource(route.endpoint)
+            found.extend((method, route.path, checks) for method in route.methods)
+    return found
+
+
+def test_every_route_in_a_scoped_area_checks_scope_or_says_why_not() -> None:
+    found = scoped_routes()
+    unchecked = [(m, p) for m, p, checks in found if not checks and (m, p) not in SCOPE_EXEMPT]
+    assert unchecked == []
+    assert set(SCOPE_EXEMPT) <= {(m, p) for m, p, _ in found}
 
 
 def test_request_logs_never_carry_survey_tokens() -> None:

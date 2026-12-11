@@ -1,0 +1,15 @@
+# Local only, and only when the owner has set up Vertex AI (deploy/vm/README.md, "AI evaluation"; rule 3.2.7:
+# real Gemini calls are paid). Gives the worker this machine's Application Default Credentials, read-only:
+#   gcloud auth application-default login
+#   gcloud auth application-default set-quota-project <project>
+# then in deploy\vm\.env: LLM_PROVIDER=gemini, GCP_PROJECT_ID, GCP_LOCATION and the three VERTEX_MODEL_* values, and
+#   cd deploy\vm
+#   docker compose -f docker-compose.yml -f ..\local\gemini-adc.yml up -d --no-build worker
+# Undo: LLM_PROVIDER=demo and `docker compose up -d --no-build worker` without this file. No key file is created
+# or copied (rule 3.2.3); the credentials file stays where gcloud wrote it.
+services:
+  worker:
+    environment:
+      GOOGLE_APPLICATION_CREDENTIALS: /run/adc/application_default_credentials.json
+    volumes:
+      - ${APPDATA:?run from Windows, where gcloud keeps its credentials under APPDATA}/gcloud/application_default_credentials.json:/run/adc/application_default_credentials.json:ro

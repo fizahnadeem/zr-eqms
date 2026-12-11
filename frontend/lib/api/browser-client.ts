@@ -27,7 +27,7 @@ async function refreshCsrf(): Promise<string> {
   return body.csrfToken
 }
 
-async function send<T>(path: string, init: RequestInit): Promise<T> {
+async function send<T>(path: string, init: RequestInit, text = false): Promise<T> {
   let response: Response
   try {
     response = await fetch(`/api/v1${path}`, { ...init, credentials: 'same-origin', cache: 'no-store' })
@@ -35,6 +35,7 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
     throw new ApiError(0, 'network_error')
   }
   if (response.status === 204) return undefined as T
+  if (text && response.ok) return (await response.text()) as T
   const body = (await response.json().catch(() => ({}))) as { error?: string; fields?: string[] }
   if (!response.ok) {
     if ((response.status === 401 || response.status === 403) && typeof window !== 'undefined') {
@@ -52,7 +53,7 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
  */
 export async function apiRequest<T>(
   path: string,
-  options: { method?: string; body?: unknown; form?: FormData; anonymous?: boolean } = {},
+  options: { method?: string; body?: unknown; form?: FormData; anonymous?: boolean; text?: boolean } = {},
 ): Promise<T> {
   const method = options.method ?? 'GET'
   const write = method !== 'GET' && !options.anonymous
@@ -66,7 +67,7 @@ export async function apiRequest<T>(
         ...(write && token ? { 'x-csrf-token': token } : {}),
       },
       body: options.form ?? (json ? JSON.stringify(options.body) : undefined),
-    })
+    }, options.text)
   if (!write) return attempt(null)
   try {
     return await attempt(csrfToken ?? (await refreshCsrf()))

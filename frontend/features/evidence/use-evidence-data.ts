@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { CriterionTag, EvidenceInput, EvidenceItem, EvidenceText, TagStatus } from '@/features/evidence/types'
 import { useSession } from '@/features/auth/session-context'
+import type { ProgramSummary } from '@/features/outcomes/types'
+import { matchProgramId } from '@/features/evidence/utils'
 import { apiRequest } from '@/lib/api/browser-client'
 import { addEvidence, addEvidenceVersion, deleteEvidence, setTagStatus } from '@/lib/store/actions'
 import { useEqmsStore } from '@/lib/store/eqms-store'
@@ -13,13 +15,14 @@ type Decision = Exclude<TagStatus, 'suggested'>
 /** How often the list is refreshed while a file is still being processed on the server. */
 const POLL_MS = 3000
 
-function uploadForm(input: EvidenceInput, isVersion: boolean): FormData {
+function uploadForm(input: EvidenceInput, isVersion: boolean, programId: string | null = null): FormData {
   const form = new FormData()
   if (input.file) form.append('file', input.file)
   if (!isVersion) {
     form.append('title', input.title)
     form.append('type', input.type)
     form.append('program', input.program)
+    if (programId) form.append('programId', programId)
   }
   form.append('owner', input.owner)
   if (input.expiresOn) form.append('expiresOn', input.expiresOn)
@@ -84,7 +87,9 @@ export function useEvidenceData() {
   /** Returns the new record's code. */
   async function upload(input: EvidenceInput): Promise<string> {
     if (!live) return addEvidence(input)
-    const created = await apiRequest<EvidenceItem>('/evidence', { method: 'POST', form: uploadForm(input, false) })
+    const programs = await apiRequest<ProgramSummary[]>('/programs').catch(() => [])
+    const programId = matchProgramId(input.program, programs)
+    const created = await apiRequest<EvidenceItem>('/evidence', { method: 'POST', form: uploadForm(input, false, programId) })
     replace(created)
     return created.id
   }

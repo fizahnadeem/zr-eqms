@@ -9,7 +9,7 @@ Email, deletion, backups, monitoring, releases and the acceptance run. This page
 | Restore for real | `backup/restore.sh <file>` | when needed |
 | Health, containers, out-of-memory kills, disk, memory, backup age, job queue | `monitor/monitor.sh` | every 5 minutes (`eqms-monitor.timer`) |
 | Release a tag; go back | `scripts/release.sh <tag>`, `scripts/rollback.sh` | per release |
-| Email uploaders whose evidence expires within 30 days, people whose access ends within 7 days, and Super Admins when a single sign-on client secret ends within 30 or 7 days | `scripts/reminders.sh` | daily 07:00 (`eqms-reminders.timer`) |
+| Email uploaders whose evidence expires within 30 days (unless they switched it off), owners of corrective actions due within 7 days or overdue (unless they switched "Actions due" off; phase 11), people whose access ends within 7 days, and Super Admins when a single sign-on client secret ends within 30 or 7 days; delete expired sign-in links and sessions (phase 11) | `scripts/reminders.sh` | daily 07:00 (`eqms-reminders.timer`) |
 | Delete a whole university | `python -m app.cli delete-university` | on request |
 | End a university's access; record or withdraw the written approval for real data | `python -m app.cli set-access-end`, `approve-real-data`, `revoke-real-data`, `pilot-status` (section 9) | pilot start and end |
 | Add a zircomium Super Admin, or give one a new authenticator key; import a regulator's framework version | `python -m app.cli add-platform-admin`, `import-framework --regulator` (section 10) | when staff join; when a regulator publishes a version |
@@ -79,6 +79,7 @@ Spacemail delivered 10 to 15 minutes late in the HR agent's rehearsal. Sign-in l
 | Where | `/srv/zr/backups/eqms/` on the VM disk, with a SHA-256 file per backup. No disk snapshots (rule 3.2.6). |
 | Retention | 3 days (`BACKUP_RETENTION_DAYS`, at most 7). Deleted data leaves every backup within 3 days. |
 | Test | `test-restore.sh` restores the newest backup into `eqms_restore_test`, compares row counts and checks that row-level security came back and that every stored file key is in the archive. Since phase 10 it also runs `check-secrets` on the scratch copy and fails unless every encrypted value decrypts with the keys in `.env` (section 11). Then it drops the scratch database. |
+| Hardening drill | Containers run with `no-new-privileges` and no Linux capabilities except Caddy's `NET_BIND_SERVICE` and the database entrypoint's five (security review O-4). After the first deploy, and after any change to the Compose security settings, run `backup.sh`, then `restore.sh <file> --yes` in a quiet hour, and check the stack comes back healthy with the same row counts. Proven locally on 2026-12-11. |
 
 Set up (you, on the VM, once):
 ```sh
@@ -124,7 +125,7 @@ It emails `ALERT_EMAIL` when the set of failing checks changes: one alert when s
 It runs on the VM, so it cannot report the VM itself being down. For that, add a Cloud Monitoring uptime check on `https://<EQMS_HOST>/api/health` every 5 minutes, with an email alert policy. It is a new cloud service, so it needs your approval (rule 3.2.7); its free allowance covers one check (verify on the pricing page).
 
 ## 6. Logs
-Containers use Docker's `json-file` driver, 10 MB × 3 files each. The app never logs document text, prompts, answers, quotes, email addresses or tokens. Postgres never logs statement text. `bash scripts/check-logs.sh` scans every container log for sample-document text, the planted identifiers, email addresses and sign-in tokens.
+Containers use Docker's `json-file` driver, 10 MB × 3 files each. The app never logs document text, prompts, answers, quotes, email addresses or tokens. Postgres never logs statement text (`log_statement=none`, `log_min_error_statement=panic`). Keep it that way: the AI assistant (phase 11) sends questions and answers through `pg_notify`, which is not stored but would appear in a statement log. `bash scripts/check-logs.sh` scans every container log for sample-document text, the planted identifiers, email addresses and sign-in tokens.
 
 ## 7. Releases and rollback (rule 3.6)
 ```sh

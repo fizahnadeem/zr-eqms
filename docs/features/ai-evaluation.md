@@ -87,6 +87,8 @@ Limits are settings, not code: `EXTRACT_MAX_CHARS` (24,000), `RETRIEVE_TOP_K` (8
 
 The demo provider matches keywords, so Arabic, with its prefixes and synonyms, scores low. That is expected and is why Gemini is needed.
 
+The assistant and drafting steps (AI-4, phase 11) have their own set: `python -m worker.evalset.assistant` (`docs/evaluation/assistant.md`).
+
 **Gemini on Vertex AI: not measured yet.** It needs the owner steps in `deploy/vm/README.md` (AI evaluation). Then run `python -m worker.evalset.run --provider gemini --parallel 10 --out docs/evaluation/gemini-<date>.md` with prices set, and record accuracy (Arabic separately), latency p50/p95 and cost per criterion here.
 
 ## Tests

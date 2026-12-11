@@ -1,6 +1,7 @@
 'use client'
 
 import { StatusBadge } from '@/components/shared/status-badge'
+import { ChecklistEvidence } from '@/features/course-files/components/checklist-evidence'
 import { ChecklistProgressBar } from '@/features/course-files/components/course-list'
 import type { CourseFileDetail } from '@/features/course-files/types'
 import { checklistPercent } from '@/features/course-files/utils'
@@ -11,9 +12,11 @@ interface CourseChecklistProps {
   file: CourseFileDetail
   disabled: boolean
   onToggle: (key: string, done: boolean) => void
+  /** Phase 11: link the evidence record that shows an item. */
+  onEvidence?: (key: string, code: string) => Promise<void>
 }
 
-export function CourseChecklist({ file, disabled, onToggle }: CourseChecklistProps) {
+export function CourseChecklist({ file, disabled, onToggle, onEvidence }: CourseChecklistProps) {
   const { dict, format, locale } = useI18n()
   const copy = dict.courseFiles.detail
 
@@ -47,6 +50,16 @@ export function CourseChecklist({ file, disabled, onToggle }: CourseChecklistPro
                   </span>
                 )}
               </label>
+              {onEvidence && (
+                <ChecklistEvidence
+                  key={item.evidenceCode ?? ''}
+                  itemKey={item.key}
+                  itemLabel={dict.courseFiles.items[item.key]}
+                  code={item.evidenceCode}
+                  disabled={disabled}
+                  onSave={onEvidence}
+                />
+              )}
               <StatusBadge tone={item.required ? 'warning' : 'neutral'}>{item.required ? copy.required : copy.optional}</StatusBadge>
             </li>
           )

@@ -131,6 +131,36 @@ AuditAction = Literal[
     "vendorUpdated",
     "vendorRemoved",
     "transparencyChanged",
+    # Role scoping (phase 11, AUTH-2).
+    "collegeCreated",
+    "collegeUpdated",
+    "collegeDeleted",
+    "programCollegeChanged",
+    "scopeChanged",
+    "instructorAssigned",
+    # Privacy (phase 11, slice 2).
+    "personalDataExported",
+    "notificationPreferencesChanged",
+    # Reporting (phase 11, slice 4).
+    "dataExported",
+    # Workflow completions (phase 11, slice 5).
+    "kpiUpdated",
+    "kpiRetired",
+    "kpiRestored",
+    "courseFileReopened",
+    "outcomeEdited",
+    "termSaved",
+    "termDeleted",
+    # Risk register (phase 11, slice 7).
+    "riskAdded",
+    "riskUpdated",
+    "riskFindingLinked",
+    "riskFindingUnlinked",
+    # Strategy (phase 11, slice 7).
+    "goalAdded",
+    "goalUpdated",
+    "goalKpiLinked",
+    "goalKpiUnlinked",
 ]
 
 

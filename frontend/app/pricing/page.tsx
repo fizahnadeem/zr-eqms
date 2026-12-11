@@ -1,4 +1,5 @@
 import { Check, Minus } from 'lucide-react'
+import { BrandMark } from '@/components/shared/brand-mark'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -26,7 +27,8 @@ export default async function PricingPage() {
     <div className="min-h-dvh bg-background text-foreground">
       <header className="border-b border-border">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4">
-          <p className="font-semibold">
+          <p className="flex items-center gap-2 font-semibold">
+            <BrandMark className="size-6" />
             {dict.shell.productName} <span className="text-muted-foreground">{dict.shell.productLabel}</span>
           </p>
           <Link href="/sign-in" className="text-sm font-medium underline-offset-4 hover:underline">

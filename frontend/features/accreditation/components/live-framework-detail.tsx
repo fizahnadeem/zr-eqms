@@ -103,7 +103,7 @@ export function LiveFrameworkDetail({ frameworkId }: { frameworkId: string }) {
           <SelfStudyEditor frameworkId={framework.id} criteria={framework.criteria} />
         </TabsContent>
         <TabsContent value="review" className="pt-6">
-          <MockReview criteria={criteria} />
+          <MockReview frameworkId={frameworkId} />
         </TabsContent>
       </Tabs>
     </div>

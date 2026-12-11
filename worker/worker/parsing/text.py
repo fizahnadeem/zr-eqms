@@ -2,8 +2,10 @@
 
 Identifier stripping (rule 3.5) happens here, before text is stored or ever sent to a model, so every later
 step (chunks, retrieval, quotes) sees only redacted text. It removes identifiers with a recognisable shape:
-emails, phone numbers, national ID and account numbers, and names that follow a title (Dr., الدكتور).
-Other names are not detected; see docs/features/evidence.md.
+emails, phone numbers, national ID and account numbers, names that follow a title (Dr., الدكتور), and since
+phase 11 names on labelled lines ("Prepared by:", "Name:", "إعداد:", "الاسم:") and in signature blocks (a name
+next to a signature rule or a "Signature" line). It is rule-based: other names are not detected. The measured
+recall and the limits are in docs/evaluation/redaction.md.
 """
 
 import re
@@ -47,6 +49,38 @@ _NAMES: tuple[re.Pattern[str], ...] = (
     ),
 )
 
+# Phase 11: labels that introduce a person's name on the rest of the line, in English and Arabic.
+_LABELS_EN = (
+    r"(?:prepared|approved|reviewed|checked|verified|submitted|compiled|written|authored|signed|endorsed|"
+    r"recommended|presented|issued|recorded|minuted|chaired|attested)\s+by"
+    r"|name(?:\s+of\s+(?:the\s+)?[a-z]+)?|full\s+name|student\s+name|faculty\s+name|instructor|lecturer"
+    r"|course\s+(?:instructor|coordinator|teacher)|signatory|signature|signed|minute\s+taker|secretary|chair(?:person)?"
+)
+_LABELS_AR = (
+    r"إعداد|اعداد|أعده|أعدّه|أعدها|من\s+إعداد|إعتماد|اعتماد|اعتمده|راجعه|مراجعة|المراجع|تدقيق|دققه|مقدم\s+من"
+    r"|مقدمة\s+من|الاسم|اسم\s+[ء-ي]+|الاسم\s+الكامل|التوقيع|توقيع|الموقع|مدرس\s+المقرر|أستاذ\s+المقرر"
+    r"|منسق\s+المقرر|المحاضر|أمين\s+السر|مقرر\s+الجلسة|رئيس\s+الجلسة"
+)
+_LABEL_LINE = re.compile(
+    rf"^(?P<label>\s*(?:{_LABELS_EN}|{_LABELS_AR})\s*[:：\-–]\s*)(?P<value>.+)$", re.IGNORECASE | re.MULTILINE
+)
+# A value that names a body, not a person, stays: committees, councils, offices.
+_BODY_WORDS = re.compile(
+    r"\b(?:council|committee|board|department|office|cell|unit|faculty\s+of|college|university|senate|centre|center|"
+    r"directorate|deanship|programme|program|team|management|administration)\b"
+    r"|مجلس|لجنة|اللجنة|قسم|عمادة|وحدة|إدارة|ادارة|مكتب|مركز|كلية|جامعة|الجامعة|فريق|برنامج",
+    re.IGNORECASE,
+)
+_PERSON_EN = re.compile(
+    r"^(?:[A-Z][a-zA-Z'\-]+\.?|[A-Z]\.)(?:\s+(?:[A-Z][a-zA-Z'\-]+\.?|[A-Z]\.|bin|binti|al-|Al-|ibn)){0,4}$"
+)
+_PERSON_AR = re.compile(r"^[ء-ي]+(?:\s+[ء-ي]+){0,4}$")
+# A signature rule (underscores, dots or dashes) or a line that only says "Signature".
+_SIGNATURE_RULE = re.compile(
+    r"^\s*(?:[_.\-–—]{5,}|signature|signed|التوقيع|توقيع)\s*[:：]?\s*[_.\-–—]*\s*$", re.IGNORECASE
+)
+_TRAILING = re.compile(r"\s*(?:[,;(\[]|\bon\b|\bdated?\b|\bat\b|بتاريخ|في\s+\d).*$", re.IGNORECASE)
+
 _ARABIC = re.compile("[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff]")
 _LATIN = re.compile("[A-Za-z\u00c0-\u024f]")
 
@@ -87,6 +121,36 @@ def normalize(text: str) -> str:
     return _BLANK_LINES.sub("\n\n", "\n".join(lines)).strip()
 
 
+def _looks_like_person(value: str) -> bool:
+    value = value.strip().strip(".")
+    if not value or any(char.isdigit() for char in value) or _BODY_WORDS.search(value) or "[" in value:
+        return False
+    return bool(_PERSON_EN.match(value) or _PERSON_AR.match(value))
+
+
+def _labelled(match: re.Match[str]) -> str:
+    value = match.group("value")
+    name = _TRAILING.sub("", value).strip()
+    if not _looks_like_person(name):
+        return match.group(0)
+    # The label consumed the spaces before the value, so the name is the start of it; what follows it stays.
+    return f"{match.group('label')}[name]{value[len(name) :]}"
+
+
+def _signature_blocks(text: str) -> tuple[str, int]:
+    """A person's name on the line just before or after a signature rule (or a bare "Signature" line)."""
+    lines = text.split("\n")
+    count = 0
+    for index, line in enumerate(lines):
+        if not _SIGNATURE_RULE.match(line):
+            continue
+        for near in (index - 1, index + 1):
+            if 0 <= near < len(lines) and _looks_like_person(lines[near]) and len(lines[near].split()) >= 2:
+                lines[near] = "[name]"
+                count += 1
+    return "\n".join(lines), count
+
+
 def redact(text: str) -> tuple[str, int]:
     total = 0
     for pattern, replacement in _IDENTIFIERS:
@@ -95,6 +159,11 @@ def redact(text: str) -> tuple[str, int]:
     for name_pattern in _NAMES:
         text, count = name_pattern.subn(lambda match: f"{match.group('title').rstrip()} [name]", text)
         total += count
+    before = text
+    text = _LABEL_LINE.sub(_labelled, text)
+    total += sum(1 for a, b in zip(before.split("\n"), text.split("\n"), strict=True) if a != b)
+    text, count = _signature_blocks(text)
+    total += count
     return text, total
 
 

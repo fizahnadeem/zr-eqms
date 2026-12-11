@@ -1,6 +1,6 @@
 export const enDashboard = {
   title: 'Dashboard',
-  description: 'Your KPIs, open findings and actions, readiness and deadlines.',
+  description: 'Your KPIs, open findings and actions, readiness, attainment and deadlines.',
   readiness: {
     title: 'Accreditation readiness',
     description: 'Weighted score across all criteria of the selected framework.',
@@ -8,6 +8,7 @@ export const enDashboard = {
     score: 'Readiness score',
     criteriaMet: '{met} of {total} criteria met',
     breakdown: 'Breakdown by standard',
+    awaitingReview: '{count} AI result(s) waiting for a person to review',
   },
   attention: {
     title: 'Needs your attention',
@@ -30,15 +31,17 @@ export const enDashboard = {
   },
   comparison: {
     title: 'Program comparison',
-    description: 'Average PLO attainment for the current term.',
+    description: 'Average PLO attainment per programme, from all imported marks.',
     attainment: 'Attainment',
+    noMarks: 'No marks imported yet: {programs}',
   },
   deadlines: {
     title: 'Upcoming deadlines and visits',
-    description: 'Submission dates and external visits in the next months.',
+    description: 'Audits, external visits, actions due, evidence expiring and surveys closing in the next 90 days.',
     deadline: 'Deadline',
     visit: 'Visit',
     empty: 'No upcoming events.',
+    kinds: { audit: 'Audit', visit: 'External visit', action: 'Action due', expiry: 'Evidence expires', survey: 'Survey closes' },
   },
   insights: {
     title: 'AI insights',

@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { AuditInput, AuditKind, AuditStatus, FindingDetail, QualityAudit } from '@/features/audits/types'
 import { AUDIT_STATUS_TONE, nextAuditStatus } from '@/features/audits/utils'
+import { usePrograms } from '@/features/outcomes/use-programs'
 import { formatDate } from '@/lib/format'
 import { useI18n } from '@/lib/i18n/i18n-context'
 import { RaiseFindingDialog } from './raise-finding-dialog'
@@ -21,7 +22,7 @@ interface AuditListProps {
   onRaised: (finding: FindingDetail) => void
 }
 
-const EMPTY: AuditInput = { title: '', scope: '', kind: 'internal', plannedOn: '', leadName: '' }
+const EMPTY: AuditInput = { title: '', scope: '', kind: 'internal', plannedOn: '', leadName: '', programId: null }
 
 export function AuditList({ audits, canEdit, onPlan, onStatus, onRaised }: AuditListProps) {
   const { dict, format, locale } = useI18n()
@@ -29,6 +30,7 @@ export function AuditList({ audits, canEdit, onPlan, onStatus, onRaised }: Audit
   const [input, setInput] = useState<AuditInput>(EMPTY)
   const [error, setError] = useState<string | undefined>()
   const [raisingFor, setRaisingFor] = useState<QualityAudit | null>(null)
+  const programs = usePrograms(canEdit)
 
   async function plan(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -111,6 +113,22 @@ export function AuditList({ audits, canEdit, onPlan, onStatus, onRaised }: Audit
             <FormField id="audit-lead" label={copy.lead}>
               <Input id="audit-lead" value={input.leadName} maxLength={200} onChange={(event) => setInput({ ...input, leadName: event.target.value })} />
             </FormField>
+            {programs.length > 0 && (
+              <FormField id="audit-program" label={copy.program} hint={copy.programHint} className="sm:col-span-2">
+                <NativeSelect
+                  id="audit-program"
+                  value={input.programId ?? ''}
+                  onChange={(event) => setInput({ ...input, programId: event.target.value || null })}
+                >
+                  <option value="">{copy.wholeUniversity}</option>
+                  {programs.map((program) => (
+                    <option key={program.id} value={program.id}>
+                      {program.code} · {program.name}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </FormField>
+            )}
           </div>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <Button type="submit">{copy.plan}</Button>

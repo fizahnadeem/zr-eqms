@@ -22,6 +22,9 @@ class UserOut(CamelModel):
     access_expired: bool
     # Single sign-on (AUTH-3): linked to an identity-provider account. The id itself is never shown.
     sso_linked: bool = False
+    # Role scoping (phase 11): a Dean's college; a Programme Coordinator's programmes.
+    college_id: str | None = None
+    program_ids: list[str] = Field(default_factory=list)
 
 
 class InviteUser(CamelModel):
@@ -48,3 +51,4 @@ class AuditEntryOut(CamelModel):
     actor: str
     action: str
     target: str
+    target_type: str = ""  # phase 11

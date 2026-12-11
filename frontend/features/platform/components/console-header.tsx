@@ -1,5 +1,6 @@
 'use client'
 
+import { BrandMark } from '@/components/shared/brand-mark'
 import { Building2, History, LogOut, Scale } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
@@ -37,7 +38,10 @@ export function ConsoleHeader({ adminName }: { adminName: string }) {
   return (
     <header className="border-b border-border bg-card">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
-        <p className="font-semibold lowercase tracking-tight">{copy.name}</p>
+        <p className="flex items-center gap-2 font-semibold lowercase tracking-tight">
+          <BrandMark className="size-6" />
+          {copy.name}
+        </p>
         <nav aria-label={copy.navLabel} className="order-last w-full sm:order-none sm:w-auto">
           <ul className="flex flex-wrap gap-1">
             {NAV.map((item) => {

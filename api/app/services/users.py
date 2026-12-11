@@ -3,9 +3,11 @@ keeps every query inside the caller's university: another university's user is s
 
 import uuid
 from collections.abc import Mapping
-from datetime import datetime
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import Select, select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,12 +18,12 @@ from app.core.principal import Principal
 from app.core.security import normalize_email
 from app.models import AuditLog, User, UserStatus
 from app.schemas.users import AuditEntryOut, InviteUser, UpdateUser, UserOut
-from app.services import access, audit, billing
+from app.services import access, audit, billing, scoping
 
 AUDIT_PAGE = 200
 
 
-def to_out(user: User, now: datetime) -> UserOut:
+def to_out(user: User, now: datetime, program_ids: list[str] | None = None) -> UserOut:
     return UserOut(
         id=str(user.id),
         name=user.name,
@@ -33,12 +35,15 @@ def to_out(user: User, now: datetime) -> UserOut:
         access_expires_on=access.last_day(user.access_expires_at),
         access_expired=access.is_expired(user.access_expires_at, now),
         sso_linked=user.sso_subject is not None,
+        college_id=str(user.college_id) if user.college_id else None,
+        program_ids=program_ids or [],
     )
 
 
 async def list_users(session: AsyncSession, now: datetime) -> list[UserOut]:
     users = (await session.execute(select(User).order_by(User.name))).scalars().all()
-    return [to_out(user, now) for user in users]
+    programs = await scoping.program_ids_by_user(session)
+    return [to_out(user, now, programs.get(user.id)) for user in users]
 
 
 async def invite(session: AsyncSession, actor: Principal, body: InviteUser, now: datetime) -> User:
@@ -146,9 +151,53 @@ async def _set_end(session: AsyncSession, actor: Principal, user: User, body: Up
     await _audit(session, actor, "accessChanged", user, details)
 
 
-async def audit_entries(session: AsyncSession) -> list[AuditEntryOut]:
-    rows = (await session.execute(select(AuditLog).order_by(AuditLog.created_at.desc()).limit(AUDIT_PAGE))).scalars()
+@dataclass(frozen=True)
+class AuditFilter:
+    """Audit log filters (phase 11, slice 4). Dates are UTC days, inclusive. `before` is the id of the last entry of
+    the previous page: the next page starts after it (newest first)."""
+
+    action: str | None = None
+    actor: str | None = None  # part of the actor's name, any case
+    target_type: str | None = None
+    since: date | None = None
+    until: date | None = None
+    before: uuid.UUID | None = None
+
+
+def _filtered(query: Select[Any], where: AuditFilter) -> Select[Any]:
+    if where.action:
+        query = query.where(AuditLog.action == where.action)
+    if where.actor:
+        escaped = where.actor.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        query = query.where(AuditLog.actor_label.ilike(f"%{escaped}%", escape="\\"))
+    if where.target_type:
+        query = query.where(AuditLog.target_type == where.target_type)
+    if where.since:
+        query = query.where(AuditLog.created_at >= datetime.combine(where.since, time.min, UTC))
+    if where.until:
+        query = query.where(AuditLog.created_at < datetime.combine(where.until + timedelta(days=1), time.min, UTC))
+    return query
+
+
+async def audit_entries(
+    session: AsyncSession, where: AuditFilter | None = None, limit: int = AUDIT_PAGE
+) -> list[AuditEntryOut]:
+    where = where or AuditFilter()
+    query = _filtered(select(AuditLog), where)
+    if where.before is not None:
+        anchor = await session.get(AuditLog, where.before)
+        if anchor is not None:
+            query = query.where(tuple_(AuditLog.created_at, AuditLog.id) < tuple_(anchor.created_at, anchor.id))
+    query = query.order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).limit(limit)
+    rows = (await session.execute(query)).scalars()
     return [
-        AuditEntryOut(id=str(row.id), at=row.created_at, actor=row.actor_label, action=row.action, target=row.target_id)
+        AuditEntryOut(
+            id=str(row.id),
+            at=row.created_at,
+            actor=row.actor_label,
+            action=row.action,
+            target=row.target_id,
+            target_type=row.target_type,
+        )
         for row in rows
     ]

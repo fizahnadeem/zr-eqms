@@ -4,6 +4,9 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import { assistantErrorKey } from '@/features/assistant/api'
+import { AiSuggestion } from '@/features/assistant/components/ai-suggestion'
+import type { AssistantReply } from '@/features/assistant/types'
 import type { CourseFileDetail, ReportDraft } from '@/features/course-files/types'
 import { useI18n } from '@/lib/i18n/i18n-context'
 
@@ -12,6 +15,8 @@ interface CourseReportProps {
   canEdit: boolean
   canApprove: boolean
   onDraft: () => Promise<ReportDraft>
+  /** AI-4: a narrative written by the model from the same figures. Absent when the plan has no AI. */
+  onSuggest?: () => Promise<AssistantReply>
   onSave: (narrative: string, sources: string[]) => Promise<void>
   onApprove: () => Promise<void>
 }
@@ -20,9 +25,11 @@ interface CourseReportProps {
  * CRS-1 report. The draft is built on the server from the course's attainment figures (no language model) and is
  * only a starting point: it is stored when the editor saves it, and approval needs the saved text.
  */
-export function CourseReport({ file, canEdit, canApprove, onDraft, onSave, onApprove }: CourseReportProps) {
+export function CourseReport({ file, canEdit, canApprove, onDraft, onSuggest, onSave, onApprove }: CourseReportProps) {
   const { dict } = useI18n()
   const copy = dict.courseFiles.detail
+  const ai = dict.shell.assistant
+  const [suggestion, setSuggestion] = useState<AssistantReply | null>(null)
   const [narrative, setNarrative] = useState(file.narrative)
   const [sources, setSources] = useState(file.sources)
   const [generated, setGenerated] = useState(false)
@@ -51,6 +58,19 @@ export function CourseReport({ file, canEdit, canApprove, onDraft, onSave, onApp
       setSources(result.sources)
       setGenerated(true)
     })
+
+  async function suggest() {
+    if (!onSuggest) return
+    setBusy(true)
+    try {
+      setSuggestion(await onSuggest())
+    } catch (failure) {
+      const key = assistantErrorKey(failure)
+      toast.error(key === 'noMarks' ? ai.noMarks : key === 'rateLimited' ? ai.rateLimited : key === 'timeout' ? ai.timeout : ai.failed)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <section aria-labelledby="course-report-heading" className="space-y-3">
@@ -81,6 +101,17 @@ export function CourseReport({ file, canEdit, canApprove, onDraft, onSave, onApp
         )}
       </div>
 
+      {suggestion && (
+        <AiSuggestion
+          reply={suggestion}
+          onUse={(text) => {
+            setNarrative(text)
+            setSuggestion(null)
+          }}
+          onDiscard={() => setSuggestion(null)}
+        />
+      )}
+
       {approved && <p className="text-sm text-muted-foreground">{copy.locked}</p>}
       {!approved && (file.requiredRemaining > 0 || file.reportStatus !== 'drafted') && (
         <p className="text-sm text-muted-foreground">{copy.blocked}</p>
@@ -92,6 +123,11 @@ export function CourseReport({ file, canEdit, canApprove, onDraft, onSave, onApp
           <Button variant="outline" disabled={busy} onClick={() => void draft()}>
             {busy ? copy.drafting : copy.draftReport}
           </Button>
+          {onSuggest && (
+            <Button variant="outline" disabled={busy} onClick={() => void suggest()}>
+              {ai.suggest}
+            </Button>
+          )}
           <Button variant="outline" disabled={busy || !dirty} onClick={() => void run(() => onSave(narrative, sources), copy.reportSaved)}>
             {copy.saveReport}
           </Button>

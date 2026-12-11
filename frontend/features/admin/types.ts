@@ -16,6 +16,18 @@ export interface AdminUser {
   accessExpired: boolean
   /** Linked to a university sign-in account (AUTH-3). An administrator can clear the link. */
   ssoLinked?: boolean
+  /** A Dean's college (phase 11, role scoping), or null. */
+  collegeId?: string | null
+  /** A Programme Coordinator's programmes (phase 11, role scoping). */
+  programIds?: string[]
+}
+
+/** A college, which a Dean's scope follows (phase 11, GET /v1/colleges). */
+export interface College {
+  id: string
+  code: string
+  name: string
+  programIds: string[]
 }
 
 /** Every create, update, delete and approval writes one of these (rule 3.4, NFR "every change is audited"). */
@@ -145,6 +157,35 @@ export const AUDIT_ACTIONS = [
   'ssoSignInRefused',
   'ssoEmailMismatch',
   'ssoLinkCleared',
+  // Role scoping (phase 11, AUTH-2).
+  'collegeCreated',
+  'collegeUpdated',
+  'collegeDeleted',
+  'programCollegeChanged',
+  'scopeChanged',
+  'instructorAssigned',
+  // Privacy (phase 11, slice 2).
+  'personalDataExported',
+  'notificationPreferencesChanged',
+  'dataExported',
+  // Workflow completions (phase 11, slice 5).
+  'kpiUpdated',
+  'kpiRetired',
+  'kpiRestored',
+  'courseFileReopened',
+  'outcomeEdited',
+  'termSaved',
+  'termDeleted',
+  // Risk register (phase 11, slice 7).
+  'riskAdded',
+  'riskUpdated',
+  'riskFindingLinked',
+  'riskFindingUnlinked',
+  // Strategy (phase 11, slice 7).
+  'goalAdded',
+  'goalUpdated',
+  'goalKpiLinked',
+  'goalKpiUnlinked',
 ] as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]
@@ -155,6 +196,8 @@ export interface AuditEntry {
   actor: string
   action: AuditAction
   target: string
+  /** Phase 11: the kind of record (user, document, finding…); empty in demo mode. */
+  targetType?: string
 }
 
 /** Phase 9 legal gate, as GET /v1/pilot returns it. */

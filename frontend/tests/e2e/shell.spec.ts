@@ -38,12 +38,12 @@ test.describe('app shell (design 5.5, 5.8)', () => {
     await expect(page.locator('html')).toHaveClass(/dark/)
   })
 
-  test('the AI assistant says it is not available yet, and opens on the end side in RTL', async ({ page }) => {
+  test('signed out, the AI assistant asks to sign in rather than answering, and opens on the end side in RTL', async ({ page }) => {
     await page.goto('/dashboard')
     await page.getByRole('button', { name: 'AI Assistant' }).click()
     const drawer = page.getByRole('dialog')
-    await expect(drawer.getByText('The assistant is not available yet.', { exact: false })).toBeVisible()
-    await expect(drawer.getByRole('button', { name: /\?$/ })).toHaveCount(0)
+    await expect(drawer.getByText('Sign in to ask about your university', { exact: false })).toBeVisible()
+    await expect(drawer.getByRole('button', { name: 'Ask' })).toHaveCount(0)
     const box = await drawer.boundingBox()
     expect(box && box.x + box.width).toBeGreaterThan(1400)
     expect(box?.width).toBeLessThanOrEqual(400)

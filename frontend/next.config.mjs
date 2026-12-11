@@ -1,26 +1,14 @@
 /**
  * Security headers on every response (security review, phase 9). Caddy adds HSTS and the same basics at the edge;
  * these also hold behind the shared platform Caddy and for local `pnpm start`. The app loads nothing from other
- * origins: the API is reached through the same-origin /api proxy. Inline scripts stay allowed because the App
- * Router and the theme script inline them; a nonce-based policy is a follow-up (docs/security).
+ * origins: the API is reached through the same-origin /api proxy.
+ *
+ * Pages get a nonce-based Content-Security-Policy from proxy.ts (O-2, phase 11). Responses that are not pages (the
+ * API proxy and the health probe) get a policy that allows nothing, since they are never meant to render.
  */
-const production = process.env.NODE_ENV === 'production'
-
-const contentSecurityPolicy = [
-  "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${production ? '' : " 'unsafe-eval'"}`,
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
-  "font-src 'self' data:",
-  `connect-src 'self'${production ? '' : ' ws: wss:'}`,
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-].join('; ')
+const apiContentSecurityPolicy = "default-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 const securityHeaders = [
-  { key: 'Content-Security-Policy', value: contentSecurityPolicy },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'X-Frame-Options', value: 'DENY' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
@@ -37,7 +25,10 @@ const nextConfig = {
     unoptimized: true,
   },
   async headers() {
-    return [{ source: '/:path*', headers: securityHeaders }]
+    return [
+      { source: '/:path*', headers: securityHeaders },
+      { source: '/api/:path*', headers: [{ key: 'Content-Security-Policy', value: apiContentSecurityPolicy }] },
+    ]
   },
 }
 

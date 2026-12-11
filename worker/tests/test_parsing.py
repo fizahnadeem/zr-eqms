@@ -135,3 +135,27 @@ def test_corrupt_files_fail_with_a_code_only() -> None:
     with pytest.raises(ParseError) as raised:
         extract_pages(broken)
     assert raised.value.code == "file_unreadable"
+
+
+def test_names_on_labelled_lines_and_in_signature_blocks_are_removed() -> None:
+    """Phase 11: "Prepared by:", "Name:", "إعداد:", signature rules; bodies such as councils stay."""
+    cleaned, count = redact("Prepared by: Sana Iqbal on 2 May 2025\nApproved by: Academic Council")
+    assert cleaned == "Prepared by: [name] on 2 May 2025\nApproved by: Academic Council" and count == 1
+    cleaned, count = redact("Accepted.\n__________\nImran Haider\nDirector of Quality")
+    assert cleaned == "Accepted.\n__________\n[name]\nDirector of Quality" and count == 1
+    arabic, count = redact("إعداد: سارة العتيبي\nاعتماد: مجلس الكلية")
+    assert arabic == "إعداد: [name]\nاعتماد: مجلس الكلية" and count == 1
+    # Figures, codes and dates on labelled lines are never taken for names.
+    for kept in ("Name: CS101 Programming", "Prepared by: QA Office", "Instructor: 3 sections", "الاسم: ٢٠٢٥"):
+        assert redact(kept) == (kept, 0), kept
+
+
+def test_redaction_recall_evaluation() -> None:
+    """The measured recall (docs/evaluation/redaction.md). A drop means a rule broke; a rise, update the doc."""
+    from worker.evalset.redaction import score
+
+    scores = score()
+    assert scores["en"].recall >= 0.78 and scores["ar"].recall >= 0.85
+    assert scores["en"].kept_lost == 0 and scores["ar"].kept_lost == 0  # no committee or figure removed
+    assert set(scores["en"].missed_cases) == {"en-unlabelled", "en-list"}
+    assert set(scores["ar"].missed_cases) == {"ar-unlabelled"}

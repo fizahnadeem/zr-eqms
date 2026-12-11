@@ -25,11 +25,43 @@ export interface Framework {
   criteria: Criterion[]
 }
 
-export interface ReviewFinding {
-  id: string
+/** Mock reviewer (ACC-4, phase 11): GET /v1/frameworks/{id}/mock-review, api/app/schemas/mock_review.py. */
+export type ReviewSeverity = 'major' | 'minor' | 'observation'
+export type ReviewRule =
+  | 'notMet'
+  | 'partlyMet'
+  | 'undecided'
+  | 'noEvidence'
+  | 'expiredEvidence'
+  | 'noNarrative'
+  | 'narrativeDraft'
+  | 'narrativeUncited'
+  | 'verdictWaiting'
+  | 'newEvidence'
+
+export interface ReviewQuestion {
+  rule: ReviewRule
+  severity: ReviewSeverity
+  codes: string[]
+}
+
+export interface MockReviewCriterion {
   criterionId: string
-  severity: 'major' | 'minor' | 'observation'
-  text: string
+  code: string
+  standard: string
+  title: string
+  severity: ReviewSeverity
+  questions: ReviewQuestion[]
+}
+
+export interface MockReviewResult {
+  frameworkId: string
+  criteria: number
+  major: number
+  minor: number
+  observation: number
+  ready: boolean
+  findings: MockReviewCriterion[]
 }
 
 /** An AI verdict for one criterion. It stays a suggestion until a person reviews it (AI-2, AI-3). */

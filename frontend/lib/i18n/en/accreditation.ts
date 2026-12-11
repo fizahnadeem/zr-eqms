@@ -50,6 +50,8 @@ export const enAccreditation = {
     outdated: 'A newer AI verdict arrived. Read it, then decide again.',
     saveFailed: 'The decision was not saved. Try again.',
     noVerdict: 'There is no AI verdict to accept or reject yet.',
+    newEvidence: 'New evidence',
+    newEvidenceNotice: 'Evidence was added or updated since the last AI evaluation. Evaluate again to include it; nothing runs automatically.',
   },
   detail: {
     tabs: {
@@ -100,8 +102,25 @@ export const enAccreditation = {
   },
   review: {
     title: 'Mock reviewer',
-    description: 'Simulates an external reviewer reading the current self-study. Findings are generated from criterion status and open gaps.',
+    description: 'Asks the questions an external reviewer would ask, from the framework’s actual weaknesses: decisions, evidence, expiry dates and the self-study. Rule-based; no AI and nothing is saved.',
     run: 'Run mock review',
+    again: 'Run again',
+    failed: 'The review could not be run. Try again.',
+    allClear: 'No questions: every criterion is met, evidenced and written up.',
+    criteriaChecked: '{count} criteria checked',
+    openCriterion: 'Open {code}',
+    questions: {
+      notMet: 'Your own review marks this criterion as not met. What is the plan, and when will it be met?',
+      partlyMet: 'Your own review marks this criterion as partly met. Which part is missing, and who is closing the gap?',
+      undecided: 'Nobody has decided whether this criterion is met. Who will review it before submission?',
+      noEvidence: 'No accepted evidence is linked. Which document shows that this criterion is met?',
+      expiredEvidence: 'Linked evidence has expired: {codes}. Is there a current version?',
+      noNarrative: 'The self-study has no section for this criterion. How will you explain it to the reviewer?',
+      narrativeDraft: 'The self-study section is still a draft. Who approves it?',
+      narrativeUncited: 'The self-study section cites no evidence code. Which documents back its claims?',
+      verdictWaiting: 'An AI verdict is waiting for a person’s decision. Has someone checked it?',
+      newEvidence: 'Evidence changed after the last AI evaluation. Does the verdict still hold?',
+    },
     running: 'Reviewing...',
     findings: 'Findings',
     severity: {

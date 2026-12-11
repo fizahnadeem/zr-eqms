@@ -16,7 +16,7 @@ from app.core.errors import ApiError
 from app.core.permissions import Role
 from app.core.principal import Principal
 from app.models import Finding, FindingEvent, Kpi, KpiValue
-from app.schemas.quality import KpiIn, KpiOut, KpiPoint, KpiValueIn
+from app.schemas.quality import KpiIn, KpiOut, KpiPatch, KpiPoint, KpiValueIn
 from app.services import audit
 
 # Roles that see every KPI on their dashboard; others see the KPIs their role owns.
@@ -83,13 +83,19 @@ def _out(kpi: Kpi, values: list[KpiValue], open_findings: int) -> KpiOut:
         latest=float(latest) if latest is not None else None,
         on_target=on_target(kpi, latest),
         open_findings=open_findings,
+        retired_at=kpi.retired_at,
     )
 
 
-async def list_kpis(session: AsyncSession, principal: Principal, mine: bool = False) -> list[KpiOut]:
+async def list_kpis(
+    session: AsyncSession, principal: Principal, mine: bool = False, include_retired: bool = False
+) -> list[KpiOut]:
+    """Retired KPIs (phase 11) are left out unless asked for, and never on a dashboard (`mine`)."""
     query = select(Kpi).order_by(Kpi.position, Kpi.code)
     if mine and principal.role not in SEE_ALL:
         query = query.where(Kpi.owner_role == principal.role.value)
+    if mine or not include_retired:
+        query = query.where(Kpi.retired_at.is_(None))
     kpis = list((await session.execute(query)).scalars())
     values = await _values(session, [kpi.id for kpi in kpis])
     findings = await _open_findings(session)
@@ -136,10 +142,56 @@ async def create(session: AsyncSession, admin: Principal, body: KpiIn, now: date
     return kpi
 
 
+async def update(session: AsyncSession, admin: Principal, kpi_id: uuid.UUID, body: KpiPatch) -> None:
+    """Phase 11: edit the definition. Past values stay as recorded; on-target is worked out again from them."""
+    kpi = await _get(session, kpi_id)
+    changes: dict[str, dict[str, str]] = {}
+    fields = body.model_dump(exclude_unset=True, exclude_none=True)
+    for field, value in fields.items():
+        new = _money(value) if field == "target" else (value.strip() if isinstance(value, str) else value)
+        old = getattr(kpi, field)
+        if new != old:
+            changes[KpiPatch.model_fields[field].alias or field] = {"from": str(old), "to": str(new)}
+            setattr(kpi, field, new)
+    if not changes:
+        return
+    await session.flush()
+    await audit.record(
+        session,
+        "kpiUpdated",
+        university_id=admin.university_id,
+        actor_id=admin.user_id,
+        actor_label=admin.name,
+        target_type="kpi",
+        target_id=kpi.code,
+        details={k: v for k, v in changes.items() if k != "name"} | ({"name": "changed"} if "name" in changes else {}),
+    )
+
+
+async def set_retired(session: AsyncSession, admin: Principal, kpi_id: uuid.UUID, retired: bool, now: datetime) -> None:
+    """Retire (no new values, off the lists) or bring back a KPI. Its values and findings stay."""
+    kpi = await _get(session, kpi_id)
+    if (kpi.retired_at is not None) == retired:
+        return
+    kpi.retired_at = now if retired else None
+    await session.flush()
+    await audit.record(
+        session,
+        "kpiRetired" if retired else "kpiRestored",
+        university_id=admin.university_id,
+        actor_id=admin.user_id,
+        actor_label=admin.name,
+        target_type="kpi",
+        target_id=kpi.code,
+    )
+
+
 async def record_value(
     session: AsyncSession, editor: Principal, kpi_id: uuid.UUID, body: KpiValueIn, now: datetime
 ) -> None:
     kpi = await _get(session, kpi_id)
+    if kpi.retired_at is not None:
+        raise ApiError(409, "kpi_retired")
     period, value = body.period.strip(), _money(body.value)
     if not period:
         raise ApiError(422, "invalid_request", ["period"])

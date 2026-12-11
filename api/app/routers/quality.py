@@ -7,7 +7,8 @@ The public survey routes (no session) are in routers/public_surveys.py."""
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.permissions import Right
 from app.core.plans import Feature
@@ -28,7 +29,9 @@ from app.schemas.quality import (
     FindingSummary,
     KpiIn,
     KpiOut,
+    KpiPatch,
     KpiValueIn,
+    OwnerOption,
     SectionIn,
     SectionOut,
     SectionSummary,
@@ -39,6 +42,7 @@ from app.schemas.quality import (
 )
 from app.services import findings as findings_service
 from app.services import kpis as kpis_service
+from app.services import scope as scope_service
 from app.services import self_study as self_study_service
 from app.services import surveys as surveys_service
 
@@ -122,9 +126,13 @@ async def survey_results(survey_id: uuid.UUID, principal: CurrentPrincipal) -> S
 
 
 @router.get("/kpis", response_model=list[KpiOut], response_model_by_alias=True, dependencies=QUALITY)
-async def list_kpis(principal: CurrentPrincipal, mine: bool = False) -> list[KpiOut]:
+async def list_kpis(
+    principal: CurrentPrincipal,
+    mine: bool = False,
+    include_retired: Annotated[bool, Query(alias="includeRetired")] = False,
+) -> list[KpiOut]:
     async with tenant_session(principal.university_id) as session:
-        return await kpis_service.list_kpis(session, principal, mine)
+        return await kpis_service.list_kpis(session, principal, mine, include_retired)
 
 
 @router.post("/kpis", status_code=201, response_model=KpiOut, response_model_by_alias=True, dependencies=QUALITY)
@@ -132,6 +140,28 @@ async def create_kpi(body: KpiIn, admin: Administrator, current: Now) -> KpiOut:
     async with tenant_session(admin.university_id) as session:
         kpi = await kpis_service.create(session, admin, body, current)
         return await kpis_service.kpi_out(session, kpi.id)
+
+
+@router.patch("/kpis/{kpi_id}", response_model=KpiOut, response_model_by_alias=True, dependencies=QUALITY)
+async def update_kpi(kpi_id: uuid.UUID, body: KpiPatch, admin: Administrator) -> KpiOut:
+    """Phase 11: edit name, category, direction, target, frequency or owner role. Audited as kpiUpdated."""
+    async with tenant_session(admin.university_id) as session:
+        await kpis_service.update(session, admin, kpi_id, body)
+        return await kpis_service.kpi_out(session, kpi_id)
+
+
+@router.post("/kpis/{kpi_id}/retire", response_model=KpiOut, response_model_by_alias=True, dependencies=QUALITY)
+async def retire_kpi(kpi_id: uuid.UUID, admin: Administrator, current: Now) -> KpiOut:
+    async with tenant_session(admin.university_id) as session:
+        await kpis_service.set_retired(session, admin, kpi_id, True, current)
+        return await kpis_service.kpi_out(session, kpi_id)
+
+
+@router.post("/kpis/{kpi_id}/restore", response_model=KpiOut, response_model_by_alias=True, dependencies=QUALITY)
+async def restore_kpi(kpi_id: uuid.UUID, admin: Administrator, current: Now) -> KpiOut:
+    async with tenant_session(admin.university_id) as session:
+        await kpis_service.set_retired(session, admin, kpi_id, False, current)
+        return await kpis_service.kpi_out(session, kpi_id)
 
 
 @router.post("/kpis/{kpi_id}/values", response_model=KpiOut, response_model_by_alias=True, dependencies=QUALITY)
@@ -142,6 +172,18 @@ async def record_kpi_value(kpi_id: uuid.UUID, body: KpiValueIn, editor: Editor, 
 
 
 # --- Audits, findings and actions ---
+
+
+async def _finding_source_scope(session: AsyncSession, principal: Principal, body: FindingIn) -> None:
+    """A finding from an audit follows the audit's programme; from a KPI or a survey it is university-wide (open
+    to everyone with the right)."""
+    program_id = None
+    if body.source == "audit":
+        try:
+            program_id = await scope_service.program_of_audit(session, uuid.UUID(body.source_id))
+        except ValueError:
+            program_id = None
+    (await scope_service.load(session, principal)).check_record(program_id)
 
 
 @router.get("/audits", response_model=list[AuditOut], response_model_by_alias=True, dependencies=QUALITY)
@@ -155,6 +197,7 @@ async def list_audits(principal: CurrentPrincipal) -> list[AuditOut]:
 )
 async def plan_audit(body: AuditIn, editor: Editor, current: Now) -> list[AuditOut]:
     async with tenant_session(editor.university_id) as session:
+        (await scope_service.load(session, editor)).check_record(body.program_id)
         await findings_service.plan_audit(session, editor, body, current)
         return await findings_service.list_audits(session)
 
@@ -162,6 +205,9 @@ async def plan_audit(body: AuditIn, editor: Editor, current: Now) -> list[AuditO
 @router.patch("/audits/{audit_id}", response_model=list[AuditOut], response_model_by_alias=True, dependencies=QUALITY)
 async def set_audit_status(audit_id: uuid.UUID, body: AuditStatusIn, editor: Editor) -> list[AuditOut]:
     async with tenant_session(editor.university_id) as session:
+        (await scope_service.load(session, editor)).check_record(
+            await scope_service.program_of_audit(session, audit_id)
+        )
         await findings_service.set_audit_status(session, editor, audit_id, body.status)
         return await findings_service.list_audits(session)
 
@@ -177,6 +223,7 @@ async def list_findings(principal: CurrentPrincipal) -> list[FindingSummary]:
 )
 async def raise_finding(body: FindingIn, editor: Editor, current: Now) -> FindingOut:
     async with tenant_session(editor.university_id) as session:
+        await _finding_source_scope(session, editor, body)
         finding = await findings_service.raise_finding(session, editor, body, current)
         return await findings_service.finding_out(session, finding.id, current.date())
 
@@ -190,6 +237,9 @@ async def get_finding(finding_id: uuid.UUID, principal: CurrentPrincipal, curren
 @router.patch("/findings/{finding_id}", response_model=FindingOut, response_model_by_alias=True, dependencies=QUALITY)
 async def update_finding(finding_id: uuid.UUID, body: FindingPatch, editor: Editor, current: Now) -> FindingOut:
     async with tenant_session(editor.university_id) as session:
+        (await scope_service.load(session, editor)).check_record(
+            await scope_service.program_of_finding(session, finding_id)
+        )
         await findings_service.update_finding(session, editor, finding_id, body, current)
         return await findings_service.finding_out(session, finding_id, current.date())
 
@@ -203,6 +253,9 @@ async def update_finding(finding_id: uuid.UUID, body: FindingPatch, editor: Edit
 )
 async def add_action(finding_id: uuid.UUID, body: ActionIn, editor: Editor, current: Now) -> FindingOut:
     async with tenant_session(editor.university_id) as session:
+        (await scope_service.load(session, editor)).check_record(
+            await scope_service.program_of_finding(session, finding_id)
+        )
         await findings_service.add_action(session, editor, finding_id, body, current)
         return await findings_service.finding_out(session, finding_id, current.date())
 
@@ -212,6 +265,9 @@ async def add_action(finding_id: uuid.UUID, body: ActionIn, editor: Editor, curr
 )
 async def close_finding(finding_id: uuid.UUID, body: CloseIn, approver: Approver, current: Now) -> FindingOut:
     async with tenant_session(approver.university_id) as session:
+        (await scope_service.load(session, approver)).check_record(
+            await scope_service.program_of_finding(session, finding_id)
+        )
         await findings_service.close(session, approver, finding_id, body.note, current)
         return await findings_service.finding_out(session, finding_id, current.date())
 
@@ -221,8 +277,18 @@ async def close_finding(finding_id: uuid.UUID, body: CloseIn, approver: Approver
 )
 async def reopen_finding(finding_id: uuid.UUID, body: CloseIn, approver: Approver, current: Now) -> FindingOut:
     async with tenant_session(approver.university_id) as session:
+        (await scope_service.load(session, approver)).check_record(
+            await scope_service.program_of_finding(session, finding_id)
+        )
         await findings_service.reopen(session, approver, finding_id, body.note, current)
         return await findings_service.finding_out(session, finding_id, current.date())
+
+
+@router.get("/action-owners", response_model=list[OwnerOption], response_model_by_alias=True, dependencies=QUALITY)
+async def action_owners(editor: Editor) -> list[OwnerOption]:
+    """Phase 11: accounts an action can be given to (not suspended), id and name only."""
+    async with tenant_session(editor.university_id) as session:
+        return await findings_service.owner_options(session)
 
 
 @router.get("/actions", response_model=list[ActionOut], response_model_by_alias=True, dependencies=QUALITY)
@@ -234,6 +300,9 @@ async def list_actions(principal: CurrentPrincipal, current: Now) -> list[Action
 @router.patch("/actions/{action_id}", response_model=FindingOut, response_model_by_alias=True, dependencies=QUALITY)
 async def update_action(action_id: uuid.UUID, body: ActionPatch, editor: Editor, current: Now) -> FindingOut:
     async with tenant_session(editor.university_id) as session:
+        (await scope_service.load(session, editor)).check_record(
+            await scope_service.program_of_action(session, action_id)
+        )
         await findings_service.update_action(session, editor, action_id, body, current)
         action = await findings_service.action_finding(session, action_id)
         return await findings_service.finding_out(session, action, current.date())

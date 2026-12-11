@@ -22,6 +22,8 @@ def user_text(request: LlmRequest[OutputT], nonce: str | None = None) -> str:
     parts: list[str] = []
     if request.criterion:
         parts.append(f"CRITERION (from the accreditation framework):\n{request.criterion}")
+    if request.question:
+        parts.append(f"QUESTION (from a signed-in person at the university):\n{request.question.replace(marker, '')}")
     if request.candidates:
         lines = "\n".join(f"{c.ref}: {c.text}" for c in request.candidates)
         parts.append(f"CANDIDATE CRITERIA (return only these references):\n{lines}")

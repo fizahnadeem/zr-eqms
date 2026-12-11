@@ -14,6 +14,7 @@ import { weightTotal } from '@/features/academics/utils'
 import type { CourseOffering } from '@/features/outcomes/types'
 import { apiRequest } from '@/lib/api/browser-client'
 import { usePermissions } from '@/lib/hooks/use-permissions'
+import { useScope } from '@/lib/hooks/use-scope'
 import { useI18n } from '@/lib/i18n/i18n-context'
 
 interface PanelProps {
@@ -27,6 +28,9 @@ export function RubricsPanel({ courses, rubrics, onChanged }: PanelProps) {
   const { dict, format } = useI18n()
   const copy = dict.academics.rubrics
   const { canEdit } = usePermissions()
+  // Phase 11: rubrics follow their course; change buttons only for courses in the caller's scope.
+  const { changesCourse } = useScope()
+  const editableCourses = courses.filter((course) => changesCourse(course.id))
   const [courseId, setCourseId] = useState('')
   const [editing, setEditing] = useState<Rubric | 'new' | null>(null)
   const shown = courseId ? rubrics.filter((rubric) => rubric.courseId === courseId) : rubrics
@@ -37,7 +41,7 @@ export function RubricsPanel({ courses, rubrics, onChanged }: PanelProps) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <p className="max-w-2xl text-sm text-muted-foreground">{copy.description}</p>
-        {canEdit && (
+        {canEdit && editableCourses.length > 0 && (
           <Button size="sm" onClick={() => setEditing('new')}>
             <Plus aria-hidden="true" className="size-4" />
             {copy.add}
@@ -71,7 +75,7 @@ export function RubricsPanel({ courses, rubrics, onChanged }: PanelProps) {
                       {rubric.courseCode} · {format(copy.updatedBy, { name: rubric.updatedBy })}
                     </p>
                   </div>
-                  {canEdit && (
+                  {canEdit && changesCourse(rubric.courseId) && (
                     <Button size="sm" variant="outline" onClick={() => setEditing(rubric)}>
                       {dict.academics.edit}
                       <span className="sr-only">: {rubric.title}</span>
@@ -113,9 +117,9 @@ export function RubricsPanel({ courses, rubrics, onChanged }: PanelProps) {
       )}
       {editing && (
         <RubricDialog
-          courses={courses}
+          courses={editing === 'new' ? editableCourses : courses}
           rubric={editing === 'new' ? null : editing}
-          initialCourse={courseId || courses[0].id}
+          initialCourse={editableCourses.find((c) => c.id === courseId)?.id ?? editableCourses[0]?.id ?? courses[0].id}
           onClose={() => setEditing(null)}
           onChanged={onChanged}
         />

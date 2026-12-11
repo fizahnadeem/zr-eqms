@@ -1,5 +1,6 @@
 'use client'
 
+import { BrandMark } from '@/components/shared/brand-mark'
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { usePathname } from 'next/navigation'
 import { useI18n } from '@/lib/i18n/i18n-context'
@@ -24,8 +25,9 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
         collapsed ? 'w-16' : 'w-64',
       )}
     >
-      <div className="flex h-14 items-center gap-2 border-b border-border px-4">
-        <span className="truncate font-semibold lowercase tracking-tight">{dict.shell.productName}</span>
+      <div className={cn('flex h-14 items-center gap-2 border-b border-border', collapsed ? 'justify-center px-2' : 'px-4')}>
+        <BrandMark className="size-6" />
+        <span className={cn('truncate font-semibold lowercase tracking-tight', collapsed && 'sr-only')}>{dict.shell.productName}</span>
         {!collapsed && (
           <span className="rounded-sm border border-border px-1.5 py-px font-mono text-[10px] tracking-wider text-muted-foreground uppercase">
             {dict.shell.productLabel}

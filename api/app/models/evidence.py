@@ -27,6 +27,7 @@ class Document(IdMixin, TenantMixin, CreatedAtMixin, Base):
     title: Mapped[str] = mapped_column(String(300))
     type: Mapped[str] = mapped_column(String(30))
     program: Mapped[str] = mapped_column(String(200))
+    program_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))  # phase 11; empty: university-wide
     owner_name: Mapped[str] = mapped_column(String(200))
     expires_on: Mapped[date | None] = mapped_column(Date)
     # The expiry date a reminder was sent for (migration 0006, services/reminders.py).

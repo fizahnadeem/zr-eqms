@@ -48,9 +48,28 @@ All of these need a session with the Administer right (`qaDirector` or `universi
 | `GET` | `/v1/users` | none | `200 UserOut[]`, sorted by name | |
 | `POST` | `/v1/users` | `{"email","name","role","program"?,"accessExpiresOn"?}` | `201 UserOut` (`status: "invited"`). An invitation email is sent and `userInvited` is audited. An External Reviewer without `accessExpiresOn` gets 30 days. | `409 email_unavailable` (any university), `422 invalid_request`, `422 access_end_invalid` (past, or more than 90 days ahead for a reviewer) |
 | `PATCH` | `/v1/users/{id}` | `{"role"?, "status"?: "active"\|"suspended", "accessExpiresOn"?: "YYYY-MM-DD"\|null}` | `200 UserOut`. Audited as `roleChanged`, `accountSuspended`, `accountReactivated` or `accessChanged` (`from`, `to`). Suspension ends open sessions. `null` removes the end date; omitted keeps it. Becoming an External Reviewer without an end applies 30 days. | `404 not_found`, `409 cannot_change_self`, `422 invalid_request`, `422 access_end_required` (reviewer without an end), `422 access_end_invalid` |
-| `GET` | `/v1/audit-log` | none | `200 AuditEntryOut[]`, the latest 200, newest first | |
+| `GET` | `/v1/audit-log` | query: `action`, `actor` (part of the name, any case; `%` and `_` are literal), `targetType`, `from`, `to` (UTC days, inclusive), `before` (id of the previous page's last entry), `limit` (1-200, default 200) | `200 AuditEntryOut[]` (`{"id","at","actor","action","target","targetType"}`), newest first. A page shorter than `limit` is the last. | `422`, `403` |
+| `POST` | `/v1/exports/{dataset}` | `dataset`: `users` or `audit-log`; for `audit-log` the same query filters as above (CSRF) | `200 text/csv` attachment, UTF-8 with BOM, formula-like cells prefixed with `'`. Users: `name,email,role,status,last_active,access_expires_on,sso_linked`. Audit log: `at,actor,action,target_type,target`, up to 50,000 rows. Audits `dataExported` (`dataset`, `rows`). Administer right. | `422`, `403` |
 
-`UserOut` is `{"id","name","email","role","program","status","lastActive","accessExpiresOn","accessExpired","ssoLinked"}`. `accessExpiresOn` is the last day of access, inclusive (UTC), or null. Access errors carry `"fields":["accessExpiresOn"]`. `AuditEntryOut` is `{"id","at","actor","action","target"}`. Both match `frontend/features/admin/types.ts`.
+`UserOut` is `{"id","name","email","role","program","status","lastActive","accessExpiresOn","accessExpired","ssoLinked","collegeId","programIds"}`. `accessExpiresOn` is the last day of access, inclusive (UTC), or null. Access errors carry `"fields":["accessExpiresOn"]`. `AuditEntryOut` is `{"id","at","actor","action","target"}`. Both match `frontend/features/admin/types.ts`.
+
+### Role scoping (`/v1`, phase 11)
+
+**The scope rule, for every route below and in Outcomes, Course files, Academics, Evidence and Audits.** A Dean works within their college's programmes, a Programme Coordinator within their programmes, Faculty within the courses they teach. QA Directors, University Admins and External Reviewers keep the whole university (External Reviewers stay read-only). A same-university person outside the scope gets `404 not_found`, as if the record did not exist; a missing right stays `403 forbidden`; lists leave out what is out of scope. Records with no programme (a university-wide evidence record, an audit without a programme, a KPI or survey finding) stay open to everyone with the right. The table of who sees what is in `docs/features/auth-and-roles.md`.
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/me/scope` | none | `200 {"whole","programIds","courseIds","seenProgramIds"}`. `whole` is true for whole-university roles; `seenProgramIds` adds, for Faculty, the programmes of the courses they teach. | |
+| `GET` | `/v1/colleges` | none | `200 [{"id","code","name","programIds"}]`, by name | |
+| `POST` | `/v1/colleges` | `{"code","name"}` | `201` the college list. Administer right. Audits `collegeCreated`. | `409 college_code_exists` (`fields: ["code"]`, case ignored), `422`, `403` |
+| `PUT` | `/v1/colleges/{id}` | `{"code","name"}` | `200` the college list. Audits `collegeUpdated`. | `404 college_not_found`, `409 college_code_exists`, `403` |
+| `DELETE` | `/v1/colleges/{id}` | none | `204`. Its programmes and Deans keep no college. Audits `collegeDeleted`. | `404 college_not_found`, `403` |
+| `PUT` | `/v1/programs/{id}/college` | `{"collegeId": id \| null}` | `204`. Administer right. Audits `programCollegeChanged`. | `404 program_not_found`, `404 college_not_found`, `403` |
+| `PUT` | `/v1/users/{id}/scope` | Dean: `{"collegeId": id \| null}`; Programme Coordinator: `{"programIds": [id, …]}` (100 at most, replaces the list) | `200 UserOut`. Administer right. Audits `scopeChanged`. | `404 not_found`, `404 college_not_found`, `404 program_not_found`, `422 scope_not_applicable` (any other role), `403` |
+| `GET` | `/v1/instructors` | none | `200 [{"id","name"}]`: active or invited accounts with a teaching role (Faculty, Programme Coordinator, Dean, QA Director), by name. Id and name only. Review right. | `403` |
+| `PUT` | `/v1/courses/{id}/instructor` | `{"userId": id \| null}` | `204`. Review right, and the course in scope. Sets `instructorId` and the course's instructor name. Audits `instructorAssigned`. | `404 course_not_found`, `404 user_not_found`, `422 instructor_role`, `404 not_found` (out of scope), `403` |
+
+`UserOut` gains `collegeId` and `programIds`. `CourseOut` (Outcomes) gains `instructorId`. `EvidenceOut` gains `programId` and `canChange`; `POST /v1/evidence` takes an optional form field `programId` (a programme the caller sees, else `404 not_found`; unknown: `404 program_not_found`). Audits take an optional `programId` and return it.
 
 ### Evidence (`/v1/evidence`, phase 4)
 
@@ -85,9 +104,10 @@ Allowed files are PDF, DOCX, XLSX, JPG/JPEG, PNG and TIF/TIFF, up to `MAX_UPLOAD
 | --- | --- | --- | --- | --- |
 | `GET` | `/v1/frameworks` | none | `200 FrameworkOut[]`: `{"id","code","name","body","version","importedOn","criteriaCount","criteria":[CriterionOut]}` | |
 | `GET` | `/v1/frameworks/{id}` | none | `200 FrameworkOut` | `404 framework_not_found` |
+| `GET` | `/v1/frameworks/{id}/mock-review` | none | `200 MockReviewOut` (phase 11, ACC-4): `{"frameworkId","criteria","major","minor","observation","ready","findings":[{"criterionId","code","standard","title","severity","questions":[{"rule","severity","codes"}]}]}`. Rule codes: `notMet`, `partlyMet`, `undecided`, `noEvidence`, `expiredEvidence` (`codes` names the records), `noNarrative`, `narrativeDraft`, `narrativeUncited`, `verdictWaiting`, `newEvidence`. Findings are criteria with at least one question, most serious first; counts are criteria by their most serious question; `ready` means no major. Computed per request, nothing stored, not audited. Any signed-in user. | `404 framework_not_found` |
 | `POST` | `/v1/frameworks/{id}/evaluate` | none | `202 {"queued","alreadyRunning"}`: one `evaluate_criterion` job per criterion not already queued or running. Audits `evaluationRequested`. Needs the Review right. | `404`, `403 forbidden` |
 
-`CriterionOut`: `{"id","code","standard","title","weight","status","evidenceIds","awaitingReview","evaluating"}`. `status` is the final status of the latest human review, `unclear` until there is one. `evidenceIds` are the codes of accepted evidence links. `awaitingReview` is true when an AI verdict is newer than the latest review.
+`CriterionOut`: `{"id","code","standard","title","weight","status","evidenceIds","awaitingReview","evaluating","newEvidence"}`. `newEvidence` (phase 11) is true when the criterion has an AI verdict and, since the latest one, an evidence link was accepted or a linked document's new version finished processing; it never starts an evaluation. `status` is the final status of the latest human review, `unclear` until there is one. `evidenceIds` are the codes of accepted evidence links. `awaitingReview` is true when an AI verdict is newer than the latest review.
 
 The import format is described in `docs/features/accreditation.md`.
 
@@ -104,11 +124,28 @@ Any signed-in user reads; evaluations and reviews need the Review right (QA Dire
 - `VerdictOut`: `{"id","status","suggestedStatus","verified","quote","rationale","confidence","evidenceId","evidenceTitle","page","sourceText","passages","provider","model","createdAt"}`. `status` is after the quote check; `suggestedStatus` is what the model said. `sourceText` is the stored chunk the quote was checked against.
 - `ReviewOut`: `{"id","decision","finalStatus","aiStatus","note","reviewer","reviewerRole","verdictId","at"}`, newest first.
 
+### Dashboard (`/v1/dashboard`, phase 11)
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/dashboard` | none | `200 {"readiness":[{"frameworkId","name","version","score","met","total","awaitingReview","standards":[{"standard","score","met","total"}]}],"trend":[{"term","attainment","programs"}],"target","programs":[{"programId","code","name","attainment"\|null,"plosAttained","plos"}],"deadlines":[{"date","kind":"audit"\|"visit"\|"action"\|"expiry"\|"survey","title","href"}]}`. Anyone signed in. Readiness weights met 1, partly met 0.5. Trend and programmes need the `outcomes` feature and follow the caller's scope; audits, actions and surveys in deadlines need `quality`. Deadlines: the next 90 days, 12 at most. | `401` |
+
 ### AI usage (`/v1/ai`, phase 5)
 
 | Method | Path | Request | Response | Errors |
 | --- | --- | --- | --- | --- |
 | `GET` | `/v1/ai/usage` | none | `200 {"since","rows":[{"task","provider","model","calls","failures","inputTokens","outputTokens","averageLatencyMs"}]}` for the last 30 days. Needs the Administer right. | `403` |
+
+### AI assistant and drafting (`/v1/assistant`, phase 11)
+
+Plan feature `ai`; CSRF on both; 30 calls per person per hour. Nothing is stored: the request travels to the worker over Postgres NOTIFY and the answer comes back the same way (`docs/features/assistant.md`). Token counts go to `llm_usage` (tasks `assist`, `draft`).
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `POST` | `/v1/assistant/ask` | `{"question" (3-1000),"locale":"en"\|"ar"}` | `200 AssistantReply`. Anyone signed in; only university-wide evidence and evidence of programmes in the caller's scope is searched. | `402 plan_required`, `422`, `429 rate_limited`, `502 assistant_failed`, `504 assistant_timeout` |
+| `POST` | `/v1/assistant/draft` | `{"kind":"selfStudy","criterionId","locale"}` or `{"kind":"courseReport","courseId","locale"}` | `200 AssistantReply`, never saved. Edit right. The course must be in scope; the course report also needs the `outcomes` feature. | `402`, `403`, `404 not_found`, `409 no_marks`, `422`, `429`, `502`, `504` |
+
+- `AssistantReply`: `{"status":"answered"|"drafted"|"no_evidence"|"unsupported"|"rejected","text","sources":[{"code","label","quote"}],"dropped","model","suggestion":true}`. `unsupported`: no citation matched a document word for word, so `text` is empty. `rejected`: a narrative used a number not in the figures, so `text` is empty. `dropped`: citations or codes removed by the check.
 
 ### Delete my data (`/v1/me`, phase 6)
 
@@ -117,6 +154,14 @@ Any signed-in user, for themselves only (EVD-3). See `docs/features/settings.md`
 | Method | Path | Request | Response | Errors |
 | --- | --- | --- | --- | --- |
 | `POST` | `/v1/me/deletion` | none (CSRF header) | `200 {"requestedAt","completedAt","backupsClearBy","documentsDeleted","filesDeleted"}`. Carried out at once: the documents the caller created (with versions, text, vectors, links and verdicts) and their files are deleted, their name is replaced by "Deleted user" in the audit log, reviews and version uploader, and the account and its sessions are deleted. The session cookie is cleared, a confirmation email is sent, and `deletionRequested` is audited with counts only. `backupsClearBy` is the time plus `BACKUP_RETENTION_DAYS` (3). | `409 last_administrator` (the only active QA Director or University Admin), `403 csrf_invalid`, `401` |
+
+Since phase 11 (same router, CSRF on writes):
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `POST` | `/v1/me/export` | none (CSRF header: the export writes an audit entry) | `200 {"exportedAt","university","profile":{"name","email","role","status","program","createdAt","lastLoginAt","accessExpiresAt","notificationPrefs"},"documents":[{"code","title","type","program","createdAt","versions"}],"reviews":[{"criterion","decision","finalStatus","aiStatus","note","createdAt"}],"auditEntries":[{"at","action","targetType","targetId"}],"notes":[…]}`. The caller's own data only; no files, no extracted text, no audit details. Audits `personalDataExported` with counts. | `403 csrf_invalid`, `401` |
+| `GET` | `/v1/me/notification-preferences` | none | `200 {"evidenceExpiry","auditDue","earlyWarnings","weeklyDigest"}` (booleans; defaults on, except `earlyWarnings`) | `401` |
+| `PUT` | `/v1/me/notification-preferences` | the same four booleans | `200` the saved choices. Audits `notificationPreferencesChanged` with the changed keys, only when something changed. | `422`, `403 csrf_invalid` |
 
 ### Notifications (`/v1/notifications`, phase 10)
 
@@ -128,14 +173,20 @@ The top bar's bell, for the signed-in person. Computed on request, stored nowher
 
 ### Outcomes (`/v1`, phase 7)
 
-Everyone in the university can read these. Mapping and marks need the Edit right. Importing a programme needs the Administer right. Attainment figures are exact fractions rounded half up to one decimal; `null` means no marks yet. Method and import formats: `docs/features/outcomes.md`.
+Everyone in the university can read these, within their scope (phase 11, see Role scoping). Mapping and marks need the Edit right and the course in scope. Importing a programme needs the Administer right. Attainment figures are exact fractions rounded half up to one decimal; `null` means no marks yet. Method and import formats: `docs/features/outcomes.md`.
 
 | Method | Path | Request | Response | Errors |
 | --- | --- | --- | --- | --- |
 | `GET` | `/v1/programs` | none | `200 [{"id","code","name","courseCount"}]` | |
-| `GET` | `/v1/programs/{id}` | none | `200 ProgramDetail`: `{"id","code","name","passThreshold","peos":[{"code","statement"}],"plos":[PloOut],"courses":[CourseOut],"trend":[{"term","attainment","plos"}]}`. `PloOut` is `{"id","code","statement","bloom","target","peos","attainment","attained"}`. `CourseOut` is `{"id","code","title","term","instructor","clos":[CloOut],"ploAttainment","lastImport","marksRows","students"}`. `CloOut` is `{"id","code","statement","target","contributions","students","attainment","attained"}`. | `404 program_not_found` |
+| `GET` | `/v1/programs/{id}` | none | `200 ProgramDetail`: `{"id","code","name","passThreshold","peos":[{"id","code","statement"}],"plos":[PloOut],"courses":[CourseOut],"trend":[{"term","startsOn","attainment","plos"}]}`. `PloOut` is `{"id","code","statement","bloom","target","peos","attainment","attained"}`. `CourseOut` is `{"id","code","title","term","instructor","clos":[CloOut],"ploAttainment","lastImport","marksRows","students"}`. `CloOut` is `{"id","code","statement","target","contributions","students","attainment","attained"}`. | `404 program_not_found` |
 | `POST` | `/v1/programs` | the programme import JSON (`docs/features/outcomes.md`) | `201 ProgramDetail`. Creates a course file for each course. Audits `programImported`. | `409 program_exists`, `422 invalid_request`, `403` |
 | `PUT` | `/v1/clos/{cloId}/plos/{ploId}` | `{"level":0..3}` (0 removes the link) | `204`. Audits `mappingChanged` with `from` and `to`. | `404 outcome_not_found` (also for a PLO of another programme), `403` |
+| `PATCH` | `/v1/peos/{id}` | `{"statement"}` (phase 11) | `200 ProgramDetail`. Edit right and the programme in scope. Audits `outcomeEdited` with the changed fields. | `404 outcome_not_found`, `422`, `403` |
+| `PATCH` | `/v1/plos/{id}` | `{"statement"?,"target"?: 1..100}` (phase 11) | `200 ProgramDetail`. Edit right and the programme in scope. Audits `outcomeEdited`; a target change records `from` and `to`. Codes, Bloom levels and mappings are not changed here. | `404 outcome_not_found`, `422`, `403` |
+| `PATCH` | `/v1/clos/{id}` | `{"statement"?,"target"?: 1..100}` (phase 11) | `200 ProgramDetail`. Edit right and the course in scope. Audits `outcomeEdited`. | `409 course_file_locked` (the course file is approved: reopen it first), `404`, `422`, `403` |
+| `GET` | `/v1/terms` | none | `200 [{"name","startsOn","endsOn","courses"}]` (phase 11): terms named by courses the caller sees, plus dated terms with no course yet; ordered by start date, undated last. Trends order terms by these dates. | |
+| `PUT` | `/v1/terms/{name}` | `{"startsOn","endsOn"?}` | `200` the term list. Administer right. Audits `termSaved`. | `422 invalid_request` (`endsOn` not after `startsOn`, or a name over 40 characters), `403` |
+| `DELETE` | `/v1/terms/{name}` | none | `200` the term list. Removes the dates only. Administer right. Audits `termDeleted`. | `404 term_not_found`, `403` |
 | `POST` | `/v1/courses/{id}/marks` | `{"csv"}` (2 MB at most) | `201 {"rows","students","course":CourseOut}`. Replaces the course's marks in one transaction. Audits `marksImported` with counts. | `422 invalid_marks` with `fields: ["row:<line>:<reason>"]`, `422 no_rows`, `422 too_many_rows`, `404 course_not_found`, `409 course_file_locked`, `403` |
 
 ### Course files (`/v1/course-files`, phase 7)
@@ -145,8 +196,9 @@ Everyone in the university can read these. Mapping and marks need the Edit right
 | Method | Path | Request | Response | Errors |
 | --- | --- | --- | --- | --- |
 | `GET` | `/v1/course-files` | none | `200 [{"id","code","title","term","program","instructor","itemsDone","itemsTotal","requiredRemaining","reportStatus"}]` | |
-| `GET` | `/v1/course-files/{id}` | none | `200` the summary plus `{"items":[{"key","required","done","doneBy","doneAt"}],"outcomes":CourseOut,"narrative","sources","approvedBy","approvedAt"}` | `404 course_file_not_found` |
-| `PATCH` | `/v1/course-files/{id}/items/{key}` | `{"done"}` | `204`. Audits `courseFileUpdated`. Needs Edit. | `404 checklist_item_not_found`, `409 course_file_locked`, `403` |
+| `GET` | `/v1/course-files/{id}` | none | `200` the summary plus `{"items":[{"key","required","done","doneBy","doneAt","evidenceCode"}],"outcomes":CourseOut,"narrative","sources","approvedBy","approvedAt","reopenedBy","reopenedAt","reopenNote"}` | `404 course_file_not_found` |
+| `PATCH` | `/v1/course-files/{id}/items/{key}` | `{"done"?,"evidenceCode"?}`. `evidenceCode` (phase 11) is `EV-` and 3 to 6 digits, or `""` to remove the link. | `204`. Audits `courseFileUpdated` with the item and, when changed, the evidence code. Needs Edit. | `404 checklist_item_not_found`, `404 evidence_not_found`, `409 course_file_locked`, `422`, `403` |
+| `POST` | `/v1/course-files/{id}/reopen` | `{"note"}` (3 to 1000 characters, phase 11) | `204`. Unlocks an approved file: the report goes back to `drafted` (or `empty`) and needs a new approval. The note is shown on the file. Audits `courseFileReopened` with the note's length only. Needs Approve and the course in scope. | `409 course_file_not_approved`, `422`, `403` |
 | `PUT` | `/v1/course-files/{id}/report` | `{"narrative","sources"?}` | `204`. The status becomes `drafted`, or `empty` if the text is empty. Audits `courseReportSaved`. Needs Edit. | `409 course_file_locked`, `422`, `403` |
 | `POST` | `/v1/course-files/{id}/report/draft` | `{"locale":"en"\|"ar"}` | `200 {"narrative","sources"}`: fixed sentences filled with the course's figures. No AI is used, and nothing is stored. Needs Edit. | `404`, `403` |
 | `POST` | `/v1/course-files/{id}/report/approve` | none | `204`. Locks the checklist, the report and the course's marks. Audits `courseReportApproved`. Needs Approve. | `409 required_items_remaining`, `409 report_not_saved`, `409 course_file_locked`, `403` |
@@ -219,13 +271,16 @@ Everyone in the university can read these. Recording values needs the Edit right
 
 | Method | Path | Request | Response | Errors |
 | --- | --- | --- | --- | --- |
-| `GET` | `/v1/kpis?mine=true\|false` | none | `200 [KpiOut]`. `KpiOut` is `{"id","code","name","category","unit","direction","target","frequency","ownerRole","values":[{"period","value","note","recordedBy","recordedAt"}],"latest","onTarget","openFindings"}`. With `mine=true` only KPIs whose `ownerRole` is the caller's role, except that QA Director and University Admin get all. | |
+| `GET` | `/v1/kpis?mine=true\|false&includeRetired=true\|false` | none | `200 [KpiOut]`. `KpiOut` is `{"id","code","name","category","unit","direction","target","frequency","ownerRole","values":[{"period","value","note","recordedBy","recordedAt"}],"latest","onTarget","openFindings","retiredAt"}`. With `mine=true` only KPIs whose `ownerRole` is the caller's role, except that QA Director and University Admin get all. Retired KPIs (phase 11) are left out unless `includeRetired=true`, and always with `mine=true`. | |
+| `PATCH` | `/v1/kpis/{id}` | `{"name"?,"category"?,"direction"?,"target"?,"frequency"?,"ownerRole"?}` (phase 11) | `200 KpiOut`. The code and the unit stay. Administer right. Audits `kpiUpdated` with `from` and `to` for each field (a name change is recorded as changed, without the text). | `404 kpi_not_found`, `422`, `403` |
+| `POST` | `/v1/kpis/{id}/retire` | none | `200 KpiOut`. Keeps the history; no new values. Administer right. Audits `kpiRetired`. | `404`, `403` |
+| `POST` | `/v1/kpis/{id}/restore` | none | `200 KpiOut`. Audits `kpiRestored`. | `404`, `403` |
 | `POST` | `/v1/kpis` | `{"code","name","category":"teaching"\|"research"\|"students"\|"governance","unit":"percent"\|"number"\|"ratio","direction":"higher"\|"lower","target","frequency":"monthly"\|"termly"\|"annual","ownerRole"}` | `201 KpiOut`. The code is stored upper case. Audits `kpiCreated`. | `409 kpi_exists`, `422`, `403` |
-| `POST` | `/v1/kpis/{id}/values` | `{"period","value","note"?}` | `200 KpiOut`. Replaces the period's value if there is one. Adds a `kpiMeasured` step to every open finding raised from this KPI. Audits `kpiValueRecorded` with the previous value. | `404 kpi_not_found`, `422`, `403` |
+| `POST` | `/v1/kpis/{id}/values` | `{"period","value","note"?}` | `200 KpiOut`. Replaces the period's value if there is one. Adds a `kpiMeasured` step to every open finding raised from this KPI. Audits `kpiValueRecorded` with the previous value. | `404 kpi_not_found`, `409 kpi_retired`, `422`, `403` |
 
 ### Audits, findings and actions (`/v1`, phase 8)
 
-Everyone in the university can read these. Writes need the Edit right, except close and reopen, which need the Approve right. The cycle and its rules: `docs/features/audits.md`.
+Everyone in the university can read these. Writes need the Edit right, except close and reopen, which need the Approve right. Since phase 11 an audit may name a programme (`programId`); changes to that audit, its findings and their actions need the programme in scope (see Role scoping). The cycle and its rules: `docs/features/audits.md`.
 
 | Method | Path | Request | Response | Errors |
 | --- | --- | --- | --- | --- |
@@ -236,13 +291,26 @@ Everyone in the university can read these. Writes need the Edit right, except cl
 | `POST` | `/v1/findings` | `{"source":"audit"\|"kpi"\|"survey","sourceId","severity":"major"\|"minor"\|"observation","statement"}` | `201 FindingOut`, with the next code (F-001, …). Audits `findingRaised`. | `404 source_not_found`, `422`, `403` |
 | `GET` | `/v1/findings/{id}` | none | `200 FindingOut`: `{"id","code","severity","statement","status","source":{"type","id","label","target","latest","onTarget","measuredSinceRaised"},"rootCause","verificationNote","raisedBy","createdAt","closedBy","closedAt","actions":[ActionOut],"events":[{"kind","detail","actor","at"}]}`. The KPI fields of `source` are null for other sources. `events` is the history, oldest first. | `404 finding_not_found` |
 | `PATCH` | `/v1/findings/{id}` | `{"rootCause"?,"severity"?}` | `200 FindingOut`. Audits `findingUpdated`. | `409 finding_closed`, `404`, `403` |
-| `POST` | `/v1/findings/{id}/actions` | `{"title","ownerName","dueOn"}` | `201 FindingOut`. Audits `actionAdded`. | `409 finding_closed`, `404`, `422`, `403` |
+| `POST` | `/v1/findings/{id}/actions` | `{"title","ownerId"?,"ownerName"?,"dueOn"}`: an `ownerId` (phase 11) links an active account, whose name becomes the label and who gets reminder emails; otherwise `ownerName` is a typed label | `201 FindingOut`. Audits `actionAdded`. | `404 owner_not_found` (unknown or suspended account), `409 finding_closed`, `404`, `422`, `403` |
+| `GET` | `/v1/action-owners` | none | `200 [{"id","name"}]` (phase 11): the university's accounts that are not suspended, by name. Edit right. | `403` |
 | `POST` | `/v1/findings/{id}/close` | `{"note"}` | `200 FindingOut`. Audits `findingClosed`. | `409 actions_open` (none planned, or not all done), `409 effectiveness_not_shown` (KPI finding with no on-target value recorded after it was raised), `409 finding_closed`, `403` |
 | `POST` | `/v1/findings/{id}/reopen` | `{"note"}` | `200 FindingOut`. Audits `findingReopened`. | `409 finding_not_closed`, `403` |
-| `GET` | `/v1/actions` | none | `200 [ActionOut]`. `ActionOut` is `{"id","findingId","findingCode","title","ownerName","dueOn","status":"todo"\|"inProgress"\|"done","evidenceCode","completionNote","completedBy","completedAt","overdue"}`. | |
-| `PATCH` | `/v1/actions/{id}` | `{"status"?,"evidenceCode"?,"completionNote"?}` | `200 FindingOut` of the action's finding. Audits `actionCompleted` when it becomes done, otherwise `actionUpdated`. | `409 evidence_required` (done without an evidence code), `404 evidence_not_found`, `409 finding_closed`, `404 action_not_found`, `422`, `403` |
+| `GET` | `/v1/actions` | none | `200 [ActionOut]`. `ActionOut` is `{"id","findingId","findingCode","title","ownerName","ownerId","dueOn","status":"todo"\|"inProgress"\|"done","evidenceCode","completionNote","completedBy","completedAt","overdue"}`. | |
+| `PATCH` | `/v1/actions/{id}` | `{"status"?,"evidenceCode"?,"completionNote"?,"ownerId"?}` (a new owner is reminded again) | `200 FindingOut` of the action's finding. Audits `actionCompleted` when it becomes done, otherwise `actionUpdated`. | `409 evidence_required` (done without an evidence code), `404 evidence_not_found`, `409 finding_closed`, `404 action_not_found`, `422`, `403` |
 
 Since phase 10 (REG-1) the list holds only the framework versions the Super Admin switched on for the university, from its allocated regulators. Universities cannot import: `POST /v1/frameworks` answers `405`. Framework versions are imported per regulator in the console (`POST /v1/platform/regulators/{id}/frameworks`) or by `app.cli import-framework FILE --regulator CODE`.
+
+### Risk register (`/v1/risks`, phase 11)
+
+RSK-1. Plan feature `quality` (`402 feature_not_in_plan` otherwise). Everyone in the university reads; writes need the Edit right. Risks are university-wide (no programme scope). Rules: `docs/features/audits.md`.
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/risks` | none | `200 [RiskOut]`: closed last, then highest score, then code. `RiskOut` is `{"id","code","title","description","category","likelihood","impact","score","level","ownerName","ownerId","mitigation","status","reviewOn","reviewDue","findings":[{"id","code","statement","status"}],"createdBy","createdAt","updatedAt"}`. `score` = likelihood × impact; `level` is `low` (1-4), `medium` (5-9), `high` (10-14) or `critical` (15-25); `reviewDue` is true when `reviewOn` has come and the risk is not closed. | |
+| `POST` | `/v1/risks` | `{"title","description"?,"category","likelihood":1-5,"impact":1-5,"ownerId"?,"ownerName"?,"mitigation"?,"reviewOn"?}`; `category` is `academic`, `compliance`, `operational`, `financial`, `reputational` or `strategic`; an owner (`ownerId` of an account that is not suspended, or a typed `ownerName`) is required | `201 RiskOut` with the next code (R-001, …), status `open`. Audits `riskAdded` (category, score). | `404 owner_not_found`, `422`, `403` |
+| `PATCH` | `/v1/risks/{id}` | any of the create fields, plus `"status"` (`open`, `mitigating`, `accepted`, `closed`) and `"clearReviewOn": true` | `200 RiskOut`. Audits `riskUpdated` with from/to for likelihood, impact, status and category, the names of changed text fields, the review date and the new score; nothing when nothing changed. | `404 risk_not_found`, `404 owner_not_found`, `422`, `403` |
+| `PUT` | `/v1/risks/{id}/findings/{findingId}` | none | `200 RiskOut`. Linking twice is harmless. Audits `riskFindingLinked` (finding code). | `404 risk_not_found`, `404 finding_not_found`, `403` |
+| `DELETE` | `/v1/risks/{id}/findings/{findingId}` | none | `200 RiskOut`. Audits `riskFindingUnlinked`. | `404 link_not_found`, `404 risk_not_found`, `403` |
 
 ### Governance and vendors (`/v1/governance`, phase 10)
 
@@ -283,6 +351,18 @@ Gated by `GOVERNANCE_FEATURE` (`api/app/core/plans.py`; the quality plans today)
 | `DELETE` | `/v1/governance/vendors/{id}` | none | `204`. Approve right. Audits `vendorRemoved`. | `404` |
 | `GET` | `/v1/governance/transparency` | none | `200 {"enabled","contact","slug","updatedBy","updatedAt"}` (off until an administrator switches it on) | |
 | `PUT` | `/v1/governance/transparency` | `{"enabled","contact"}`; a contact email is required to switch on | `200` as GET. Administer right. Audits `transparencyChanged` (whether it is on and whether the contact changed, never the address). | `422`, `403` |
+
+### Strategy (`/v1/governance/strategy`, phase 11)
+
+GOV-1, under the governance gate (`402 plan_required` without it). Everyone signed in reads; writes need the Edit right. University-wide. Rules: `docs/features/governance.md`.
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/governance/strategy` | none | `200 [GoalOut]`, active goals first, then by code. `GoalOut` is `{"id","code","title","description","ownerName","ownerId","startsOn","endsOn","status":"active"\|"achieved"\|"dropped","kpis":[{"id","code","name","unit","direction","target","latest","latestPeriod","onTarget","retired"}],"onTarget","measured","createdBy","createdAt","updatedAt"}`. `onTarget` counts linked KPIs meeting their target with their latest value; `measured` those with any value; a KPI's `onTarget` is null until it has a value. | |
+| `POST` | `/v1/governance/strategy` | `{"title","description"?,"ownerId"?,"ownerName"?,"startsOn"?,"endsOn"?}`; an owner is required (`ownerId` of an account that is not suspended, or a typed `ownerName`); `endsOn` after `startsOn` | `201 GoalOut` with the next code (G-01, …), status `active`. Audits `goalAdded`. | `404 owner_not_found`, `422`, `403` |
+| `PUT` | `/v1/governance/strategy/{id}` | the create fields plus `"status"` | `200 GoalOut`. Audits `goalUpdated` (status from/to, changed field names); nothing when nothing changed. | `404 goal_not_found`, `404 owner_not_found`, `422`, `403` |
+| `PUT` | `/v1/governance/strategy/{id}/kpis/{kpiId}` | none | `200 GoalOut`. Linking twice is harmless. Audits `goalKpiLinked` (KPI code). | `404 goal_not_found`, `404 kpi_not_found`, `403` |
+| `DELETE` | `/v1/governance/strategy/{id}/kpis/{kpiId}` | none | `200 GoalOut`. Audits `goalKpiUnlinked`. | `404 link_not_found`, `404 goal_not_found`, `403` |
 
 ### Public transparency page (`/v1/public/transparency`, phase 10)
 
@@ -397,7 +477,8 @@ All internal pages sit under the `(app)` route group and read data through `lib/
 | `/kpis` | KPIs | Signed in: `/api/v1/kpis…`. Signed out: empty state |
 | `/governance` (`?tab=minutes`, `policies`, `decisions`, `publicPage`) | Governance | Signed in: `/api/v1/governance/committees`, `…/meetings`, `…/policies`, `…/decisions`, `…/transparency`, `…/people` (Edit right). Signed out: empty state |
 | `/vendors` | Vendors | Signed in: `/api/v1/governance/vendors`, `…/people` (Edit right). Signed out: empty state |
-| `/admin` (`?tab=plan` opens Plan and billing) | Administration (QA Director, University Admin) | Signed in: `/api/v1/users`, `/api/v1/audit-log`, `/api/v1/plan`. Demo: client store (`users`, `auditLog`) |
+| `/admin` (`?tab=plan` opens Plan and billing) | Administration (QA Director, University Admin) | Signed in: `/api/v1/users`, `/api/v1/audit-log` (filters, paging), `/api/v1/exports/*`, `/api/v1/plan`. Demo: client store (`users`, `auditLog`) |
+| `/admin/invoices/[id]/print` | A sent invoice laid out for printing (phase 11) | `/api/v1/plan` |
 | `/settings` | Settings | Profile and university from the session; preferences in the browser |
 
 | `/regulator` | Regulator (every role, read-only) | Signed in: `/api/v1/regulator`, document downloads from `/api/v1/regulator/documents/{id}/file` |
@@ -410,7 +491,6 @@ These are not implemented. They describe the shape a backend should expose once 
 
 | Method | Path | Purpose | Role |
 | --- | --- | --- | --- |
-| `GET` | `/api/admin/exports/{dataset}.csv` | Export `users` or `audit-log` as CSV | QA Director |
 
 Conventions for these endpoints:
 - Errors use the same shape as the implemented route: `{ "error": "<code>" }`, with `fields` for validation errors.

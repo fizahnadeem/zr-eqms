@@ -5,7 +5,7 @@ from typing import Generic, Literal, Protocol, TypeVar
 
 from pydantic import BaseModel
 
-Task = Literal["extract", "evaluate", "embed"]
+Task = Literal["extract", "evaluate", "embed", "assist", "draft"]
 EmbedKind = Literal["document", "query"]
 OutputT = TypeVar("OutputT", bound=BaseModel)
 
@@ -37,6 +37,8 @@ class LlmRequest(Generic[OutputT]):
     output: type[OutputT]
     document: str = ""
     criterion: str | None = None
+    # Phase 11 (AI-4): the signed-in person's question, kept apart from the untrusted passages.
+    question: str | None = None
     passages: tuple[Passage, ...] = ()
     candidates: tuple[Candidate, ...] = ()
     max_output_tokens: int = 1024

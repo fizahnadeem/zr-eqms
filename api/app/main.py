@@ -13,9 +13,11 @@ from app.db.session import dispose_engine
 from app.routers import (
     academics,
     ai,
+    assistant,
     auth,
     course_files,
     criteria,
+    dashboard,
     evidence,
     frameworks,
     governance,
@@ -30,7 +32,10 @@ from app.routers import (
     public_transparency,
     quality,
     regulator,
+    risks,
+    scoping,
     sso,
+    strategy,
     users,
 )
 
@@ -64,10 +69,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(sso.auth_router)
     app.include_router(sso.router)
     app.include_router(users.router)
+    app.include_router(scoping.router)
     app.include_router(evidence.router)
     app.include_router(frameworks.router)
     app.include_router(criteria.router)
     app.include_router(ai.router)
+    app.include_router(dashboard.router)
+    app.include_router(assistant.router)
     app.include_router(me.router)
     app.include_router(notifications.router)
     app.include_router(outcomes.router)
@@ -82,6 +90,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(platform.router)
     app.include_router(public_surveys.router)
     app.include_router(public_transparency.router)
+    app.include_router(risks.router)
+    app.include_router(strategy.router)
 
     # Order: the request log wraps everything, so refused requests are logged too.
     app.add_middleware(ProxySecretMiddleware, secret=settings.proxy_secret.get_secret_value())

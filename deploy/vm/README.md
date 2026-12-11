@@ -4,6 +4,8 @@ The whole EQMS stack on one VM (architecture 2.3): Caddy, web, api, worker, Post
 
 ## Run
 
+On a Windows workstation, `.\deploy\local\eqms.ps1 start` does all of this, seeds one account per role in each demo university and opens the browser: see [docs/LOCAL_TEST_GUIDE.md](../../docs/LOCAL_TEST_GUIDE.md). The steps below are the same by hand.
+
 ```sh
 cd deploy/vm
 cp .env.example .env        # then fill every secret: openssl rand -base64 36
@@ -66,6 +68,8 @@ Email delivery is set by `NOTIFIER`:
 `REAL_DATA_ALLOWED` stays `false` on the demo: the workspace then shows "Synthetic data only" everywhere. Real data needs the steps in `docs/pilot/README.md` (OPERATIONS.md section 9).
 
 `PUBLIC_URL` must be the address users open (for example `https://eqms.localhost:8443` locally), because the emailed link is built from it. `AUTH_REQUIRED=true` makes every app page need a session. Without it the sample workspace opens without signing in.
+
+For a walkthrough of every role, `docker compose run --rm --no-deps migrate python -m app.cli seed-walkthrough` adds `<role>@<slug>.example.edu` for the six roles in each demo university, with scope (a college for the Dean, BSCS for the Coordinator, CS101 for Faculty), and prints the sample survey link. It refuses unless `PUBLIC_URL` is on `localhost` and real data is off, because the addresses are predictable. `stack-crawl-check.mjs --walkthrough` crawls every screen as each of them.
 
 For the stack checks, add `stack.admin@example.edu` (`universityAdmin`), `stack.faculty@example.edu` (`faculty`) and, for evidence, `stack.qa@example.edu` (`qaDirector`) the same way.
 

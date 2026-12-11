@@ -12,7 +12,15 @@ import time
 from typing import Literal, cast
 
 from worker.llm.provider import EmbedKind, EmbedResult, LlmRequest, LlmResult, OutputT, Passage, ProviderError
-from worker.llm.schemas import CriterionMatch, CriterionVerdict, DocumentExtraction, DocumentType
+from worker.llm.schemas import (
+    AssistantAnswer,
+    Citation,
+    CriterionMatch,
+    CriterionVerdict,
+    DocumentExtraction,
+    DocumentType,
+    DraftText,
+)
 
 DEMO_MODEL = "demo-deterministic"
 DEMO_EMBEDDING_MODEL = "demo-hash-768"
@@ -114,6 +122,39 @@ def evaluate(criterion: str, passages: tuple[Passage, ...]) -> CriterionVerdict:
     )
 
 
+def _best_sentences(query: str, passages: tuple[Passage, ...], limit: int) -> list[tuple[str, Passage]]:
+    wanted = keywords(query)
+    scored: list[tuple[int, str, Passage]] = []
+    for passage in passages:
+        for sentence in _sentences(passage.text):
+            score = len(wanted & keywords(sentence))
+            if score:
+                scored.append((score, sentence, passage))
+    scored.sort(key=lambda item: -item[0])
+    return [(sentence, passage) for _, sentence, passage in scored[:limit]]
+
+
+def assist(question: str, passages: tuple[Passage, ...]) -> AssistantAnswer:
+    """Extractive: the passage sentences that share most words with the question, each cited."""
+    best = _best_sentences(question, passages, 2)
+    return AssistantAnswer(
+        answer=" ".join(sentence for sentence, _ in best)[:2000],
+        citations=[Citation(passage=p.ref, quote=sentence[:400]) for sentence, p in best],
+    )
+
+
+def draft_section(criterion: str, passages: tuple[Passage, ...]) -> DraftText:
+    best = _best_sentences(criterion, passages, 3)
+    text = " ".join(f"{sentence} ({p.label.split(' ', 1)[0]})" for sentence, p in best)
+    return DraftText(text=text[:4000], citations=[Citation(passage=p.ref, quote=s[:400]) for s, p in best])
+
+
+def draft_narrative(facts: str) -> DraftText:
+    """The figures as given, one per line: the demo never computes or rounds a number."""
+    lines = [line.strip() for line in facts.splitlines() if line.strip()]
+    return DraftText(text=" ".join(lines)[:4000], citations=[])
+
+
 def embed_text(text: str) -> list[float]:
     vector = [0.0] * DIMENSIONS
     for word in keywords(text):
@@ -139,10 +180,16 @@ class DemoProvider:
         elif request.output is CriterionVerdict and request.criterion:
             passages = request.passages or (Passage(ref="P1", text=request.document),)
             data = evaluate(request.criterion, passages)
+        elif request.output is AssistantAnswer and request.question:
+            data = assist(request.question, request.passages)
+        elif request.output is DraftText and request.criterion:
+            data = draft_section(request.criterion, request.passages)
+        elif request.output is DraftText:
+            data = draft_narrative(request.document)
         else:
             raise ProviderError("demo_unsupported_request", retryable=False)
         output = cast(OutputT, data)
-        prompt = request.instructions + request.document + (request.criterion or "")
+        prompt = request.instructions + request.document + (request.criterion or "") + (request.question or "")
         prompt += "".join(p.text for p in request.passages) + "".join(c.text for c in request.candidates)
         return LlmResult(
             data=output,

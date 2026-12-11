@@ -187,7 +187,7 @@ class FacultyProfileOut(CamelModel):
     workload_limit: float
     advisees: int
     research: list[ResearchItem]
-    courses: list[TaughtCourse]  # offerings whose instructor is this person's name
+    courses: list[TaughtCourse]  # offerings this account teaches (courses.instructor_id)
     updated_at: datetime | None
 
 

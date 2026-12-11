@@ -14,6 +14,7 @@ import { ActionBoard } from './action-board'
 import { AuditList } from './audit-list'
 import { FindingDetail } from './finding-detail'
 import { FindingList } from './finding-list'
+import { RiskRegister } from './risk-register'
 
 /** Audits, findings and actions come only from the university's records (phase 8). */
 export function AuditsView() {
@@ -49,6 +50,7 @@ function LiveAudits() {
           <TabsTrigger value="findings">{copy.tabs.findings}</TabsTrigger>
           <TabsTrigger value="actions">{copy.tabs.actions}</TabsTrigger>
           <TabsTrigger value="audits">{copy.tabs.audits}</TabsTrigger>
+          <TabsTrigger value="risks">{copy.tabs.risks}</TabsTrigger>
         </TabsList>
         <TabsContent value="findings" className="pt-4">
           {data.findings.length === 0 || !data.finding ? (
@@ -75,6 +77,9 @@ function LiveAudits() {
               void data.showRaised(finding)
             }}
           />
+        </TabsContent>
+        <TabsContent value="risks" className="pt-4">
+          <RiskRegister findings={data.findings} canEdit={canEdit} onOpenFinding={(id) => void openFinding(id)} />
         </TabsContent>
       </Tabs>
     </div>

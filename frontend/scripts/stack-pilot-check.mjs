@@ -169,8 +169,8 @@ if (psql(`SELECT count(*) FROM real_data_approvals`) !== '0') fail('an approval 
 step('approval refused on a demo installation, nothing stored')
 
 await page.getByRole('tab', { name: 'Audit log' }).click()
-await page.getByText('Changed when access ends').first().waitFor()
-await page.getByText('Changed when the university’s access ends').first().waitFor()
+await page.locator('tbody').getByText('Changed when access ends').first().waitFor()
+await page.locator('tbody').getByText('Changed when the university’s access ends').first().waitFor()
 if (admin.errors.length) fail(`admin page errors: ${admin.errors.join(' | ')}`)
 step('audit log names the access changes')
 

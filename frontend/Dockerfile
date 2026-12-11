@@ -9,7 +9,9 @@ RUN npm install -g --no-fund --no-audit "$(node -p "require('./package.json').pa
 
 FROM base AS deps
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile
+# Lower concurrency: pnpm 12 on node 26-alpine segfaulted (exit 139) under the default parallel downloads on the
+# Docker Desktop engine (2026-12-11); these settings and a long fetch timeout install reliably on a slow link.
+RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile --network-concurrency=4 --child-concurrency=1 --fetch-timeout=600000
 
 FROM base AS build
 COPY --from=deps /srv/web/node_modules ./node_modules

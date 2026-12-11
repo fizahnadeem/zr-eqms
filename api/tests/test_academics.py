@@ -6,7 +6,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from tests.test_outcomes import CS101, CS201, course, import_program, owner_rows, signed_in
+from tests.test_outcomes import CS101, CS201, course, import_program, owner_rows, scope_to, signed_in, teach
 from tests.world import OWNER_URL, World, needs_database, world
 
 pytestmark = needs_database
@@ -47,6 +47,7 @@ async def program_with_marks(world: World) -> dict[str, Any]:
 async def test_curriculum_versions_go_through_their_steps(world: World) -> None:
     admin, admin_h = await signed_in(world, "a-admin")  # QA Director: Edit and Approve
     program = await import_program(admin, admin_h)
+    await scope_to(world, "a-coordinator", program)
     coordinator, coord_h = await signed_in(world, "a-coordinator")  # Edit, not Approve
     base = f"/v1/programs/{program['id']}/curriculum"
 
@@ -111,6 +112,7 @@ async def test_question_bank_review_and_approval(world: World) -> None:
     admin, admin_h = await signed_in(world, "a-admin")
     program = await import_program(admin, admin_h)
     cs101, cs201 = course(program, "CS101"), course(program, "CS201")
+    await scope_to(world, "a-coordinator", program)
     coordinator, coord_h = await signed_in(world, "a-coordinator")
     body = {"cloId": cs101["clos"][0]["id"], "text": "Define an algorithm.", "bloom": "remember", "marks": 5}
 
@@ -130,7 +132,9 @@ async def test_question_bank_review_and_approval(world: World) -> None:
     approved = await ok(await admin.post(f"{path}/approve", headers=admin_h))
     assert approved["status"] == "approved" and approved["approvedBy"] == "a-admin"
 
-    # Faculty may not edit someone else's question; the author's edit returns it to draft.
+    # Faculty may not edit someone else's question, even in a course they teach; the author's edit returns it
+    # to draft.
+    await teach(world, "a-faculty", cs101["id"])
     faculty, faculty_h = await signed_in(world, "a-faculty")
     assert (await faculty.put(path, json=body, headers=faculty_h)).status_code == 403
     edited = await ok(await coordinator.put(path, json={**body, "bloom": "analyze"}, headers=coord_h))
@@ -190,7 +194,7 @@ async def test_faculty_profiles_belong_to_their_accounts(world: World) -> None:
     mine = await ok(await faculty.get("/v1/faculty/me"))
     assert mine["exists"] is False and mine["workloadLimit"] == 12
 
-    await owner_exec("UPDATE courses SET instructor = 'a-faculty' WHERE id = :id", id=course(program, "CS101")["id"])
+    await teach(world, "a-faculty", course(program, "CS101")["id"])
     profile = {
         "rank": "Assistant Professor",
         "qualification": "PhD Computer Science",
@@ -227,6 +231,7 @@ async def test_faculty_profiles_belong_to_their_accounts(world: World) -> None:
 
 async def test_early_warnings_from_marks_by_pseudonymous_code(world: World) -> None:
     program = await program_with_marks(world)
+    await scope_to(world, "a-coordinator", program)
     coordinator, coord_h = await signed_in(world, "a-coordinator")
     base = f"/v1/programs/{program['id']}/early-warnings"
     result = await ok(await coordinator.get(base))

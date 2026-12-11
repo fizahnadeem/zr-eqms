@@ -1,6 +1,7 @@
 'use client'
 
 import { Check, Minus } from 'lucide-react'
+import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { ErrorState } from '@/components/shared/error-state'
 import { StatusBadge, type StatusTone } from '@/components/shared/status-badge'
@@ -121,6 +122,9 @@ export function PlanPanel() {
                   <TableHead>{copy.columns.status}</TableHead>
                   <TableHead>{copy.columns.due}</TableHead>
                   <TableHead>{copy.columns.paid}</TableHead>
+                  <TableHead>
+                    <span className="sr-only">{copy.columns.print}</span>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -138,6 +142,15 @@ export function PlanPanel() {
                     </TableCell>
                     <TableCell className="tabular-nums">{invoice.dueOn ? formatDate(invoice.dueOn, locale) : '—'}</TableCell>
                     <TableCell className="tabular-nums">{invoice.paidOn ? formatDate(invoice.paidOn, locale) : '—'}</TableCell>
+                    <TableCell>
+                      <Link
+                        href={`/admin/invoices/${invoice.id}/print`}
+                        aria-label={format(copy.printInvoice, { number: invoice.number })}
+                        className="text-sm font-medium text-brand underline-offset-4 hover:underline"
+                      >
+                        {copy.columns.print}
+                      </Link>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>

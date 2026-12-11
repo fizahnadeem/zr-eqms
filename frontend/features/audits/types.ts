@@ -22,6 +22,8 @@ export interface QualityAudit {
   kind: AuditKind
   plannedOn: string
   leadName: string
+  /** Phase 11: the programme audited, or null for a university-wide audit. */
+  programId?: string | null
   status: AuditStatus
   findings: number
   openFindings: number
@@ -33,6 +35,7 @@ export interface AuditInput {
   kind: AuditKind
   plannedOn: string
   leadName: string
+  programId?: string | null
 }
 
 export interface CorrectiveAction {
@@ -41,6 +44,8 @@ export interface CorrectiveAction {
   findingCode: string
   title: string
   ownerName: string
+  /** Phase 11: the owner's account, when linked (reminder emails). */
+  ownerId?: string | null
   dueOn: string
   status: ActionStatus
   evidenceCode: string | null
@@ -103,4 +108,19 @@ export interface FindingInput {
   sourceId: string
   severity: FindingSeverity
   statement: string
+}
+
+/** Phase 11: an account that can own a corrective action (GET /v1/action-owners). */
+export interface OwnerOption {
+  id: string
+  name: string
+}
+
+export interface ActionInput {
+  title: string
+  dueOn: string
+  /** A linked account; its name becomes the label and it gets reminder emails. */
+  ownerId?: string
+  /** A typed name for someone without an account. */
+  ownerName?: string
 }

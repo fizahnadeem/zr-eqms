@@ -24,8 +24,13 @@ process.on('uncaughtException', (e) => {
   process.exit(1)
 })
 
+const state = { evidence: null }
 function cleanup() {
+  if (state.evidence) {
+    execSync(`docker compose exec -T db psql -U postgres -d eqms -qc "DELETE FROM documents WHERE code = '${state.evidence}' AND title LIKE 'Outcomes check evidence%'"`, { cwd: VM })
+  }
   execSync(`docker compose exec -T db psql -U postgres -d eqms -qc "DELETE FROM programs WHERE code = '${CODE}'"`, { cwd: VM })
+  execSync(`docker compose exec -T db psql -U postgres -d eqms -qc "DELETE FROM colleges WHERE code = '${CODE}'"`, { cwd: VM })
 }
 
 function linkFor(email) {
@@ -39,8 +44,9 @@ async function signIn(browser, email) {
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
-  // The refused marks file is a deliberate 422; the browser logs it as a failed resource.
-  page.on('console', (m) => m.type() === 'error' && !m.text().includes('status of 422') && errors.push(m.text()))
+  // Deliberate refusals the browser logs as failed resources: the bad marks file (422), the CLO edit of an approved
+  // file (409) and an unknown evidence code (404).
+  page.on('console', (m) => m.type() === 'error' && !/status of (404|409|422)/.test(m.text()) && errors.push(m.text()))
   const before = linkFor(email)?.at
   await page.goto(`${BASE}/sign-in`)
   await page.getByLabel('Work email').fill(email)
@@ -115,6 +121,8 @@ for (const expected of [/CS101[\s\S]*CLO1[\s\S]*\t5\t\s*60\.0%/, /CS101[\s\S]*CL
 }
 step('CLOs: 60.0 (5), 80.0 (5), 50.0 (4), 66.7 (3), CLO3 "No data" (R1-R4)')
 await page.getByRole('tab', { name: 'Attainment' }).click()
+await page.getByRole('tab', { name: 'Attainment', selected: true }).waitFor()
+await page.getByRole('tabpanel').getByRole('row').filter({ hasText: 'CLO1' }).waitFor({ state: 'detached' })
 const course101 = await page.getByRole('tabpanel').getByRole('row').filter({ hasText: 'CS101' }).innerText()
 const course201 = await page.getByRole('tabpanel').getByRole('row').filter({ hasText: 'CS201' }).innerText()
 if (!/65\.0%[\s\S]*80\.0%/.test(course101) || !/50\.0%[\s\S]*66\.7%/.test(course201)) fail(`course PLO figures: ${course101} | ${course201}`)
@@ -147,12 +155,12 @@ await page.getByRole('button', { name: 'Save report' }).click()
 await page.getByText('Report saved').first().waitFor()
 if (await page.getByRole('button', { name: 'Approve report' }).isEnabled()) fail('approve enabled with required items left')
 for (const item of ['Course outline', 'Weekly lecture plan', 'Attendance record', /Assessment instruments/, /Answer keys/, /Samples of student work/, 'Result sheet', 'CLO attainment analysis']) {
-  await page.getByLabel(item).check()
-  await page.getByLabel(item).locator('xpath=..').getByText(/Done by Stack QA/).waitFor()
+  await page.getByRole('checkbox', { name: item }).check()
+  await page.getByRole('checkbox', { name: item }).locator('xpath=..').getByText(/Done by Stack QA/).waitFor()
 }
 await page.getByRole('button', { name: 'Approve report' }).click()
 await page.getByText(/Approved by Stack QA on .*The file, its report and its marks are locked\./).waitFor()
-if (!(await page.getByLabel('Course outline').isDisabled())) fail('checklist editable after approval')
+if (!(await page.getByRole('checkbox', { name: 'Course outline' }).isDisabled())) fail('checklist editable after approval')
 step('course file: draft from figures, saved, 8 required items done, approved and locked')
 
 await page.getByRole('link', { name: 'Print or save as PDF' }).click()
@@ -173,6 +181,89 @@ const locked = await page.request.post(`${BASE}/api/v1/courses/${page.url().spli
 if (locked.status() !== 409) fail(`marks after approval: ${locked.status()}`)
 step('marks of an approved course are refused (409 course_file_locked)')
 
+// Phase 11, slice 5: a locked CLO, reopening with a note, checklist evidence, outcome edits and term dates.
+const courseFileUrl = `${BASE}/course-files?id=${page.url().split('/').at(-2)}`
+await page.goto(`${BASE}/outcomes`)
+await page.getByLabel('Program', { exact: true }).selectOption({ label: NAME })
+await page.getByRole('tab', { name: 'CLOs' }).click()
+await page.getByRole('button', { name: 'Edit CS101 CLO1' }).click()
+let dialog = page.getByRole('dialog')
+await dialog.getByLabel('Target (%)').fill('65')
+await dialog.getByRole('button', { name: 'Save changes' }).click()
+await dialog.getByText('This course file is approved. An approver must reopen it before its outcomes change.').waitFor()
+await dialog.getByRole('button', { name: 'Cancel' }).click()
+step('editing a CLO of an approved course file is refused with the reason')
+
+await page.goto(courseFileUrl)
+await page.getByRole('button', { name: 'Reopen file' }).click()
+dialog = page.getByRole('dialog')
+await dialog.getByLabel('Why it is reopened').fill('Marks for CS101 were re-checked.')
+await dialog.getByRole('button', { name: 'Reopen file' }).click()
+await page.getByText('Course file reopened.').first().waitFor()
+await page.getByText(/Reopened by Stack QA on .*: Marks for CS101 were re-checked\./).waitFor()
+if (await page.getByRole('checkbox', { name: 'Course outline' }).isDisabled()) fail('checklist still locked after reopening')
+step('approver reopened the file with a note; it is editable again and shows the note')
+
+const evidenceCsrf = (await (await page.request.post(`${BASE}/api/v1/auth/csrf`)).json()).csrfToken
+const uploaded = await page.request.post(`${BASE}/api/v1/evidence`, {
+  headers: { 'x-csrf-token': evidenceCsrf },
+  multipart: {
+    file: { name: 'en-policy.pdf', mimeType: 'application/pdf', buffer: readFileSync(new URL('../evidence/en-policy.pdf', SAMPLES)) },
+    title: `Outcomes check evidence ${CODE}`,
+    type: 'policy',
+    program: 'BS Computer Science',
+    owner: 'QA Office',
+  },
+})
+if (uploaded.status() !== 201) fail(`evidence upload ${uploaded.status()}`)
+const evidenceCode = (await uploaded.json()).id
+state.evidence = evidenceCode
+await page.reload()
+await page.getByRole('button', { name: 'Evidence for Course outline' }).click()
+await page.getByLabel('Evidence for Course outline').fill('EV-999999')
+await page.getByRole('button', { name: 'Save', exact: true }).click()
+await page.getByText('No evidence record EV-999999.').waitFor()
+await page.getByLabel('Evidence for Course outline').fill(evidenceCode)
+await page.getByRole('button', { name: 'Save', exact: true }).click()
+await page.getByText('Evidence linked.').first().waitFor()
+await page.getByRole('link', { name: evidenceCode }).first().waitFor()
+step(`checklist item linked to ${evidenceCode}; an unknown code is refused`)
+
+await page.goto(`${BASE}/outcomes`)
+await page.getByLabel('Program', { exact: true }).selectOption({ label: NAME })
+await page.getByRole('tab', { name: 'CLOs' }).click()
+await page.getByRole('button', { name: 'Edit CS101 CLO1' }).click()
+dialog = page.getByRole('dialog')
+await dialog.getByLabel('Target (%)').fill('65')
+await dialog.getByRole('button', { name: 'Save changes' }).click()
+await page.getByText('CS101 CLO1 saved.').first().waitFor()
+await page.getByRole('tab', { name: 'PLOs' }).click()
+await page.getByRole('button', { name: 'Edit PLO1' }).click()
+dialog = page.getByRole('dialog')
+await dialog.getByLabel('Statement').fill('Apply computing knowledge to solve problems (edited by the check).')
+await dialog.getByRole('button', { name: 'Save changes' }).click()
+await page.getByRole('tabpanel').getByText('Apply computing knowledge to solve problems (edited by the check).').waitFor()
+step('after reopening: CLO target changed to 65%; PLO1 statement edited')
+
+const term = `Term ${CODE}`
+await page.getByRole('tab', { name: 'Terms' }).click()
+await page.getByRole('button', { name: 'Add a term' }).click()
+await page.getByLabel('Term name').fill(term)
+await page.getByLabel('Starts').fill('2031-09-01')
+await page.getByLabel('Ends').fill('2031-08-01')
+await page.getByRole('tabpanel').getByRole('button', { name: 'Save', exact: true }).click()
+await page.getByText('Give a name and a start date; the end must come after the start.').waitFor()
+await page.getByLabel('Ends').fill('2032-01-15')
+await page.getByRole('tabpanel').getByRole('button', { name: 'Save', exact: true }).click()
+await page.getByText(`Dates saved for ${term}.`).first().waitFor()
+const termRows = await page.getByRole('tabpanel').getByRole('row').allInnerTexts()
+const termAt = termRows.findIndex((row) => row.includes(term))
+const firstUndated = termRows.findIndex((row) => row.includes('No dates'))
+if (termAt < 0 || (firstUndated >= 0 && termAt > firstUndated)) fail(`dated terms should come before undated ones:\n${termRows.join('\n')}`)
+await page.getByRole('button', { name: `Remove dates for ${term}` }).click()
+await page.getByText(`Dates removed for ${term}.`).first().waitFor()
+step('term dates: an end before the start is refused; a dated term is listed by date and removed')
+
 // Arabic.
 await qa.context.addCookies([{ name: 'eqms-locale', value: 'ar', url: BASE }])
 await page.goto(`${BASE}/outcomes`)
@@ -185,22 +276,54 @@ step('Arabic: right-to-left, same figures')
 await qa.context.clearCookies({ name: 'eqms-locale' })
 await page.goto(`${BASE}/admin`)
 await page.getByRole('tab', { name: 'Audit log' }).click()
-for (const action of ['Imported a program', 'Imported marks', 'Changed CLO to PLO mapping', 'Saved course report', 'Approved course report']) {
+for (const action of ['Imported a program', 'Imported marks', 'Changed CLO to PLO mapping', 'Saved course report', 'Approved course report', 'Reopened an approved course file', 'Edited an outcome statement or target', 'Set term dates', 'Removed term dates']) {
   await page.getByRole('row').filter({ hasText: action }).first().waitFor()
 }
 step('audit log: programme import, marks, mapping, report saved and approved')
 if (qa.errors.length) fail(`page errors: ${qa.errors.join(' | ')}`)
 
-// Faculty edit but do not approve.
+// Phase 11, role scoping: colleges on the admin screen, and the instructor picker on the Outcomes screen.
+await page.getByRole('tab', { name: 'Colleges' }).click()
+await page.getByLabel('Code').fill(CODE)
+await page.getByLabel('Name', { exact: true }).fill(`College ${CODE}`)
+await page.getByRole('button', { name: 'Add college' }).click()
+await page.getByRole('row').filter({ hasText: `College ${CODE}` }).waitFor()
+await page.getByLabel(`College of ${NAME}`).selectOption({ label: `College ${CODE}` })
+await page.getByText(`Moved ${CODE}.`).waitFor()
+step('colleges: added one and moved the check programme into it')
+const facultyName = execSync(
+  `docker compose exec -T db psql -U postgres -d eqms -tAc "SELECT name FROM users WHERE email = 'stack.faculty@example.edu'"`,
+  { cwd: VM },
+).toString().trim()
+await page.goto(`${BASE}/outcomes`)
+await page.getByLabel('Program', { exact: true }).selectOption({ label: NAME })
+await page.getByRole('tab', { name: 'Instructors' }).click()
+await page.getByLabel('Instructor of CS201').selectOption({ label: facultyName })
+await page.getByText('Saved the instructor of CS201.').waitFor()
+step('instructors: CS201 linked to the faculty account')
+
+// Faculty edit their own courses but do not approve; they do not see courses they do not teach.
 const faculty = await signIn(browser, 'stack.faculty@example.edu')
 await faculty.page.goto(`${BASE}/course-files`)
 await faculty.page.getByRole('listitem').filter({ hasText: CODE }).filter({ hasText: 'CS201' }).getByRole('button', { name: /Open course file/ }).click()
 await faculty.page.getByText('Only QA Directors and Deans can approve course reports.').waitFor()
 if (await faculty.page.getByRole('button', { name: 'Approve report' }).count()) fail('faculty sees Approve')
-if (!(await faculty.page.getByLabel('Course outline').isEnabled())) fail('faculty cannot tick the checklist')
+if (!(await faculty.page.getByRole('checkbox', { name: 'Course outline' }).isEnabled())) fail('faculty cannot tick the checklist')
 step('faculty: can complete the checklist, cannot approve')
+await faculty.page.goto(`${BASE}/course-files`)
+await faculty.page.getByRole('listitem').filter({ hasText: CODE }).filter({ hasText: 'CS201' }).waitFor()
+if (await faculty.page.getByRole('listitem').filter({ hasText: CODE }).filter({ hasText: 'CS101' }).count()) {
+  fail('faculty sees a course they do not teach')
+}
+step('faculty: sees only the course they teach')
 if (faculty.errors.length) fail(`faculty page errors: ${faculty.errors.join(' | ')}`)
 
+if (state.evidence) {
+  const removeCsrf = (await (await page.request.post(`${BASE}/api/v1/auth/csrf`)).json()).csrfToken
+  const removed = await page.request.delete(`${BASE}/api/v1/evidence/${state.evidence}`, { headers: { 'x-csrf-token': removeCsrf } })
+  if (![200, 204].includes(removed.status())) fail(`evidence delete ${removed.status()}`)
+  state.evidence = null
+}
 await browser.close()
 cleanup()
 step(`check programme ${CODE} deleted`)

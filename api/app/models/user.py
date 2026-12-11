@@ -1,7 +1,9 @@
+import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import CheckConstraint, DateTime, String
+from sqlalchemy import CheckConstraint, DateTime, String, text
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, CreatedAtMixin, IdMixin, TenantMixin
@@ -39,3 +41,7 @@ class User(IdMixin, TenantMixin, CreatedAtMixin, Base):
     # Single sign-on (AUTH-3): the identity provider's stable id for this person, linked at their first SSO sign-in
     # with a verified email; unique within the university, cleared only by an administrator.
     sso_subject: Mapped[str | None] = mapped_column(String(255))
+    # Role scoping (phase 11): a Dean's college. Coordinators use user_programs; Faculty courses.instructor_id.
+    college_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    # Phase 11: email choices (services/preferences.py); empty means the defaults.
+    notification_prefs: Mapped[dict[str, bool]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"), default=dict)

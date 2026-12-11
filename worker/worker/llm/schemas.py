@@ -39,3 +39,23 @@ class CriterionVerdict(BaseModel):
     quote: str = Field(max_length=1000)
     rationale: str = Field(max_length=600)
     confidence: float = Field(ge=0, le=1)
+
+
+class Citation(BaseModel):
+    passage: str = Field(max_length=10, description="Reference of the passage quoted, e.g. P2.")
+    # Must appear word for word in that passage; citations that fail the check are dropped (phase 11, AI-4).
+    quote: str = Field(max_length=400)
+
+
+class AssistantAnswer(BaseModel):
+    """AI-4 assistant: a short answer from the university's own evidence, with the passages it rests on."""
+
+    answer: str = Field(max_length=2000, description="Plain answer in the language of the question; empty if none.")
+    citations: list[Citation] = Field(default_factory=list, max_length=6)
+
+
+class DraftText(BaseModel):
+    """AI-4 drafting: a suggested section or narrative for a person to edit. Never saved by itself."""
+
+    text: str = Field(max_length=4000)
+    citations: list[Citation] = Field(default_factory=list, max_length=8)

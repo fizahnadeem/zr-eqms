@@ -1,15 +1,3 @@
-// The dashboard's trend, programme comparison, deadlines, overdue actions and insights come from modules without
-// a backend yet (outcomes phase 7, audits and actions phase 8): all empty until they exist.
-import type { DeadlineEvent, Insight, OverdueAction, ProgramScore, TrendPoint } from '@/features/dashboard/types'
-import { PLO_TARGET } from '@/lib/constants'
-
-export async function getDashboardData() {
-  return {
-    trend: [] as TrendPoint[],
-    target: PLO_TARGET,
-    programs: [] as ProgramScore[],
-    deadlines: [] as DeadlineEvent[],
-    overdueActions: [] as OverdueAction[],
-    insights: [] as Insight[],
-  }
-}
+// The dashboard's live cards read GET /v1/dashboard in the browser (features/dashboard/use-dashboard.ts).
+// Signed out there is no data source, so the page shows the shared empty state.
+export {}

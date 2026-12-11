@@ -5,7 +5,7 @@
 // done. A policy with an unknown evidence code is refused, then saved, approved (review due soon) and published; a
 // decision is recorded; a vendor with old due diligence shows as expired. The administrator turns the public page
 // on: an anonymous visitor sees the published policy and committee with the chair's title and no names; turned off,
-// the page is not found, like an unknown one. Run from frontend/: node scripts/stack-governance-check.mjs.
+// the page is not found, like an unknown one. Phase 11: a strategic goal measured by a sample KPI. Run from frontend/: node scripts/stack-governance-check.mjs.
 // Everything the check created is deleted at the end and the public page setting is restored.
 import './localhost-dns.mjs'
 import { chromium } from '@playwright/test'
@@ -18,6 +18,7 @@ const COMMITTEE = `Check council ${CODE}`
 const POLICY = `Check policy ${CODE}`
 const VENDOR = `Check vendor ${CODE}`
 const ACTION = `Check action ${CODE}`
+const GOAL = `Check goal ${CODE}`
 const MINUTES = `Minutes of the check meeting ${CODE}. The council agreed one action.`
 const FACULTY = 'stack.faculty@example.edu'
 const QA = 'stack.qa@example.edu'
@@ -36,6 +37,7 @@ function cleanup() {
   psql(`DELETE FROM committees WHERE name = '${COMMITTEE}'`)
   psql(`DELETE FROM policies WHERE title = '${POLICY}'`)
   psql(`DELETE FROM vendors WHERE name = '${VENDOR}'`)
+  psql(`DELETE FROM strategic_goals WHERE title = '${GOAL}'`)
   if (before) {
     const [enabled, contact] = before.split('|')
     psql(`UPDATE transparency_settings SET enabled = ${enabled === 't'}, contact = ${contact ? `'${contact}'` : 'NULL'} WHERE university_id = ${UNIVERSITY}`)
@@ -196,6 +198,42 @@ await dialog.getByLabel('Rationale').fill('Needed for the check.')
 await dialog.getByRole('button', { name: 'Save' }).click()
 await page.getByText(/^D-\d{3} saved\.$/).waitFor()
 step('decision recorded')
+
+// 6b. Strategy (phase 11): a goal owned by Stack Faculty, measured by a sample KPI, then achieved.
+const [kpiId, kpiCode, kpiOnTarget] = psql(
+  `SELECT k.id || '|' || k.code || '|' || CASE WHEN (k.direction = 'higher' AND v.value >= k.target) OR (k.direction = 'lower' AND v.value <= k.target) THEN 'on' ELSE 'off' END ` +
+    `FROM kpis k JOIN LATERAL (SELECT value FROM kpi_values WHERE kpi_id = k.id ORDER BY position DESC LIMIT 1) v ON true ` +
+    `WHERE k.university_id = ${UNIVERSITY} AND k.retired_at IS NULL ORDER BY k.code LIMIT 1`,
+).split('|')
+// The check deletes its goal afterwards, so the code comes round again: read only this run's audit rows.
+const goalSince = psql('SELECT now()')
+await page.goto(`${BASE}/governance?tab=strategy`)
+await page.getByRole('button', { name: 'Add goal' }).click()
+dialog = page.getByRole('dialog')
+await dialog.getByLabel('Goal', { exact: true }).fill(GOAL)
+const goalOwner = dialog.getByLabel('Owner', { exact: true })
+await goalOwner.locator('option', { hasText: 'Stack Faculty' }).first().waitFor({ state: 'attached' })
+await goalOwner.selectOption({ label: 'Stack Faculty' })
+await dialog.getByLabel('From').fill(day(-30))
+await dialog.getByLabel('Until').fill(day(700))
+await dialog.getByRole('button', { name: 'Save goal' }).click()
+const added = page.getByText(/^G-\d{2} added\.$/)
+await added.waitFor()
+const goalCode = (await added.innerText()).slice(0, 4)
+const goalCard = page.getByRole('listitem').filter({ hasText: GOAL })
+await goalCard.getByText('Not measured yet: no linked KPI has a value.').waitFor()
+await goalCard.getByLabel('Link a KPI').selectOption(kpiId)
+await goalCard.getByRole('button', { name: 'Link', exact: true }).click()
+await goalCard.getByRole('button', { name: `Unlink ${kpiCode}` }).waitFor()
+await goalCard.getByText(kpiOnTarget === 'on' ? '1 of 1 measured KPIs on target' : '0 of 1 measured KPIs on target').waitFor()
+await goalCard.getByRole('progressbar', { name: `Progress of ${goalCode}` }).waitFor()
+await goalCard.getByRole('button', { name: `Edit ${goalCode}` }).click()
+await page.getByRole('dialog').getByLabel('Status').selectOption('achieved')
+await page.getByRole('dialog').getByRole('button', { name: 'Save goal' }).click()
+await goalCard.getByText('Achieved', { exact: true }).waitFor()
+const goalAudit = psql(`SELECT string_agg(action, ',' ORDER BY created_at) FROM audit_log WHERE target_type = 'strategicGoal' AND target_id = '${goalCode}' AND created_at >= '${goalSince}'`)
+if (goalAudit !== 'goalAdded,goalKpiLinked,goalUpdated') fail(`strategy audit: ${goalAudit}`)
+step(`strategy ${goalCode}: owned by Stack Faculty, measured by ${kpiCode} (${kpiOnTarget} target), achieved; audited`)
 
 // 7. A vendor whose due diligence is more than 12 months old.
 await page.goto(`${BASE}/vendors`)

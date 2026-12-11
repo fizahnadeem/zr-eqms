@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { BrandMark } from '@/components/shared/brand-mark'
 import { SampleNotice } from '@/components/shared/sample-notice'
 import { DevSignIn } from '@/features/auth/components/dev-sign-in'
 import { SignInForm } from '@/features/auth/components/sign-in-form'
@@ -27,8 +28,9 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-background px-4 py-12">
       <div className="w-full max-w-sm space-y-6">
-        <p className="text-center">
-          <span className="font-semibold lowercase tracking-tight">{dict.shell.productName}</span>{' '}
+        <p className="flex items-center justify-center gap-2">
+          <BrandMark className="size-7" />
+          <span className="font-semibold lowercase tracking-tight">{dict.shell.productName}</span>
           <span className="rounded-sm border border-border px-1.5 py-px font-mono text-[10px] tracking-wider text-muted-foreground uppercase">
             {dict.shell.productLabel}
           </span>
