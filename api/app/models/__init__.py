@@ -57,6 +57,7 @@ from app.models.regulator import (
 from app.models.risks import Risk, RiskFinding
 from app.models.scope import College, UserProgram
 from app.models.sso import SsoConfig, SsoDomain, SsoLogin
+from app.models.strategy import StrategicGoal, StrategicGoalKpi
 from app.models.university import University
 from app.models.user import User, UserStatus
 
@@ -119,6 +120,8 @@ __all__ = [
     "SsoConfig",
     "SsoDomain",
     "SsoLogin",
+    "StrategicGoal",
+    "StrategicGoalKpi",
     "Survey",
     "SurveyResponse",
     "TransparencySettings",

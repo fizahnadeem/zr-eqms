@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | Requirement IDs | GOV-1 |
-| Phase | Frontend: 1 (screens), rebuilt in 10 · Backend: 10, slice 4 |
-| Status | Built: committees and members, meetings with minutes and actions, the policy register, the decision log, and the public page per university. Planned, not built: strategy, workflows, report builder (below) |
+| Phase | Frontend: 1 (screens), rebuilt in 10 · Backend: 10, slice 4 · Strategy: 11, slice 7 |
+| Status | Built: committees and members, meetings with minutes and actions, the policy register, the decision log, the public page per university, and since phase 11 strategy (strategic goals measured by KPIs). Planned, not built: workflows, report builder (below) |
 | Plan | Comes with the quality feature (Pro, Enterprise): owner decision, phase 10 |
 
 ## What it includes
@@ -29,11 +29,14 @@
 - **Dashboard**: overdue meeting actions show with the overdue corrective actions, labelled with their committee and linking to the minutes.
 - **Notifications** (the bell): overdue meeting actions for everyone (External Reviewers only from approved minutes); policies whose review is due soon or overdue for the Edit right.
 
+- **Strategy** (phase 11, slice 7; **Strategy** tab): strategic goals (G-01, G-02, …), each with a title, a description, an owner (an account or a typed name), an optional period (from, until; the end after the start) and a status: active, achieved or dropped. Each goal links the KPIs that measure it (the KPI module's own KPIs; linking twice is harmless; unlinking removes only the link). **Progress** is computed on every read: how many linked KPIs meet their target with their latest value, out of those that have a value ("1 of 2 measured KPIs on target", with a bar); a goal with no measured KPI says "Not measured yet". Retired KPIs stay linked and are marked. Active goals come first. Goals cannot be deleted: an achieved or dropped goal stays as the record (the app role has no `DELETE` on the table).
+  Simplest design that covers GOV-1's strategy line: one level of goals measured directly by KPIs. Objectives, initiatives, a yearly review and plan approval are not built; the KPI module keeps the values and targets.
+
 ## Who can do what
 | Right (roles) | May |
 |---|---|
 | Everyone signed in | Read committees, meetings, actions, policies, decisions and the public page settings |
-| Edit (QA Director, Dean, Programme Coordinator, Faculty) | Create and edit committees and members, record meetings and draft minutes, add and edit actions, add policies and draft versions, delete never-approved policies, record and edit decisions |
+| Edit (QA Director, Dean, Programme Coordinator, Faculty) | Create and edit committees and members, record meetings and draft minutes, add and edit actions, add policies and draft versions, delete never-approved policies, record and edit decisions, add and edit strategic goals and link their KPIs |
 | Approve (QA Director, Dean) | Approve minutes and policy versions, publish and unpublish committees and policies, delete committees |
 | Administer (QA Director, University Admin) | Switch the public page on and off, set its contact email |
 | An action's linked owner | Mark that action done or reopen it |
@@ -41,21 +44,23 @@
 
 ## Rules kept from earlier phases
 - Tenant tables with row-level security; children reference parents by (university, id) (migration 0013).
-- **Audit log**: 27 actions for governance, vendors and the public page (`docs/DATA_MODEL.md`), each with codes, ids, counts and changed field names only. Never minutes, summaries, rationale, names or the contact address.
-- **"Delete my data"**: the person's name becomes "Deleted user" on committee members, action and policy owners and every who-did-it field (published, created, approved, drafted, recorded, done by), and the link to their account is removed.
+- **Audit log**: 27 actions for governance, vendors and the public page (`docs/DATA_MODEL.md`), plus 4 for strategy (`goalAdded`, `goalUpdated` with the status from/to and the changed fields, `goalKpiLinked`, `goalKpiUnlinked` with the KPI code; target the goal code), each with codes, ids, counts and changed field names only. Never minutes, summaries, rationale, goal titles, names or the contact address.
+- **"Delete my data"**: the person's name becomes "Deleted user" on committee members, action and policy owners, strategic goal owners and every who-did-it field (published, created, approved, drafted, recorded, done by), and the link to their account is removed.
 - **Plan gate in one place**: every governance route, the public page and the screens read `GOVERNANCE_FEATURE` only (`api/app/core/plans.py`, mirrored in `frontend/lib/constants.ts`). Setting it to `None` (`null`) would open governance to every plan, Basic included, without touching routes or screens.
 - **Time windows in one place**: `api/app/core/windows.py` (60 days for policy review, mirrored in `frontend/lib/constants.ts` for the words on screen).
 
 ## Files
+- API (strategy, phase 11): `api/app/routers/strategy.py`, `api/app/services/strategy.py`, `api/app/schemas/strategy.py`, `api/app/models/strategy.py`, `api/migrations/versions/0020_strategy.py`
 - API: `api/app/routers/governance.py`, `api/app/routers/public_transparency.py`, `api/app/services/governance.py`, `api/app/schemas/governance.py`, `api/app/models/governance.py`, `api/migrations/versions/0013_governance.py`, `api/app/core/windows.py`, `GOVERNANCE_FEATURE` in `api/app/core/plans.py`
 - Demo sample (synthetic, placeholder names): `api/app/seed/sample-governance.json`, loaded by `seed-demo` once; the public page stays off
-- Frontend: `features/governance/*` (`use-governance.ts`, `components/*`: committees, minutes, policy register, decision log, public page settings, owner picker), `features/transparency/components/public-transparency.tsx`, `app/(app)/governance/page.tsx`, `app/transparency/[slug]/page.tsx`, `app/transparency/page.tsx` (redirect), `features/dashboard/components/quality-cards.tsx`
+- Frontend: `features/governance/*` (`use-governance.ts`, `components/*`: committees, minutes, policy register, decision log, public page settings, owner picker; phase 11 `strategy-panel.tsx`, `goal-form-dialog.tsx`, with `strategy.ts` and `use-strategy.ts`), `features/transparency/components/public-transparency.tsx`, `app/(app)/governance/page.tsx`, `app/transparency/[slug]/page.tsx`, `app/transparency/page.tsx` (redirect), `features/dashboard/components/quality-cards.tsx`
 
 ## Tests
 - `api/tests/test_governance.py`: committees and members (account links, another university's account refused), minutes final once approved, overdue actions on the list and in the bell, the owner marks done, External Reviewers see approved minutes only, policy versions and review states, evidence codes checked, decisions tied to the committee's meetings, the public page shows only what was published and the same 404 otherwise, a leak test (every private field carries a marker that must never reach the public answer; exact key sets for the page, its policies and committees; unpublished, unapproved and draft policies, a newer draft and a superseded version stay hidden; switched off or suspended gives byte for byte the unknown-slug answer), plan gate (402), "Delete my data", no minutes or contact address in the audit log
+- `api/tests/test_strategy.py` (phase 11): codes, owners, the period rule, KPI links and progress from latest values (on target, below, not measured), status changes, ordering, an unchanged save not audited, Edit right, isolation, audit entries without titles, plan gate (402), "Delete my data" labels
 - `api/tests/test_route_security.py`: the public route is listed with its reason; every other route needs a session and CSRF
-- `frontend/tests/unit/governance.spec.ts`; e2e route, accessibility and mobile coverage; `routes.spec.ts` checks the `/transparency` redirect and the 404 for an unknown university
-- `frontend/scripts/stack-governance-check.mjs`: the whole flow on the running stack, including the dashboard, the bell, the owner marking done and the public page on and off
+- `frontend/tests/unit/governance.spec.ts`; `frontend/tests/unit/strategy.spec.ts` (progress share, words in both languages); e2e route, accessibility and mobile coverage; `routes.spec.ts` checks the `/transparency` redirect and the 404 for an unknown university
+- `frontend/scripts/stack-governance-check.mjs`: the whole flow on the running stack, including the dashboard, the bell, the owner marking done, the public page on and off, and (phase 11) a goal owned by an account, measured by a sample KPI and achieved
 
 ## Known limits
 - **Names typed into minutes text are not removed by "Delete my data".** Only the structured name fields are. The minutes editor warns against entering personal data beyond attendee names; the question is listed for the lawyers in `docs/pilot/legal-questions.md`. Owner decision, phase 10: acceptable for now.
@@ -65,6 +70,6 @@
 
 ## Planned, not built
 Owner decision, phase 10: none of these is in slice 5 (that is SSO). No mock-ups ship.
-- **Strategy** (medium): a strategic plan for a period with goals, objectives linked to existing KPIs, and initiatives with owners and progress, plus a yearly review. Would need about four tables, a progress view built on KPIs, and a decision on who approves the plan.
+- **Strategy, beyond goals** (built in phase 11 as goals measured by KPIs, above): objectives and initiatives under goals, a yearly review and plan approval are not built.
 - **Workflows** (large): configurable approval chains (steps by role, reminders, deadlines). The fixed flows already built (curriculum steps, minutes and policy approval) are enough for now. Would need a decision on a configurable engine against fixed flows, and touches every module.
 - **Report builder** (large): generated reports (self-study, KPIs, attainment, findings, policies) as PDF or Word in each regulator's layout. Waits until the owner has collected the regulators' official templates. Would need those templates, a PDF library (a new dependency) and decisions on formats; AI drafting would overlap with the assistant (AI-4).

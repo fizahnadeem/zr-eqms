@@ -181,6 +181,11 @@ export const AUDIT_ACTIONS = [
   'riskUpdated',
   'riskFindingLinked',
   'riskFindingUnlinked',
+  // Strategy (phase 11, slice 7).
+  'goalAdded',
+  'goalUpdated',
+  'goalKpiLinked',
+  'goalKpiUnlinked',
 ] as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]

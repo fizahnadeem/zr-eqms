@@ -156,6 +156,11 @@ AuditAction = Literal[
     "riskUpdated",
     "riskFindingLinked",
     "riskFindingUnlinked",
+    # Strategy (phase 11, slice 7).
+    "goalAdded",
+    "goalUpdated",
+    "goalKpiLinked",
+    "goalKpiUnlinked",
 ]
 
 

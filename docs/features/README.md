@@ -19,7 +19,7 @@ A feature's file is written when its frontend is built and completed when its ba
 | KPIs | [kpis.md](kpis.md) | KPI-1 | Built | Built (phase 8) |
 | Audits and actions | [audits.md](audits.md) | AUD-1, RSK-1 | Built | Built (phase 8); risk register (phase 11) |
 | Academics | [academics.md](academics.md) | ACD-1 | Built | Built (phase 10); attendance and LMS signals wait for the LMS |
-| Governance and transparency | [governance.md](governance.md) | GOV-1 | Built (strategy, workflows, report builder planned) | Built (phase 10, slice 4) |
+| Governance and transparency | [governance.md](governance.md) | GOV-1 | Built (workflows, report builder planned) | Built (phase 10, slice 4); strategy (phase 11) |
 | Vendors | [vendors.md](vendors.md) | GOV-1 (part) | Built | Built (phase 10, slice 4) |
 | Administration and audit log | [admin.md](admin.md) | AUTH-2, NFR audit | Built | Built (phase 3) |
 | Settings and data deletion | [settings.md](settings.md) | EVD-3 | Built | Built (phase 6) |

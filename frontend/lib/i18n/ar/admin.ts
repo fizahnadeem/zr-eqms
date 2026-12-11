@@ -335,6 +335,10 @@ export const arAdmin: typeof enAdmin = {
       riskUpdated: 'عدّل خطراً',
       riskFindingLinked: 'ربط ملاحظة بخطر',
       riskFindingUnlinked: 'ألغى ربط ملاحظة بخطر',
+      goalAdded: 'أضاف هدفاً استراتيجياً',
+      goalUpdated: 'عدّل هدفاً استراتيجياً',
+      goalKpiLinked: 'ربط مؤشراً بهدف استراتيجي',
+      goalKpiUnlinked: 'ألغى ربط مؤشر بهدف استراتيجي',
     },
   },
   exports: {

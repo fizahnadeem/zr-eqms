@@ -333,6 +333,10 @@ export const enAdmin = {
       riskUpdated: 'Changed a risk',
       riskFindingLinked: 'Linked a finding to a risk',
       riskFindingUnlinked: 'Unlinked a finding from a risk',
+      goalAdded: 'Added a strategic goal',
+      goalUpdated: 'Changed a strategic goal',
+      goalKpiLinked: 'Linked a KPI to a strategic goal',
+      goalKpiUnlinked: 'Unlinked a KPI from a strategic goal',
     },
   },
   exports: {

@@ -1,7 +1,7 @@
 # 6. Memory
 Update after every session.
 
-## Status (2026-12-11, phase 11 slice 7)
+## Status (2026-12-11, phase 11 slice 8)
 - Phase 0 and phase 1 frontend complete in `frontend/` (Next.js 16, mock data, client store in localStorage).
 - Frontend checks pass: lint, typecheck, build, 20 unit tests, 135 Playwright tests (desktop 1440px, mobile 360px, WCAG 2.1 AA in en/light and ar/dark).
 - Phase 2 (backend foundation) complete: `api/` (FastAPI), `worker/` (queue + DemoProvider), `deploy/vm/` (Compose, Caddy, Postgres roles). Stack runs locally; memory measured (peak 418 MiB total, see deploy/vm/README.md). 14 api and 21 worker tests pass, including tenant isolation against Postgres.
@@ -140,7 +140,13 @@ Update after every session.
   - risk register (RSK-1) as a Risks tab under Audits: likelihood × impact with fixed level bands, owners by account or name, status, review date, 5 × 5 heatmap that filters the list, finding links; plan feature `quality`; four audit actions (135 in the frontend list)
   - mock reviewer (ACC-4) live: `GET /v1/frameworks/{id}/mock-review`, ten rules over decisions, evidence, expiry, self-study and AI state; questions worded on the screen in en/ar
   - Delete my data now also relabels actions owned by account (a slice 5 gap) and risks owned or added
-  - loop stack check covers both; strategy (GOV-1 part) not started, see Decisions
+  - loop stack check covers both
+  - strategy (GOV-1 part), built after slice 8 (migration 0020): strategic goals with owners and periods measured by linked KPIs, in a Strategy tab under Governance; four audit actions (139 in the frontend list); governance stack check extended
+- Phase 11 slice 8 (local walkthrough) built:
+  - `docs/LOCAL_TEST_GUIDE.md`: start/stop/reset, accounts, samples, outbox, 19 numbered test scripts (feature by role, en and ar), role table, automated checks, what cannot be tested locally, Gemini with ADC, troubleshooting
+  - `deploy/local/eqms.ps1` (start, seed, accounts, open, outbox, link, superadmin, code, status, logs, stop, reset) and `deploy/local/gemini-adc.yml`
+  - `app.cli seed-walkthrough`: six roles with scope in the five demo universities (local only); migrate now gets `PUBLIC_URL`
+  - `stack-crawl-check.mjs --walkthrough`: every screen as every seeded role, en and ar, via the quick sign-in
 - Docs synced with the code (2026-12-07): features README (governance, vendors, assistant rows), platform.md (Gemini built, migrations 0001-0012, job kinds), legal-questions.md (backups 3 days; 7 is the configuration cap), admin.md and app-shell.md (client store only in demo mode and for modules without a backend; signed-in notifications gap), settings.md (access expiry does not delete data), API contract accreditation rows (live only). Governance design proposed, waiting for owner approval
 - Feature backends built: platform and operations, sign-in and roles, administration, evidence (with expiry reminders), framework import, accreditation status, review and self-study, AI evaluation, data deletion, outcomes and course files, surveys, KPIs, audits and actions, access expiry and the real-data gate, regulators and the Super Admin console, plans and invoices, academics, governance and vendors.
 - Next: owner merges `phase-6`, `phase-6-fixes`, `phase-7`, `phase-8`, `phase-9`, then `phase-10`; owner collects each regulator's official documents and framework files for the console; QA expert sign-off for phase 7; deploy to the VM (`deploy/vm/OPERATIONS.md`, section 1) with real SMTP; Vertex AI set-up and the Gemini evaluation run; before real data the owner steps in `docs/pilot/README.md` (legal and residency review, signed DPA, independent pentest, Arabic AI-label check, signed approval); owner sets real prices and decides whether the plan contents suit; before deploying phase 10, `SECRET_ENCRYPTION_KEY` in the VM `.env` and the password manager (OPERATIONS.md section 11); before an SSO customer goes live, one supervised real-provider sign-in (pilot checklist item 8)
@@ -230,8 +236,12 @@ Update after every session.
 | Risk levels (slice 7) | Score = likelihood × impact, each 1-5; fixed bands low 1-4, medium 5-9, high 10-14, critical 15-25, computed (not stored) by the API and mirrored in `risks.ts`. No per-university matrix: the simplest rule that covers RSK-1 |
 | Risk scope and record (slice 7) | Risks are university-wide (no programme scope), read by everyone, written with the Edit right, under the Audits page and plan feature `quality`. No delete: a closed risk stays (the app role has no `DELETE` on `risks`). Codes R-001 upwards |
 | Mock reviewer (slice 7) | Rule-based, no AI, computed per request and not stored or audited. Ten rules; severity major (not met, no evidence), minor (partly met, expired evidence, no narrative), observation (the rest). A criterion takes its most serious question; ready = no major. The API returns rule codes and the screen words them, so both languages stay in the dictionaries |
-| Strategy (slice 7) | GOV-1 strategy is the lowest priority of phase 11: left until slice 8 (local walkthrough) and the finish checks are done, then built only if all of them pass |
+| Strategy (slice 7) | Built last, after slice 8, once every other check passed. One level: strategic goals (G-01) with owner, optional period and status (active, achieved, dropped), linked directly to existing KPIs; progress = linked KPIs on target with their latest value out of those measured, computed per read. In the Governance page and gate, Edit right, university-wide, never deleted. Objectives, initiatives, yearly review and plan approval left out (no owner decision on who approves a plan) |
 | Demo seed scope | Seeding users for every role, with scope, is done in slice 8 (local walkthrough), not slice 1 |
+| Walkthrough accounts (slice 8) | `<role>@<slug>.example.edu`, one per role per demo university; scope: Dean → College of Computing (sample) holding BSCS, Coordinator → BSCS, Faculty → CS101 instructor. A separate command, not part of `seed-demo`, and refused unless `PUBLIC_URL` is localhost and real data is off (predictable addresses). Migrate gets `PUBLIC_URL`, so the guard sees the real address on the VM |
+| Local scripts (slice 8) | One PowerShell script with subcommands rather than many files; a new `.env` gets random secrets that are never printed; `reset` asks for RESET; the outbox listing shows no bodies, links only on request for one address; `code` computes TOTP locally from a pasted key (RFC 6238 vectors checked) and stores nothing |
+| Gemini locally (slice 8) | A compose override mounting the gcloud ADC file read-only into the worker; off by default, documented only (paid, rule 3.2.7) |
+
 
 ## HR to education mapping
 | Before | Now |

@@ -352,6 +352,18 @@ Gated by `GOVERNANCE_FEATURE` (`api/app/core/plans.py`; the quality plans today)
 | `GET` | `/v1/governance/transparency` | none | `200 {"enabled","contact","slug","updatedBy","updatedAt"}` (off until an administrator switches it on) | |
 | `PUT` | `/v1/governance/transparency` | `{"enabled","contact"}`; a contact email is required to switch on | `200` as GET. Administer right. Audits `transparencyChanged` (whether it is on and whether the contact changed, never the address). | `422`, `403` |
 
+### Strategy (`/v1/governance/strategy`, phase 11)
+
+GOV-1, under the governance gate (`402 plan_required` without it). Everyone signed in reads; writes need the Edit right. University-wide. Rules: `docs/features/governance.md`.
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/governance/strategy` | none | `200 [GoalOut]`, active goals first, then by code. `GoalOut` is `{"id","code","title","description","ownerName","ownerId","startsOn","endsOn","status":"active"\|"achieved"\|"dropped","kpis":[{"id","code","name","unit","direction","target","latest","latestPeriod","onTarget","retired"}],"onTarget","measured","createdBy","createdAt","updatedAt"}`. `onTarget` counts linked KPIs meeting their target with their latest value; `measured` those with any value; a KPI's `onTarget` is null until it has a value. | |
+| `POST` | `/v1/governance/strategy` | `{"title","description"?,"ownerId"?,"ownerName"?,"startsOn"?,"endsOn"?}`; an owner is required (`ownerId` of an account that is not suspended, or a typed `ownerName`); `endsOn` after `startsOn` | `201 GoalOut` with the next code (G-01, …), status `active`. Audits `goalAdded`. | `404 owner_not_found`, `422`, `403` |
+| `PUT` | `/v1/governance/strategy/{id}` | the create fields plus `"status"` | `200 GoalOut`. Audits `goalUpdated` (status from/to, changed field names); nothing when nothing changed. | `404 goal_not_found`, `404 owner_not_found`, `422`, `403` |
+| `PUT` | `/v1/governance/strategy/{id}/kpis/{kpiId}` | none | `200 GoalOut`. Linking twice is harmless. Audits `goalKpiLinked` (KPI code). | `404 goal_not_found`, `404 kpi_not_found`, `403` |
+| `DELETE` | `/v1/governance/strategy/{id}/kpis/{kpiId}` | none | `200 GoalOut`. Audits `goalKpiUnlinked`. | `404 link_not_found`, `404 goal_not_found`, `403` |
+
 ### Public transparency page (`/v1/public/transparency`, phase 10)
 
 No session. Rate limited to 60 reads per window per client address (the address is not stored).
