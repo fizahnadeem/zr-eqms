@@ -71,7 +71,6 @@ export default async function PricingPage() {
                             <span>
                               <span className="sr-only">{has ? dict.plan.admin.included : dict.plan.admin.notIncluded}: </span>
                               {dict.plan.features[feature]}
-                              {feature === 'sso' && has && ` (${copy.soon})`}
                             </span>
                           </li>
                         )

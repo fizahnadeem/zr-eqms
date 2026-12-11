@@ -2,6 +2,7 @@
 
 import { ErrorState } from '@/components/shared/error-state'
 import { DeadlinesCard } from '@/features/dashboard/components/deadlines-card'
+import { InsightsCard } from '@/features/dashboard/components/insights-card'
 import { ProgramComparisonCard } from '@/features/dashboard/components/program-comparison-card'
 import { ReadinessCard } from '@/features/dashboard/components/readiness-card'
 import { TrendCard } from '@/features/dashboard/components/trend-card'
@@ -23,6 +24,7 @@ export function LiveDashboardCards() {
   }
   return (
     <div className="grid gap-6 xl:grid-cols-2" data-testid="dashboard-live-cards">
+      <InsightsCard />
       {data.readiness.length > 0 && <ReadinessCard frameworks={data.readiness} />}
       <DeadlinesCard deadlines={data.deadlines} />
       {data.trend.length > 0 && <TrendCard trend={data.trend} target={data.target} />}

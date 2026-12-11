@@ -241,6 +241,8 @@ Update after every session.
 | Walkthrough accounts (slice 8) | `<role>@<slug>.example.edu`, one per role per demo university; scope: Dean → College of Computing (sample) holding BSCS, Coordinator → BSCS, Faculty → CS101 instructor. A separate command, not part of `seed-demo`, and refused unless `PUBLIC_URL` is localhost and real data is off (predictable addresses). Migrate gets `PUBLIC_URL`, so the guard sees the real address on the VM |
 | Local scripts (slice 8) | One PowerShell script with subcommands rather than many files; a new `.env` gets random secrets that are never printed; `reset` asks for RESET; the outbox listing shows no bodies, links only on request for one address; `code` computes TOTP locally from a pasted key (RFC 6238 vectors checked) and stores nothing |
 | Gemini locally (slice 8) | A compose override mounting the gcloud ADC file read-only into the worker; off by default, documented only (paid, rule 3.2.7) |
+| SSO label (2026-12-12) | Owner: the pricing page and plans.md list SSO as available, no longer "coming"; still no provider named, and each customer's real provider is tested once, supervised, before go-live |
+| Insights (2026-12-12) | Owner asked for the dashboard AI insights digest. Built as ten rule-based signals computed per request (nothing stored, no accept/dismiss state: a signal disappears when the records are fixed), each naming up to five record codes; the AI digest is optional (feature `ai`), written by the worker only from those signals with the course-report number check, never stored, sharing the assistant's rate limit; not audited (read-only) |
 
 
 ## HR to education mapping

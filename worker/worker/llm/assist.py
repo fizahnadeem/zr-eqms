@@ -4,8 +4,8 @@ Independent of the database, like pipeline.py: the assistant listener calls thes
 evaluation set calls them with the bare provider. Every citation is checked like a verdict quote (verify.py): it
 must appear word for word in the passage it names, or in another offered passage. Unverified citations are dropped;
 an answer left with none is withheld. Evidence codes in a draft must be ones offered; others become "[?]". Numbers in
-a course-report narrative must all appear in the figures given, or the narrative is withheld. Nothing here is
-stored, and nothing is approved or saved without a person.
+a course-report narrative or a dashboard digest must all appear in the figures given, or the text is withheld.
+Nothing here is stored, and nothing is approved or saved without a person.
 """
 
 import re
@@ -38,6 +38,11 @@ REPORT_INSTRUCTIONS = """\
 You turn the computed figures of a course into a short narrative for the course report, for a person to edit. \
 Write in {language}, at most 200 words. Use only the numbers given, exactly as written; do not round, add or \
 compute new numbers. Say which outcomes were attained and which were not. No citations are needed."""
+
+DIGEST_INSTRUCTIONS = """\
+You write a short weekly digest for a university quality office from the signals listed, for a person to read. \
+Write in {language}, at most 120 words, most urgent first, and suggest what to look at first. Use only the numbers \
+and record codes given, exactly as written; do not round, add or compute new numbers. No citations are needed."""
 
 _CODE = re.compile(r"\bEV-\d{3,6}\b")
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
@@ -138,9 +143,27 @@ async def draft_course_report(
     facts: str,
     locale: Locale,
 ) -> Outcome:
+    return await _figures_only(call, REPORT_INSTRUCTIONS, facts, locale)
+
+
+async def draft_digest(
+    call: Callable[[LlmRequest[DraftText]], Awaitable[LlmResult[DraftText]]],
+    facts: str,
+    locale: Locale,
+) -> Outcome:
+    """The dashboard digest: the same number check as a course narrative, over the dashboard's signals."""
+    return await _figures_only(call, DIGEST_INSTRUCTIONS, facts, locale)
+
+
+async def _figures_only(
+    call: Callable[[LlmRequest[DraftText]], Awaitable[LlmResult[DraftText]]],
+    instructions: str,
+    facts: str,
+    locale: Locale,
+) -> Outcome:
     request = LlmRequest(
         task="draft",
-        instructions=REPORT_INSTRUCTIONS.format(language=LANGUAGE[locale]),
+        instructions=instructions.format(language=LANGUAGE[locale]),
         output=DraftText,
         document=facts,
         max_output_tokens=1024,

@@ -1,7 +1,36 @@
 // GET /v1/dashboard (phase 11, slice 4): api/app/schemas/dashboard.py.
 
-/** Demo-store state of the retired AI insights card (now "Planned"). */
+/** Demo-store state of the retired demo-era AI insights card. */
 export type InsightStatus = 'open' | 'accepted' | 'dismissed'
+
+// GET /v1/dashboard/insights and POST /v1/dashboard/insights/digest: api/app/schemas/insights.py.
+export type InsightKind =
+  | 'overdueActions'
+  | 'highRisks'
+  | 'evidenceExpired'
+  | 'evidenceExpiring'
+  | 'criteriaMissing'
+  | 'criteriaAwaitingReview'
+  | 'plosBelowTarget'
+  | 'kpisOffTarget'
+  | 'policiesOverdue'
+  | 'visitSoon'
+
+export interface Insight {
+  kind: InsightKind
+  severity: 'high' | 'medium' | 'low'
+  count: number
+  codes: string[]
+  href: string
+}
+
+export interface Digest {
+  status: 'drafted' | 'rejected'
+  text: string
+  model: string
+  insights: Insight[]
+  suggestion: boolean
+}
 
 export interface StandardReadiness {
   standard: string

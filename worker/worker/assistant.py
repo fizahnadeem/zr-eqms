@@ -7,8 +7,9 @@ prompts nor answers. So requests travel over Postgres LISTEN/NOTIFY, which keeps
 - this listener runs the request under the caller's university (row-level security, like any job) and replies on
   ``assistant_<id>`` in parts of at most 7,000 bytes (NOTIFY's limit is 8,000).
 
-Request: {"id": 32 hex, "university": uuid, "kind": "ask" | "selfStudy" | "courseReport", "locale": "en" | "ar",
-"text": the question or the course figures, "target": criterion id for selfStudy, "programs": null for the whole
+Request: {"id": 32 hex, "university": uuid, "kind": "ask" | "selfStudy" | "courseReport" | "digest",
+"locale": "en" | "ar", "text": the question, the course figures or the dashboard signals (digest),
+"target": criterion id for selfStudy, "programs": null for the whole
 university, else programme ids: only university-wide evidence and evidence under those programmes is read}.
 Only token counts are written (llm_usage, task "assist" or "draft", no job). Logs carry the kind and the outcome,
 never text. Postgres must not run with log_statement enabled, or the request text would reach its log
@@ -39,7 +40,7 @@ CHANNEL = "assistant_request"
 PART_BYTES = 7000
 MAX_TEXT = 4000
 _ID = re.compile(r"^[0-9a-f]{32}$")
-KINDS = ("ask", "selfStudy", "courseReport")
+KINDS = ("ask", "selfStudy", "courseReport", "digest")
 _slots = asyncio.Semaphore(4)
 
 
@@ -162,6 +163,8 @@ async def run(ctx: JobContext, message: dict[str, Any]) -> dict[str, Any]:
         if found is None:
             return {"status": "not_found"}
         outcome = await assist.draft_self_study(call, found[0], found[1], locale)
+    elif kind == "digest":
+        outcome = await assist.draft_digest(call, text, locale)
     else:
         outcome = await assist.draft_course_report(call, text, locale)
     return {

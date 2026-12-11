@@ -129,6 +129,8 @@ Any signed-in user reads; evaluations and reviews need the Review right (QA Dire
 | Method | Path | Request | Response | Errors |
 | --- | --- | --- | --- | --- |
 | `GET` | `/v1/dashboard` | none | `200 {"readiness":[{"frameworkId","name","version","score","met","total","awaitingReview","standards":[{"standard","score","met","total"}]}],"trend":[{"term","attainment","programs"}],"target","programs":[{"programId","code","name","attainment"\|null,"plosAttained","plos"}],"deadlines":[{"date","kind":"audit"\|"visit"\|"action"\|"expiry"\|"survey","title","href"}]}`. Anyone signed in. Readiness weights met 1, partly met 0.5. Trend and programmes need the `outcomes` feature and follow the caller's scope; audits, actions and surveys in deadlines need `quality`. Deadlines: the next 90 days, 12 at most. | `401` |
+| `GET` | `/v1/dashboard/insights` | none | `200 {"insights":[{"kind","severity":"high"\|"medium"\|"low","count","codes":[up to 5],"href"}]}`. Anyone signed in. Kinds: `overdueActions`, `highRisks`, `evidenceExpired`, `evidenceExpiring`, `criteriaMissing`, `criteriaAwaitingReview`, `plosBelowTarget`, `kpisOffTarget`, `policiesOverdue`, `visitSoon` (count = days). Most urgent first; follows plan and scope. | `401` |
+| `POST` | `/v1/dashboard/insights/digest` | `{"locale":"en"\|"ar"}` | `200 {"status":"drafted"\|"rejected","text","model","insights":[...],"suggestion":true}`. Feature `ai`, CSRF. An AI suggestion written only from the signals; withheld (`rejected`, empty text) if it uses a number not in them. Never stored. Shares the assistant's rate limit. | `402`, `403`, `409 no_insights`, `429`, `502`, `504` |
 
 ### AI usage (`/v1/ai`, phase 5)
 

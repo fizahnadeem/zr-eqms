@@ -19,7 +19,7 @@ EQMS is sold by subscription. A university's plan decides which modules it can u
 | Outcomes, course files and academics (`outcomes`) | no | yes | yes |
 | Surveys, KPIs, audits and actions, governance and vendors (`quality`; governance through `GOVERNANCE_FEATURE`) | no | yes | yes |
 | Regulators beside the primary one (`extraRegulators`) | no | yes | yes |
-| Single sign-on (`sso`, AUTH-3, coming) | no | no | yes |
+| Single sign-on (`sso`, AUTH-3) | no | no | yes |
 | Users (suspended accounts do not count) | 25 | 150 | no limit |
 | Evidence storage | 10 GB | 100 GB | 1 TB |
 
@@ -74,5 +74,5 @@ Invoices hold amounts, dates, the plan and free-text notes written by zircomium;
 - No online payment, tax lines, PDF invoice or credit notes. The email and the Administration tab are the invoice.
 - A renewal date is a note; nothing happens automatically when it passes.
 - Downgrading keeps data above the new limits (users, storage, Pro modules' records). The university cannot add more until it is under the limit; nothing is deleted.
-- SSO is listed for Enterprise as "coming" (AUTH-3). It is built and tested against a local stand-in provider ([sso.md](sso.md)), but no identity provider is named or claimed to work until it has been tested against a customer's real provider before go-live. Only then does "coming" change.
+- SSO is listed for Enterprise as available (AUTH-3, owner decision 2026-12-12). It is built and tested against a local stand-in provider ([sso.md](sso.md)). The pricing page still names no identity provider, and each customer's real provider is tested once, supervised, before that customer goes live.
 - Plan gate: modes other than Off need `sso`. Without it (after a downgrade) discovery returns nothing, sign-in falls back to the emailed link, and the console's mode buttons are disabled with a note.
