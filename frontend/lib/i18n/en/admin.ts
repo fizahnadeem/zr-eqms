@@ -322,6 +322,13 @@ export const enAdmin = {
       personalDataExported: 'Downloaded their data',
       notificationPreferencesChanged: 'Changed their email choices',
       dataExported: 'Exported data as CSV',
+      kpiUpdated: 'Changed a KPI',
+      kpiRetired: 'Retired a KPI',
+      kpiRestored: 'Restored a KPI',
+      courseFileReopened: 'Reopened an approved course file',
+      outcomeEdited: 'Edited an outcome statement or target',
+      termSaved: 'Set term dates',
+      termDeleted: 'Removed term dates',
     },
   },
   exports: {

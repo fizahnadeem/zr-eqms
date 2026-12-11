@@ -168,6 +168,14 @@ export const AUDIT_ACTIONS = [
   'personalDataExported',
   'notificationPreferencesChanged',
   'dataExported',
+  // Workflow completions (phase 11, slice 5).
+  'kpiUpdated',
+  'kpiRetired',
+  'kpiRestored',
+  'courseFileReopened',
+  'outcomeEdited',
+  'termSaved',
+  'termDeleted',
 ] as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]

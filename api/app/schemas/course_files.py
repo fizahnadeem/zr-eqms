@@ -30,6 +30,7 @@ class ChecklistItemOut(CamelModel):
     done: bool
     done_by: str | None
     done_at: datetime | None
+    evidence_code: str | None = None  # phase 11
 
 
 class CourseFileDetail(CourseFileSummary):
@@ -39,10 +40,20 @@ class CourseFileDetail(CourseFileSummary):
     sources: list[str]
     approved_by: str | None
     approved_at: datetime | None
+    reopened_by: str | None = None  # phase 11: the last reopening of an approved file
+    reopened_at: datetime | None = None
+    reopen_note: str | None = None
 
 
 class ItemIn(CamelModel):
-    done: bool
+    """done and evidenceCode (phase 11) are each optional; an empty evidenceCode removes the link."""
+
+    done: bool | None = None
+    evidence_code: str | None = Field(default=None, pattern=r"^(EV-\d{3,6})?$")
+
+
+class ReopenIn(CamelModel):
+    note: str = Field(min_length=3, max_length=1000)
 
 
 class ReportIn(CamelModel):

@@ -11,7 +11,15 @@ from app.core.plans import Feature
 from app.core.principal import Principal
 from app.db.session import tenant_session
 from app.routers.deps import CurrentPrincipal, Now, csrf_protect, require, require_feature
-from app.schemas.course_files import CourseFileDetail, CourseFileSummary, DraftIn, ItemIn, ReportDraft, ReportIn
+from app.schemas.course_files import (
+    CourseFileDetail,
+    CourseFileSummary,
+    DraftIn,
+    ItemIn,
+    ReopenIn,
+    ReportDraft,
+    ReportIn,
+)
 from app.services import course_files as course_files_service
 from app.services import outcomes as outcomes_service
 from app.services import scope as scope_service
@@ -44,7 +52,7 @@ async def get_course_file(course_id: uuid.UUID, principal: CurrentPrincipal) -> 
 async def set_item(course_id: uuid.UUID, key: str, body: ItemIn, editor: Editor, current: Now) -> Response:
     async with tenant_session(editor.university_id) as session:
         await scope_service.check_course_change(session, await scope_service.load(session, editor), course_id)
-        await course_files_service.set_item(session, editor, course_id, key, body.done, current)
+        await course_files_service.set_item(session, editor, course_id, key, body.done, current, body.evidence_code)
     return Response(status_code=204)
 
 
@@ -63,6 +71,15 @@ async def draft_report(course_id: uuid.UUID, body: DraftIn, editor: Editor) -> R
         await scope_service.check_course_change(session, await scope_service.load(session, editor), course_id)
         outcomes = await outcomes_service.course_out(session, course_id)
     return course_files_service.draft(outcomes, body.locale)
+
+
+@router.post("/{course_id}/reopen", status_code=204)
+async def reopen(course_id: uuid.UUID, body: ReopenIn, approver: Approver, current: Now) -> Response:
+    """Phase 11: reopen an approved course file with a note (Approve right, course in scope)."""
+    async with tenant_session(approver.university_id) as session:
+        await scope_service.check_course_change(session, await scope_service.load(session, approver), course_id)
+        await course_files_service.reopen(session, approver, course_id, body.note, current)
+    return Response(status_code=204)
 
 
 @router.post("/{course_id}/report/approve", status_code=204)

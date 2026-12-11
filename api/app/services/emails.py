@@ -99,6 +99,24 @@ def expiry_reminder(to: str, items: list[tuple[str, str, str]], evidence_url: st
     )
 
 
+def action_reminder(to: str, items: list[tuple[str, str, str]], audits_url: str) -> Message:
+    """Phase 11: corrective actions owned by the person that are due soon or overdue. items: (finding code, action
+    title, due ISO date). Titles are the action names people typed, never document text."""
+    lines = "\n".join(f"- {code} · {title} · {due}" for code, title, due in items)
+    intro = (
+        f"{len(items)} corrective action(s) you own are due soon or overdue. Record progress and attach the evidence."
+    )
+    intro_ar = f"{len(items)} من الإجراءات التصحيحية المسندة إليك مستحقة قريباً أو متأخرة. سجّل التقدم وأرفق الدليل."
+    after = "You receive this once for each due date. Turn it off in Settings → Notifications (actions due)."
+    return Message(
+        to=to,
+        subject=f"Actions due · {BRAND}",
+        body=f"{intro}\n{intro_ar}\n\n{lines}\n\n{audits_url}\n\n{after}\n\n{DEMO_NOTE}",
+        kind="action_reminder",
+        html=_html("Actions due", intro, intro_ar, "Open actions · افتح الإجراءات", audits_url, f"{lines}\n{after}"),
+    )
+
+
 def access_ending(to: str, last_day: str, university: str, sign_in_url: str) -> Message:
     """Phase 9: sent once, a few days before the person's access ends (their own end or the university's)."""
     intro = f"Your access to {university} on {BRAND} ends after {last_day} (UTC). Ask your administrator to extend it."

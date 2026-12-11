@@ -28,7 +28,12 @@ export interface Kpi {
   /** Null until a value is recorded. */
   onTarget: boolean | null
   openFindings: number
+  /** Phase 11: set when an administrator retires the KPI; its history stays, no new values. */
+  retiredAt?: string | null
 }
+
+/** Phase 11: the fields an administrator can change; the code and the unit stay. */
+export type KpiPatch = Partial<Pick<KpiInput, 'name' | 'category' | 'direction' | 'target' | 'frequency' | 'ownerRole'>>
 
 export interface KpiInput {
   code: string

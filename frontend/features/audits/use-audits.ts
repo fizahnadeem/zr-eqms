@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiRequest } from '@/lib/api/browser-client'
 import type {
+  ActionInput,
   ActionStatus,
   AuditInput,
   AuditStatus,
@@ -10,6 +11,7 @@ import type {
   FindingDetail,
   FindingSeverity,
   FindingSummary,
+  OwnerOption,
   QualityAudit,
 } from './types'
 
@@ -19,6 +21,23 @@ export interface ActionPatch {
   status?: ActionStatus
   evidenceCode?: string
   completionNote?: string
+  ownerId?: string
+}
+
+/** Phase 11: accounts that can own an action (Edit right). `failed` lets the form fall back to a typed name. */
+export function useActionOwners() {
+  const [owners, setOwners] = useState<OwnerOption[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let live = true
+    apiRequest<OwnerOption[]>('/action-owners')
+      .then((list) => live && setOwners(list))
+      .catch(() => live && setFailed(true))
+    return () => {
+      live = false
+    }
+  }, [])
+  return { owners, failed }
 }
 
 /**
@@ -87,7 +106,7 @@ export function useAudits(initialFindingId: string | null) {
     showRaised: (raised: FindingDetail) => write(Promise.resolve(raised)),
     updateFinding: (id: string, body: { rootCause?: string; severity?: FindingSeverity }) =>
       write(apiRequest<FindingDetail>(`/findings/${id}`, { method: 'PATCH', body })),
-    addAction: (id: string, body: { title: string; ownerName: string; dueOn: string }) =>
+    addAction: (id: string, body: ActionInput) =>
       write(apiRequest<FindingDetail>(`/findings/${id}/actions`, { method: 'POST', body })),
     updateAction: (actionId: string, body: ActionPatch) =>
       write(apiRequest<FindingDetail>(`/actions/${actionId}`, { method: 'PATCH', body })),

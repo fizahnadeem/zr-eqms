@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiRequest } from '@/lib/api/browser-client'
-import type { ContributionLevel, MarksImportResult, ProgramDetail, ProgramSummary } from './types'
+import type { AcademicTerm, ContributionLevel, MarksImportResult, OutcomePatch, ProgramDetail, ProgramSummary } from './types'
 
 export type OutcomesLoadState = 'loading' | 'ready' | 'error'
 
@@ -73,5 +73,41 @@ export function useOutcomes() {
     if (programId) await loadDetail(programId)
   }
 
-  return { programs, programId, detail, state, reload, selectProgram, setMapping, importMarks, setInstructor }
+  /** Phase 11: the server answers with the programme detail, so the tables update at once. */
+  async function editOutcome(kind: 'peos' | 'plos' | 'clos', id: string, patch: OutcomePatch) {
+    setDetail(await apiRequest<ProgramDetail>(`/${kind}/${id}`, { method: 'PATCH', body: patch }))
+  }
+
+  return { programs, programId, detail, state, reload, selectProgram, setMapping, importMarks, setInstructor, editOutcome }
+}
+
+/** Phase 11: term dates (GET /v1/terms); administrators set and remove them. */
+export function useTerms() {
+  const [terms, setTerms] = useState<AcademicTerm[]>([])
+  const [state, setState] = useState<OutcomesLoadState>('loading')
+
+  const reload = useCallback(async () => {
+    try {
+      setTerms(await apiRequest<AcademicTerm[]>('/terms'))
+      setState('ready')
+    } catch {
+      setState('error')
+    }
+  }, [])
+
+  useEffect(() => {
+    // Loading from the API is the effect's purpose; state updates happen after the awaited response.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void reload()
+  }, [reload])
+
+  async function save(name: string, startsOn: string, endsOn: string | null) {
+    setTerms(await apiRequest<AcademicTerm[]>(`/terms/${encodeURIComponent(name)}`, { method: 'PUT', body: { startsOn, endsOn } }))
+  }
+
+  async function remove(name: string) {
+    setTerms(await apiRequest<AcademicTerm[]>(`/terms/${encodeURIComponent(name)}`, { method: 'DELETE' }))
+  }
+
+  return { terms, state, reload, save, remove }
 }

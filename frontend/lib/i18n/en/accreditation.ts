@@ -50,6 +50,8 @@ export const enAccreditation = {
     outdated: 'A newer AI verdict arrived. Read it, then decide again.',
     saveFailed: 'The decision was not saved. Try again.',
     noVerdict: 'There is no AI verdict to accept or reject yet.',
+    newEvidence: 'New evidence',
+    newEvidenceNotice: 'Evidence was added or updated since the last AI evaluation. Evaluate again to include it; nothing runs automatically.',
   },
   detail: {
     tabs: {

@@ -76,6 +76,11 @@ export const enAudits = {
     added: 'Action added.',
     incomplete: 'Fill in the action, its owner and a due date.',
     failed: 'The action could not be added. Try again.',
+    choose: 'Choose a person',
+    other: 'Someone without an account',
+    otherName: 'Owner name',
+    reminderHint: 'People with an account get an email when the action is due within a week.',
+    ownersFailed: 'The list of people could not be loaded; type a name instead.',
   },
   verify: {
     title: 'Verification',

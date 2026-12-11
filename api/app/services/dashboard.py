@@ -70,6 +70,7 @@ async def _readiness(session: AsyncSession) -> list[FrameworkReadiness]:
 async def _outcomes(session: AsyncSession, scope: Scope) -> tuple[list[TermAttainment], list[ProgramAttainment]]:
     programs: list[ProgramAttainment] = []
     by_term: dict[str, list[float]] = {}
+    starts: dict[str, date | None] = {}
     for summary in await outcomes.list_programs(session):
         if not scope.sees_program(uuid.UUID(summary.id)):
             continue
@@ -87,7 +88,9 @@ async def _outcomes(session: AsyncSession, scope: Scope) -> tuple[list[TermAttai
         )
         for point in detail.trend:
             by_term.setdefault(point.term, []).append(point.attainment)
-    terms = list(by_term)  # in the order programmes list them
+            starts.setdefault(point.term, point.starts_on)
+    # Dated terms by start date (phase 11), then the rest in the order programmes list them.
+    terms = sorted(by_term, key=lambda term: (starts[term] is None, starts[term] or date.min))
     trend = [
         TermAttainment(
             term=term, attainment=round(sum(by_term[term]) / len(by_term[term]), 1), programs=len(by_term[term])

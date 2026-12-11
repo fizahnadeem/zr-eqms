@@ -17,6 +17,8 @@ export interface ProgramSummary {
 }
 
 export interface PeoStatement {
+  /** Phase 11: to edit the statement. */
+  id?: string
   code: string
   statement: string
 }
@@ -63,6 +65,8 @@ export interface CourseOffering {
 
 export interface TrendPoint {
   term: string
+  /** Phase 11: from the term's dates, when set. */
+  startsOn?: string | null
   attainment: number
   plos: Partial<Record<string, number>>
 }
@@ -94,3 +98,17 @@ export interface MarksImportResult {
 
 /** Reasons the server gives for a refused row (api/app/services/marks.py). */
 export type MarkProblem = 'columns' | 'student_id' | 'course_mismatch' | 'assessment' | 'clo_unknown' | 'mark_invalid' | 'duplicate'
+
+/** Phase 11: change a statement, or a PLO's or CLO's target. Codes, Bloom levels and mappings stay. */
+export interface OutcomePatch {
+  statement?: string
+  target?: number
+}
+
+/** Phase 11 (GET /v1/terms): a term named by courses, with its dates when set; ordered by start date. */
+export interface AcademicTerm {
+  name: string
+  startsOn: string | null
+  endsOn: string | null
+  courses: number
+}

@@ -15,7 +15,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.errors import ApiError
 from app.core.principal import Principal
-from app.models import Course, CourseFile, Program
+from app.models import Course, CourseFile, Document, Program
 from app.schemas.course_files import ChecklistItemOut, CourseFileDetail, CourseFileSummary, ReportDraft
 from app.schemas.outcomes import CourseOut
 from app.services import audit
@@ -93,6 +93,7 @@ async def detail(session: AsyncSession, course_id: uuid.UUID, outcomes: CourseOu
                 done=item.done,
                 done_by=item.done_by_label,
                 done_at=item.done_at,
+                evidence_code=item.evidence_code,
             )
             for item in course_file.items
         ],
@@ -101,21 +102,44 @@ async def detail(session: AsyncSession, course_id: uuid.UUID, outcomes: CourseOu
         sources=list(course_file.sources),
         approved_by=course_file.approved_by_label,
         approved_at=course_file.approved_at,
+        reopened_by=course_file.reopened_by_label,
+        reopened_at=course_file.reopened_at,
+        reopen_note=course_file.reopen_note,
     )
 
 
 async def set_item(
-    session: AsyncSession, editor: Principal, course_id: uuid.UUID, key: str, done: bool, now: datetime
+    session: AsyncSession,
+    editor: Principal,
+    course_id: uuid.UUID,
+    key: str,
+    done: bool | None,
+    now: datetime,
+    evidence_code: str | None = None,
 ) -> None:
+    """Ticks or unticks a checklist item, and (phase 11) links the evidence that shows it ("" removes the link)."""
     course, course_file = await _file(session, course_id)
     _unlocked(course_file)
     item = next((item for item in course_file.items if item.item_key == key), None)
     if item is None:
         raise ApiError(404, "checklist_item_not_found")
-    if item.done == done:
+    details: dict[str, object] = {"item": key}
+    if evidence_code is not None and (evidence_code or None) != item.evidence_code:
+        if (
+            evidence_code
+            and (await session.execute(select(Document.id).where(Document.code == evidence_code))).first() is None
+        ):
+            raise ApiError(404, "evidence_not_found")
+        item.evidence_code = evidence_code or None
+        details["evidence"] = item.evidence_code
+    if done is not None and item.done != done:
+        item.done = done
+        item.done_by, item.done_by_label, item.done_at = (
+            (editor.user_id, editor.name, now) if done else (None, None, None)
+        )
+        details["done"] = done
+    if len(details) == 1:
         return
-    item.done = done
-    item.done_by, item.done_by_label, item.done_at = (editor.user_id, editor.name, now) if done else (None, None, None)
     course_file.updated_at = now
     await session.flush()
     await audit.record(
@@ -126,7 +150,7 @@ async def set_item(
         actor_label=editor.name,
         target_type="courseFile",
         target_id=f"{course.code} {course.term}",
-        details={"item": key, "done": done},
+        details=details,
     )
 
 
@@ -175,6 +199,29 @@ async def approve(session: AsyncSession, approver: Principal, course_id: uuid.UU
         actor_label=approver.name,
         target_type="courseFile",
         target_id=f"{course.code} {course.term}",
+    )
+
+
+async def reopen(session: AsyncSession, approver: Principal, course_id: uuid.UUID, note: str, now: datetime) -> None:
+    """Phase 11: an approver reopens an approved file, with a note. The checklist, the report and the marks can
+    change again; the report goes back to drafted and needs a new approval. Audited as courseFileReopened."""
+    course, course_file = await _file(session, course_id)
+    if course_file.report_status != "approved":
+        raise ApiError(409, "course_file_not_approved")
+    course_file.report_status = "drafted" if course_file.narrative else "empty"
+    course_file.approved_by = course_file.approved_by_label = course_file.approved_at = None
+    course_file.reopened_by_label, course_file.reopened_at, course_file.reopen_note = approver.name, now, note.strip()
+    course_file.updated_at = now
+    await session.flush()
+    await audit.record(
+        session,
+        "courseFileReopened",
+        university_id=approver.university_id,
+        actor_id=approver.user_id,
+        actor_label=approver.name,
+        target_type="courseFile",
+        target_id=f"{course.code} {course.term}",
+        details={"noteLength": len(course_file.reopen_note)},
     )
 
 

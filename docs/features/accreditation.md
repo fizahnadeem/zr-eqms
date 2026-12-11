@@ -91,6 +91,12 @@ Readiness weights met as 1 and partly met as 0.5, by criterion weight. A criteri
 - **Tenant isolation**: another university's framework or criterion is a 404 for reads, evaluations and reviews; retrieval runs inside the job's university.
 - **Audit**: `evaluationRequested` (criterion count) and `verdictReviewed` (decision, final status, AI status, verified). Never the note or the quote.
 
+### New evidence since the last evaluation (phase 11)
+- Criteria carry `newEvidence`: true when the criterion has an AI verdict and, after the latest one, an evidence link was accepted or a new version of a linked document finished processing (`criterion_states` in `services/evaluation.py`).
+- The standards tree shows a **New evidence** badge; the review page explains it next to **Evaluate again**. Nothing is evaluated automatically: a person with the Review right starts the evaluation, which keeps AI cost and the human-review rule (AI-3) under people's control.
+- A criterion never evaluated shows no flag (there is nothing to compare with). The flag clears when a newer verdict arrives.
+- Test: `api/tests/test_workflows.py::test_new_evidence_since_the_last_evaluation_is_flagged`.
+
 ### Self-study (phase 8)
 - Routes (`api/app/routers/quality.py`): `GET/PUT /v1/criteria/{id}/self-study`, `POST /v1/criteria/{id}/self-study/approve`, `GET /v1/frameworks/{id}/self-study` (status per section). Full details in `docs/API_CONTRACT.md`.
 - Service: `services/self_study.py`

@@ -12,6 +12,8 @@ export interface LiveCriterion {
   evidenceIds: string[]
   awaitingReview: boolean
   evaluating: boolean
+  /** Phase 11: accepted evidence added or updated since the latest AI evaluation (Evaluate again includes it). */
+  newEvidence?: boolean
 }
 
 /** The latest AI verdict for a criterion, after the server's quote check (AI-2). */

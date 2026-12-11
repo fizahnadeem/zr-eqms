@@ -13,7 +13,7 @@ Exit test of phase 8: "Closing-the-loop works end to end". A problem found by an
 ## The cycle
 1. **Raise** a finding from an audit (Audits tab), a KPI that missed its target (KPIs → Targets and trends), or survey results (Surveys → Results). It gets a code (F-001, F-002, …), a severity (major, minor, observation) and a statement.
 2. **Root cause**: why it happened, recorded on the finding.
-3. **Corrective actions**, each with an owner and a due date. Actions past their due date and not done are marked overdue.
+3. **Corrective actions**, each with an owner and a due date. Actions past their due date and not done are marked overdue. Since phase 11 the owner is picked from the university's accounts (`GET /v1/action-owners`); "Someone without an account" keeps a typed name. An owner with an account gets one email a day listing their actions that are due within 7 days or overdue, once per due date, unless they switched off "Actions due" in Settings (the `auditDue` preference) or their account is not active. Changing the owner or the due date reminds again.
 4. **Done with evidence**: an action can be marked done only with the code of an evidence record that exists, such as EV-001 (`evidence_required`, `evidence_not_found`). The code links to the Evidence Library.
 5. **Verify and close** (Approve right), with a verification note. The API refuses to close when:
    - not every action is done (`actions_open`)
@@ -40,6 +40,7 @@ The status follows from the facts and cannot be set by hand: **open** (no action
 - Routes (`api/app/routers/quality.py`): `GET/POST /v1/audits`, `PATCH /v1/audits/{id}`, `GET/POST /v1/findings`, `GET/PATCH /v1/findings/{id}`, `POST /v1/findings/{id}/actions`, `POST /v1/findings/{id}/close`, `POST /v1/findings/{id}/reopen`, `GET /v1/actions`, `PATCH /v1/actions/{id}`. Full details in `docs/API_CONTRACT.md`.
 - Service: `services/findings.py`
 - Tables (migration 0008): `quality_audits`, `findings` (one source reference, checked by a constraint), `corrective_actions`, `finding_events` (ordered by an identity column). All have row-level security, and their foreign keys include the university.
+- Phase 11 (migration 0018): `corrective_actions.owner_id` and `reminded_for`. Reminders: `send_action_reminders` in `services/reminders.py`, run by `app.cli send-action-reminders` from `deploy/vm/scripts/reminders.sh` (counts only in logs).
 - Audit actions: `auditPlanned`, `auditUpdated`, `findingRaised`, `findingUpdated`, `actionAdded`, `actionUpdated`, `actionCompleted`, `findingClosed`, `findingReopened`. They record codes, statuses and counts, never statements or notes.
 - Delete my data: the person's name on findings, actions and history steps is replaced by "Deleted user".
 
@@ -48,6 +49,7 @@ The status follows from the facts and cannot be set by hand: **open** (no action
   - the full loop from a KPI: refusals at each step, the exact order of history steps, the audit entries, isolation
   - audit and survey findings
   - deletion labels
+- API: `api/tests/test_workflows.py` (phase 11): owner accounts (another university's or a suspended account refused), reminders once per due date and inside the window, reassigning, the "Actions due" opt-out
 - Frontend unit: `frontend/tests/unit/quality.spec.ts` (audit status order, evidence code shape)
 - End to end: `frontend/tests/e2e/quality.spec.ts` (signed out; no risk register)
 - **Exit test**, live stack: `frontend/scripts/stack-loop-check.mjs`. Through the screens it:
@@ -65,5 +67,5 @@ An audit can name the programme it covers (**Programme** on the plan form; "Whol
 - **RSK-1 risk register (P3): deferred.** Likelihood × impact, owners and a heatmap.
 - Audit checklists and the audit calendar mock-ups were removed. Audits are a list with dates, and findings are raised from them directly.
 - No AI root-cause suggestion yet. The root cause is written by a person.
-- Action owners are free text, not linked to user accounts, and get no reminders.
+- Reminders are daily emails only; there is no in-app reminder beyond the overdue mark and the notifications bell.
 - Findings, actions and audits cannot be deleted in the app, by design: they are part of the quality record.

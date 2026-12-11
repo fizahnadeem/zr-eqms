@@ -83,6 +83,7 @@ export function LiveCriterionReview({ criterionId }: { criterionId: string }) {
           ) : (
             <p className="rounded-lg border border-dashed border-border p-6 text-sm text-muted-foreground">{live.manualOnly}</p>
           )}
+          {criterion.newEvidence && !evaluating && <p className="rounded-md border border-border bg-muted/40 p-2 text-sm">{live.newEvidenceNotice}</p>}
           <div className="flex flex-wrap items-center gap-3" aria-live="polite">
             {evaluation.status === 'queued' && <p className="text-sm text-muted-foreground">{live.queued}</p>}
             {evaluation.status === 'running' && <p className="text-sm text-muted-foreground">{live.running}</p>}

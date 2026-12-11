@@ -162,6 +162,17 @@ class KpiIn(CamelModel):
     owner_role: OwnerRole = "qaDirector"
 
 
+class KpiPatch(CamelModel):
+    """Phase 11: change a KPI's definition. Omitted fields stay. The code and the unit stay (history uses them)."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    category: KpiCategory | None = None
+    direction: Direction | None = None
+    target: float | None = Field(default=None, ge=-1_000_000, le=1_000_000)
+    frequency: Frequency | None = None
+    owner_role: OwnerRole | None = None
+
+
 class KpiValueIn(CamelModel):
     period: str = Field(min_length=1, max_length=40)
     value: float = Field(ge=-1_000_000, le=1_000_000)
@@ -190,6 +201,7 @@ class KpiOut(CamelModel):
     latest: float | None
     on_target: bool | None
     open_findings: int
+    retired_at: datetime | None = None  # phase 11: retired KPIs keep their history and take no new values
 
 
 # --- Audits, findings and actions (AUD-1) ---------------------------------------------------------------------
@@ -234,13 +246,23 @@ class FindingPatch(CamelModel):
 
 
 class ActionIn(CamelModel):
+    """owner_id (phase 11) links an account, whose name becomes the label and who gets reminders; owner_name alone
+    is a typed label for someone without an account."""
+
     title: str = Field(min_length=1, max_length=500)
-    owner_name: str = Field(min_length=1, max_length=200)
+    owner_name: str | None = Field(default=None, min_length=1, max_length=200)
+    owner_id: uuid.UUID | None = None
     due_on: date
+
+
+class OwnerOption(CamelModel):
+    id: str
+    name: str
 
 
 class ActionPatch(CamelModel):
     status: ActionStatus | None = None
+    owner_id: uuid.UUID | None = None  # phase 11: hand the action to another account
     evidence_code: str | None = Field(default=None, pattern=EVIDENCE_CODE)
     completion_note: str | None = Field(default=None, max_length=1000)
 
@@ -255,6 +277,7 @@ class ActionOut(CamelModel):
     finding_code: str
     title: str
     owner_name: str
+    owner_id: str | None = None
     due_on: date
     status: str
     evidence_code: str | None

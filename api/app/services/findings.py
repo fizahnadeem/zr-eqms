@@ -20,7 +20,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ApiError
 from app.core.principal import Principal
-from app.models import CorrectiveAction, Document, Finding, FindingEvent, Kpi, KpiValue, Program, QualityAudit, Survey
+from app.models import (
+    CorrectiveAction,
+    Document,
+    Finding,
+    FindingEvent,
+    Kpi,
+    KpiValue,
+    Program,
+    QualityAudit,
+    Survey,
+    User,
+)
 from app.schemas.quality import (
     ActionIn,
     ActionOut,
@@ -32,6 +43,7 @@ from app.schemas.quality import (
     FindingOut,
     FindingPatch,
     FindingSummary,
+    OwnerOption,
     SourceOut,
 )
 from app.services import audit
@@ -263,11 +275,15 @@ async def add_action(
 ) -> None:
     finding = await _finding(session, finding_id)
     _not_closed(finding)
+    owner = await _owner(session, body.owner_id)
+    if owner is None and not (body.owner_name or "").strip():
+        raise ApiError(422, "invalid_request", ["ownerName"])
     action = CorrectiveAction(
         university_id=editor.university_id,
         finding_id=finding.id,
         title=body.title.strip(),
-        owner_name=body.owner_name.strip(),
+        owner_name=owner.name if owner else (body.owner_name or "").strip(),
+        owner_id=owner.id if owner else None,
         due_on=body.due_on,
         status="todo",
         completion_note="",
@@ -279,6 +295,21 @@ async def add_action(
     detail = {"title": action.title, "owner": action.owner_name, "dueOn": body.due_on.isoformat()}
     await _event(session, editor, finding, "actionAdded", detail, now)
     await _audit(session, editor, "actionAdded", "finding", finding.code, {"dueOn": body.due_on.isoformat()})
+
+
+async def _owner(session: AsyncSession, owner_id: uuid.UUID | None) -> User | None:
+    """An action owner account (phase 11): someone in this university who is not suspended."""
+    if owner_id is None:
+        return None
+    owner = await session.get(User, owner_id)
+    if owner is None or owner.status == "suspended":
+        raise ApiError(404, "owner_not_found")
+    return owner
+
+
+async def owner_options(session: AsyncSession) -> list[OwnerOption]:
+    rows = await session.execute(select(User.id, User.name).where(User.status != "suspended").order_by(User.name))
+    return [OwnerOption(id=str(user_id), name=name) for user_id, name in rows]
 
 
 async def update_action(
@@ -296,6 +327,12 @@ async def update_action(
         action.evidence_code = body.evidence_code
     if body.completion_note is not None:
         action.completion_note = body.completion_note.strip()
+    reassigned = False
+    if body.owner_id is not None and body.owner_id != action.owner_id:
+        owner = await _owner(session, body.owner_id)
+        assert owner is not None
+        action.owner_id, action.owner_name, action.reminded_for = owner.id, owner.name, None
+        reassigned = True
     previous = action.status
     if body.status is not None and body.status != previous:
         if body.status == "done" and not action.evidence_code:
@@ -310,6 +347,8 @@ async def update_action(
     detail: dict[str, Any] = {"title": action.title, "from": previous, "to": action.status}
     if body.evidence_code is not None:
         detail["evidenceCode"] = action.evidence_code
+    if reassigned:
+        detail["owner"] = action.owner_name
     if action.completion_note and body.completion_note is not None:
         detail["note"] = action.completion_note
     await _event(session, editor, finding, "actionUpdated", detail, now)
@@ -392,6 +431,7 @@ def _action_out(action: CorrectiveAction, finding_code: str, today: date) -> Act
         finding_code=finding_code,
         title=action.title,
         owner_name=action.owner_name,
+        owner_id=str(action.owner_id) if action.owner_id else None,
         due_on=action.due_on,
         status=action.status,
         evidence_code=action.evidence_code,

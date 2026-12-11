@@ -14,6 +14,7 @@ python -m app.cli mail-test (--check | --to ADDRESS)       check the email setti
 python -m app.cli send-alert SUBJECT < body.txt           email the operator (ALERT_EMAIL); used by the monitor
 python -m app.cli send-expiry-reminders [--days 30]      email uploaders whose evidence expires soon (daily timer)
 python -m app.cli send-access-reminders                   email people whose access ends soon (daily timer)
+python -m app.cli send-action-reminders                   email owners of corrective actions due within 7 days
 python -m app.cli send-sso-secret-reminders               email the Super Admins 30 and 7 days before a
                                    university's single sign-on client secret ends (daily timer; AUTH-3)
 python -m app.cli set-access-end SLUG (--on YYYY-MM-DD | --none)  last day anyone of the university can sign in
@@ -92,7 +93,7 @@ from app.services import secrets as secrets_service
 from app.services import sso as sso_service
 from app.services.access import default_reviewer_end, send_access_reminders
 from app.services.actor import Actor
-from app.services.reminders import send_expiry_reminders
+from app.services.reminders import send_action_reminders, send_expiry_reminders
 
 DEMO_SLUG = "demo"
 # Synthetic tenant, matching the frontend's sample data (rule 3.2.1).
@@ -674,6 +675,22 @@ async def expiry_reminders(days: int) -> None:
     )
 
 
+async def action_reminders() -> None:
+    settings = get_settings()
+    run = await send_action_reminders(build_notifier(settings), utcnow().date(), settings.public_url)
+    print(
+        json.dumps(
+            {
+                "universities": run.universities,
+                "actions": run.documents,
+                "emails": run.emails,
+                "skipped": run.skipped,
+                "optedOut": run.opted_out,
+            }
+        )
+    )
+
+
 async def purge_sign_ins() -> None:
     """Phase 11, daily: expired sign-in links and sessions, university and Super Admin, a day after they end."""
     async with auth_session() as session:
@@ -812,6 +829,7 @@ async def main() -> None:
     reminders = commands.add_parser("send-expiry-reminders")
     reminders.add_argument("--days", type=int, default=30)
     commands.add_parser("send-access-reminders")
+    commands.add_parser("send-action-reminders")
     commands.add_parser("send-sso-secret-reminders")
     commands.add_parser("purge-sign-ins")
     access_end = commands.add_parser("set-access-end")
@@ -855,6 +873,8 @@ async def main() -> None:
             await expiry_reminders(max(1, min(args.days, 90)))
         elif args.command == "send-access-reminders":
             await access_reminders()
+        elif args.command == "send-action-reminders":
+            await action_reminders()
         elif args.command == "purge-sign-ins":
             await purge_sign_ins()
         elif args.command == "send-sso-secret-reminders":

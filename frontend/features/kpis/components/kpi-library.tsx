@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import type { Kpi, KpiCategory } from '@/features/kpis/types'
 import { formatKpiValue } from '@/features/kpis/utils'
@@ -10,7 +11,18 @@ import { KpiStatusBadge } from './kpi-status-badge'
 type CategoryFilter = 'all' | KpiCategory
 const CATEGORY_FILTERS: CategoryFilter[] = ['all', 'teaching', 'research', 'students', 'governance']
 
-export function KpiLibrary({ kpis, onOpen }: { kpis: Kpi[]; onOpen: (id: string) => void }) {
+export function KpiLibrary({
+  kpis,
+  onOpen,
+  onEdit,
+  onSetRetired,
+}: {
+  kpis: Kpi[]
+  onOpen: (id: string) => void
+  /** Phase 11, Administer right: edit, retire and restore. */
+  onEdit?: (kpi: Kpi) => void
+  onSetRetired?: (kpi: Kpi, retired: boolean) => void
+}) {
   const { dict, format, locale } = useI18n()
   const copy = dict.kpis
   const [category, setCategory] = useState<CategoryFilter>('all')
@@ -36,7 +48,7 @@ export function KpiLibrary({ kpis, onOpen }: { kpis: Kpi[]; onOpen: (id: string)
                   <h3 className="text-base font-medium text-balance">{kpi.name}</h3>
                   <p className="text-xs text-muted-foreground">{`${kpi.code} · ${copy.categories[kpi.category]}`}</p>
                 </div>
-                <KpiStatusBadge onTarget={kpi.onTarget} />
+                {kpi.retiredAt ? <Badge variant="outline">{copy.manage.retired}</Badge> : <KpiStatusBadge onTarget={kpi.onTarget} />}
               </div>
               <dl className="grid grid-cols-3 gap-3 text-sm">
                 <div>
@@ -57,9 +69,27 @@ export function KpiLibrary({ kpis, onOpen }: { kpis: Kpi[]; onOpen: (id: string)
                   {copy.owner}: {dict.shell.roles[kpi.ownerRole]}
                   {kpi.openFindings > 0 && <span className="ms-2">· {format(copy.openFindings, { count: kpi.openFindings })}</span>}
                 </p>
-                <Button type="button" variant="ghost" size="sm" onClick={() => onOpen(kpi.id)} aria-label={format(copy.openTrendFor, { name: kpi.name })}>
-                  {copy.openTrend}
-                </Button>
+                <div className="flex flex-wrap gap-1">
+                  {onEdit && !kpi.retiredAt && (
+                    <Button type="button" variant="ghost" size="sm" onClick={() => onEdit(kpi)} aria-label={format(copy.manage.editFor, { name: kpi.name })}>
+                      {copy.manage.edit}
+                    </Button>
+                  )}
+                  {onSetRetired && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => onSetRetired(kpi, !kpi.retiredAt)}
+                      aria-label={format(kpi.retiredAt ? copy.manage.restoreFor : copy.manage.retireFor, { name: kpi.name })}
+                    >
+                      {kpi.retiredAt ? copy.manage.restore : copy.manage.retire}
+                    </Button>
+                  )}
+                  <Button type="button" variant="ghost" size="sm" onClick={() => onOpen(kpi.id)} aria-label={format(copy.openTrendFor, { name: kpi.name })}>
+                    {copy.openTrend}
+                  </Button>
+                </div>
               </div>
             </li>
           ))}

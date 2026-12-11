@@ -7,7 +7,7 @@ The public survey routes (no session) are in routers/public_surveys.py."""
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.permissions import Right
@@ -29,7 +29,9 @@ from app.schemas.quality import (
     FindingSummary,
     KpiIn,
     KpiOut,
+    KpiPatch,
     KpiValueIn,
+    OwnerOption,
     SectionIn,
     SectionOut,
     SectionSummary,
@@ -124,9 +126,13 @@ async def survey_results(survey_id: uuid.UUID, principal: CurrentPrincipal) -> S
 
 
 @router.get("/kpis", response_model=list[KpiOut], response_model_by_alias=True, dependencies=QUALITY)
-async def list_kpis(principal: CurrentPrincipal, mine: bool = False) -> list[KpiOut]:
+async def list_kpis(
+    principal: CurrentPrincipal,
+    mine: bool = False,
+    include_retired: Annotated[bool, Query(alias="includeRetired")] = False,
+) -> list[KpiOut]:
     async with tenant_session(principal.university_id) as session:
-        return await kpis_service.list_kpis(session, principal, mine)
+        return await kpis_service.list_kpis(session, principal, mine, include_retired)
 
 
 @router.post("/kpis", status_code=201, response_model=KpiOut, response_model_by_alias=True, dependencies=QUALITY)
@@ -134,6 +140,28 @@ async def create_kpi(body: KpiIn, admin: Administrator, current: Now) -> KpiOut:
     async with tenant_session(admin.university_id) as session:
         kpi = await kpis_service.create(session, admin, body, current)
         return await kpis_service.kpi_out(session, kpi.id)
+
+
+@router.patch("/kpis/{kpi_id}", response_model=KpiOut, response_model_by_alias=True, dependencies=QUALITY)
+async def update_kpi(kpi_id: uuid.UUID, body: KpiPatch, admin: Administrator) -> KpiOut:
+    """Phase 11: edit name, category, direction, target, frequency or owner role. Audited as kpiUpdated."""
+    async with tenant_session(admin.university_id) as session:
+        await kpis_service.update(session, admin, kpi_id, body)
+        return await kpis_service.kpi_out(session, kpi_id)
+
+
+@router.post("/kpis/{kpi_id}/retire", response_model=KpiOut, response_model_by_alias=True, dependencies=QUALITY)
+async def retire_kpi(kpi_id: uuid.UUID, admin: Administrator, current: Now) -> KpiOut:
+    async with tenant_session(admin.university_id) as session:
+        await kpis_service.set_retired(session, admin, kpi_id, True, current)
+        return await kpis_service.kpi_out(session, kpi_id)
+
+
+@router.post("/kpis/{kpi_id}/restore", response_model=KpiOut, response_model_by_alias=True, dependencies=QUALITY)
+async def restore_kpi(kpi_id: uuid.UUID, admin: Administrator, current: Now) -> KpiOut:
+    async with tenant_session(admin.university_id) as session:
+        await kpis_service.set_retired(session, admin, kpi_id, False, current)
+        return await kpis_service.kpi_out(session, kpi_id)
 
 
 @router.post("/kpis/{kpi_id}/values", response_model=KpiOut, response_model_by_alias=True, dependencies=QUALITY)
@@ -254,6 +282,13 @@ async def reopen_finding(finding_id: uuid.UUID, body: CloseIn, approver: Approve
         )
         await findings_service.reopen(session, approver, finding_id, body.note, current)
         return await findings_service.finding_out(session, finding_id, current.date())
+
+
+@router.get("/action-owners", response_model=list[OwnerOption], response_model_by_alias=True, dependencies=QUALITY)
+async def action_owners(editor: Editor) -> list[OwnerOption]:
+    """Phase 11: accounts an action can be given to (not suspended), id and name only."""
+    async with tenant_session(editor.university_id) as session:
+        return await findings_service.owner_options(session)
 
 
 @router.get("/actions", response_model=list[ActionOut], response_model_by_alias=True, dependencies=QUALITY)

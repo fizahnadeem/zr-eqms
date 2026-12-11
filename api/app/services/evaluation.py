@@ -39,6 +39,7 @@ class CriterionState:
     evidence_ids: list[str] = field(default_factory=list)
     awaiting_review: bool = False
     evaluating: bool = False
+    new_evidence: bool = False  # phase 11: accepted evidence added or updated since the latest AI evaluation
 
 
 async def criterion_states(session: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, CriterionState]:
@@ -61,8 +62,30 @@ async def criterion_states(session: AsyncSession, ids: list[uuid.UUID]) -> dict[
         text("SELECT criterion_id, max(created_at) FROM verdicts WHERE criterion_id = ANY(:ids) GROUP BY criterion_id"),
         params,
     )
+    evaluated: dict[uuid.UUID, datetime] = {}
     for criterion_id, latest in verdicts:
         states[criterion_id].awaiting_review = criterion_id not in reviewed or reviewed[criterion_id] < latest
+        evaluated[criterion_id] = latest
+    # Phase 11: an accepted link decided after the latest verdict, or a new version of a linked document that became
+    # ready after it. Only for criteria evaluated before; nothing is evaluated automatically.
+    if evaluated:
+        fresh = await session.execute(
+            text(
+                """
+                SELECT DISTINCT l.criterion_id FROM evidence_links l
+                JOIN (SELECT criterion_id, max(created_at) AS at FROM verdicts WHERE criterion_id = ANY(:ids)
+                      GROUP BY criterion_id) v ON v.criterion_id = l.criterion_id
+                WHERE l.status = 'accepted' AND (
+                  COALESCE(l.decided_at, l.created_at) > v.at
+                  OR EXISTS (SELECT 1 FROM document_versions dv WHERE dv.document_id = l.document_id
+                             AND dv.status = 'ready' AND dv.processed_at > v.at)
+                )
+                """
+            ),
+            params,
+        )
+        for (criterion_id,) in fresh:
+            states[criterion_id].new_evidence = True
     links = await session.execute(
         text(
             "SELECT l.criterion_id, d.code FROM evidence_links l JOIN documents d ON d.id = l.document_id "
@@ -91,6 +114,7 @@ def criterion_out(criterion: Criterion, state: CriterionState) -> CriterionOut:
         standard=criterion.standard,
         title=criterion.title,
         weight=criterion.weight,
+        new_evidence=state.new_evidence,
         status=state.status,
         evidence_ids=state.evidence_ids,
         awaiting_review=state.awaiting_review,

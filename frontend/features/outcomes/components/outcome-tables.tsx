@@ -1,6 +1,7 @@
+import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { AttainmentBadge } from '@/features/outcomes/components/attainment-badge'
-import type { CourseOffering, PeoStatement, PloOutcome } from '@/features/outcomes/types'
+import type { CloOutcome, CourseOffering, PeoStatement, PloOutcome } from '@/features/outcomes/types'
 import { linkedPloCodes } from '@/features/outcomes/utils'
 import { useI18n } from '@/lib/i18n/i18n-context'
 
@@ -13,7 +14,17 @@ export function SectionIntro({ title, description }: { title: string; descriptio
   )
 }
 
-export function PeoTable({ peos }: { peos: PeoStatement[] }) {
+function EditButton({ code, onClick }: { code: string; onClick: () => void }) {
+  const { dict, format } = useI18n()
+  return (
+    <Button type="button" variant="ghost" size="sm" aria-label={format(dict.outcomes.edit.actionFor, { code })} onClick={onClick}>
+      {dict.outcomes.edit.action}
+    </Button>
+  )
+}
+
+/** Phase 11: `onEdit` (Edit right, programme in scope) adds an edit button to each row. */
+export function PeoTable({ peos, onEdit }: { peos: PeoStatement[]; onEdit?: (peo: PeoStatement) => void }) {
   const { dict } = useI18n()
   const copy = dict.outcomes.peo
   return (
@@ -25,6 +36,7 @@ export function PeoTable({ peos }: { peos: PeoStatement[] }) {
             <TableRow>
               <TableHead>{copy.code}</TableHead>
               <TableHead>{copy.statement}</TableHead>
+              {onEdit && <TableHead><span className="sr-only">{dict.outcomes.edit.action}</span></TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -32,6 +44,7 @@ export function PeoTable({ peos }: { peos: PeoStatement[] }) {
               <TableRow key={peo.code}>
                 <TableCell className="font-mono text-xs">{peo.code}</TableCell>
                 <TableCell className="whitespace-normal">{peo.statement}</TableCell>
+                {onEdit && <TableCell className="text-end">{peo.id && <EditButton code={peo.code} onClick={() => onEdit(peo)} />}</TableCell>}
               </TableRow>
             ))}
           </TableBody>
@@ -41,7 +54,7 @@ export function PeoTable({ peos }: { peos: PeoStatement[] }) {
   )
 }
 
-export function PloTable({ plos }: { plos: PloOutcome[] }) {
+export function PloTable({ plos, onEdit }: { plos: PloOutcome[]; onEdit?: (plo: PloOutcome) => void }) {
   const { dict } = useI18n()
   const copy = dict.outcomes.plo
   return (
@@ -57,6 +70,7 @@ export function PloTable({ plos }: { plos: PloOutcome[] }) {
               <TableHead>{copy.peos}</TableHead>
               <TableHead className="text-end">{copy.target}</TableHead>
               <TableHead className="text-end">{copy.attainment}</TableHead>
+              {onEdit && <TableHead><span className="sr-only">{dict.outcomes.edit.action}</span></TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -70,6 +84,7 @@ export function PloTable({ plos }: { plos: PloOutcome[] }) {
                 <TableCell className="text-end">
                   <AttainmentBadge value={plo.attainment} attained={plo.attained} />
                 </TableCell>
+                {onEdit && <TableCell className="text-end"><EditButton code={plo.code} onClick={() => onEdit(plo)} /></TableCell>}
               </TableRow>
             ))}
           </TableBody>
@@ -79,7 +94,14 @@ export function PloTable({ plos }: { plos: PloOutcome[] }) {
   )
 }
 
-export function CloTable({ courses }: { courses: CourseOffering[] }) {
+export function CloTable({
+  courses,
+  onEdit,
+}: {
+  courses: CourseOffering[]
+  /** Returns the edit handler for a course the person may change, or undefined. */
+  onEdit?: (course: CourseOffering) => ((clo: CloOutcome) => void) | undefined
+}) {
   const { dict } = useI18n()
   const copy = dict.outcomes.clo
   return (
@@ -96,6 +118,7 @@ export function CloTable({ courses }: { courses: CourseOffering[] }) {
               <TableHead className="text-end">{copy.target}</TableHead>
               <TableHead className="text-end">{copy.students}</TableHead>
               <TableHead className="text-end">{copy.attainment}</TableHead>
+              {onEdit && <TableHead><span className="sr-only">{dict.outcomes.edit.action}</span></TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -114,6 +137,14 @@ export function CloTable({ courses }: { courses: CourseOffering[] }) {
                   <TableCell className="text-end">
                     <AttainmentBadge value={clo.attainment} attained={clo.attained} />
                   </TableCell>
+                  {onEdit && (
+                    <TableCell className="text-end">
+                      {(() => {
+                        const edit = onEdit(course)
+                        return edit && <EditButton code={`${course.code} ${clo.code}`} onClick={() => edit(clo)} />
+                      })()}
+                    </TableCell>
+                  )}
                 </TableRow>
               )),
             )}

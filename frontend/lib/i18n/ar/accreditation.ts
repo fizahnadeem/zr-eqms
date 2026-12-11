@@ -52,6 +52,8 @@ export const arAccreditation: typeof enAccreditation = {
     outdated: 'وصل حكم أحدث من الذكاء الاصطناعي. اقرأه ثم قرر من جديد.',
     saveFailed: 'لم يُحفظ القرار. حاول مرة أخرى.',
     noVerdict: 'لا يوجد حكم من الذكاء الاصطناعي لقبوله أو رفضه بعد.',
+    newEvidence: 'دليل جديد',
+    newEvidenceNotice: 'أُضيف دليل أو حُدِّث منذ آخر تقييم بالذكاء الاصطناعي. أعد التقييم لتضمينه؛ لا يعمل شيء تلقائياً.',
   },
   detail: {
     tabs: {

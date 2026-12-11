@@ -143,6 +143,14 @@ AuditAction = Literal[
     "notificationPreferencesChanged",
     # Reporting (phase 11, slice 4).
     "dataExported",
+    # Workflow completions (phase 11, slice 5).
+    "kpiUpdated",
+    "kpiRetired",
+    "kpiRestored",
+    "courseFileReopened",
+    "outcomeEdited",
+    "termSaved",
+    "termDeleted",
 ]
 
 

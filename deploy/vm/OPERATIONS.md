@@ -9,7 +9,7 @@ Email, deletion, backups, monitoring, releases and the acceptance run. This page
 | Restore for real | `backup/restore.sh <file>` | when needed |
 | Health, containers, out-of-memory kills, disk, memory, backup age, job queue | `monitor/monitor.sh` | every 5 minutes (`eqms-monitor.timer`) |
 | Release a tag; go back | `scripts/release.sh <tag>`, `scripts/rollback.sh` | per release |
-| Email uploaders whose evidence expires within 30 days (unless they switched it off), people whose access ends within 7 days, and Super Admins when a single sign-on client secret ends within 30 or 7 days; delete expired sign-in links and sessions (phase 11) | `scripts/reminders.sh` | daily 07:00 (`eqms-reminders.timer`) |
+| Email uploaders whose evidence expires within 30 days (unless they switched it off), owners of corrective actions due within 7 days or overdue (unless they switched "Actions due" off; phase 11), people whose access ends within 7 days, and Super Admins when a single sign-on client secret ends within 30 or 7 days; delete expired sign-in links and sessions (phase 11) | `scripts/reminders.sh` | daily 07:00 (`eqms-reminders.timer`) |
 | Delete a whole university | `python -m app.cli delete-university` | on request |
 | End a university's access; record or withdraw the written approval for real data | `python -m app.cli set-access-end`, `approve-real-data`, `revoke-real-data`, `pilot-status` (section 9) | pilot start and end |
 | Add a zircomium Super Admin, or give one a new authenticator key; import a regulator's framework version | `python -m app.cli add-platform-admin`, `import-framework --regulator` (section 10) | when staff join; when a regulator publishes a version |

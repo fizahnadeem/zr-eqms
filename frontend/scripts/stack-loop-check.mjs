@@ -153,7 +153,9 @@ await page.getByLabel('Root cause').fill('First-year tutorials were cancelled fo
 await page.getByRole('button', { name: 'Save root cause' }).click()
 await page.getByText('Root cause saved.').first().waitFor()
 await page.getByLabel('Action', { exact: true }).fill(ACTION)
-await page.getByLabel('Owner', { exact: true }).fill('Head of Department')
+const owner = page.getByLabel('Owner', { exact: true })
+await owner.locator('option', { hasText: 'Stack QA' }).first().waitFor({ state: 'attached' })
+await owner.selectOption({ label: 'Stack QA' })
 await page.getByLabel('Due date').fill(new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10))
 await page.getByRole('button', { name: 'Add action' }).click()
 await page.getByText('Action added.').first().waitFor()
@@ -196,6 +198,25 @@ const expected = [/Raised from KPI: /, /Root cause recorded/, new RegExp(`Action
 if (timeline.length !== expected.length || !expected.every((re, i) => re.test(timeline[i]))) fail(`timeline:\n${timeline.join('\n')}`)
 step('closed; the history shows raised, root cause, action planned, done with evidence, KPI met, closed')
 
+// Phase 11, slice 5: edit, retire and restore the KPI (Administer right); a retired KPI takes no values.
+await page.goto(`${BASE}/kpis`)
+await page.getByRole('button', { name: `Edit ${KPI_NAME}` }).click()
+const editDialog = page.getByRole('dialog')
+if (!(await editDialog.getByLabel('Code').isDisabled()) || !(await editDialog.getByLabel('Unit').isDisabled())) fail('code and unit editable')
+await editDialog.getByLabel('Target').fill('82')
+await editDialog.getByRole('button', { name: 'Save changes' }).click()
+await page.getByText(`${KPI_CODE} saved.`).first().waitFor()
+await page.getByRole('button', { name: `Retire ${KPI_NAME}` }).click()
+await page.getByText(new RegExp(`${KPI_CODE} retired\\.`)).first().waitFor()
+if (await page.getByRole('button', { name: `Edit ${KPI_NAME}` }).count()) fail('retired KPI still listed')
+const kpiId = (await (await api(page, 'GET', '/kpis?includeRetired=true')).json()).find((k) => k.code === KPI_CODE)?.id
+const refused = await api(page, 'POST', `/kpis/${kpiId}/values`, { data: { period: '2027 Fall', value: 90, note: '' } })
+if (refused.status() !== 409) fail(`value on a retired KPI: ${refused.status()}`)
+await page.getByLabel('Show retired KPIs').check()
+await page.getByRole('button', { name: `Restore ${KPI_NAME}` }).click()
+await page.getByText(`${KPI_CODE} restored.`).first().waitFor()
+step('KPI target edited to 82 (code and unit fixed); retired (values refused, 409) and restored')
+
 // 7. The dashboard and the audit log.
 await page.goto(`${BASE}/dashboard`)
 await page.getByTestId('my-kpis').getByText(KPI_NAME).waitFor()
@@ -203,7 +224,7 @@ await page.getByTestId('open-loop').waitFor()
 step('dashboard: My KPIs lists the check KPI; open findings and actions card shown')
 await page.goto(`${BASE}/admin`)
 await page.getByRole('tab', { name: 'Audit log' }).click()
-for (const action of ['Added KPI', 'Recorded KPI value', 'Raised finding', 'Updated finding', 'Planned corrective action', 'Completed action', 'Verified and closed finding']) {
+for (const action of ['Added KPI', 'Recorded KPI value', 'Raised finding', 'Updated finding', 'Planned corrective action', 'Completed action', 'Verified and closed finding', 'Changed a KPI', 'Retired a KPI', 'Restored a KPI']) {
   await page.getByRole('row').filter({ hasText: action }).first().waitFor()
 }
 step('audit log: KPI, value, finding raised and updated, action planned and completed, finding closed')

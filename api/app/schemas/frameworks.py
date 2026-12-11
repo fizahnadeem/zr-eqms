@@ -44,6 +44,7 @@ class CriterionOut(CamelModel):
     evidence_ids: list[str] = Field(default_factory=list)  # codes of accepted evidence links
     awaiting_review: bool = False  # an AI verdict newer than the latest review exists
     evaluating: bool = False  # an evaluation job is queued or running
+    new_evidence: bool = False  # phase 11: accepted evidence added or updated since the latest AI evaluation
 
 
 class FrameworkOut(CamelModel):

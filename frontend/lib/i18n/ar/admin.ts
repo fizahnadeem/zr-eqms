@@ -324,6 +324,13 @@ export const arAdmin: typeof enAdmin = {
       personalDataExported: 'نزّل بياناته',
       notificationPreferencesChanged: 'غيّر اختيارات البريد',
       dataExported: 'صدّر بيانات بصيغة CSV',
+      kpiUpdated: 'غيّر مؤشر أداء',
+      kpiRetired: 'أوقف مؤشر أداء',
+      kpiRestored: 'استعاد مؤشر أداء',
+      courseFileReopened: 'أعاد فتح ملف مقرر معتمد',
+      outcomeEdited: 'عدّل عبارة مخرج أو مستهدفه',
+      termSaved: 'حدّد تواريخ فصل دراسي',
+      termDeleted: 'أزال تواريخ فصل دراسي',
     },
   },
   exports: {

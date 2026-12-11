@@ -80,6 +80,7 @@ class Kpi(IdMixin, TenantMixin, CreatedAtMixin, Base):
     frequency: Mapped[str] = mapped_column(String(10))  # monthly, termly, annual
     owner_role: Mapped[str] = mapped_column(String(40))
     position: Mapped[int] = mapped_column(Integer)
+    retired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # phase 11
 
 
 class KpiValue(IdMixin, TenantMixin, Base):
@@ -145,6 +146,8 @@ class CorrectiveAction(IdMixin, TenantMixin, CreatedAtMixin, Base):
     finding_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     title: Mapped[str] = mapped_column(String(500))
     owner_name: Mapped[str] = mapped_column(String(200))
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))  # phase 11: the owning account
+    reminded_for: Mapped[date | None] = mapped_column(Date)  # phase 11: due date last reminded about
     due_on: Mapped[date] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(12))  # todo, inProgress, done
     evidence_code: Mapped[str | None] = mapped_column(String(20))  # an evidence record (EV-001) showing it was done

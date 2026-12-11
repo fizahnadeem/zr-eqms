@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import { EmptyState } from '@/components/shared/empty-state'
 import { ErrorState } from '@/components/shared/error-state'
 import { NativeSelect } from '@/components/shared/native-select'
@@ -11,7 +12,10 @@ import { AttainmentView } from '@/features/outcomes/components/attainment-view'
 import { InstructorsPanel } from '@/features/outcomes/components/instructors-panel'
 import { MappingMatrix } from '@/features/outcomes/components/mapping-matrix'
 import { MarksImport } from '@/features/outcomes/components/marks-import'
+import { OutcomeEditDialog, type OutcomeEditTarget } from '@/features/outcomes/components/outcome-edit-dialog'
 import { CloTable, PeoTable, PloTable } from '@/features/outcomes/components/outcome-tables'
+import { TermsPanel } from '@/features/outcomes/components/terms-panel'
+import type { CloOutcome, CourseOffering } from '@/features/outcomes/types'
 import { useOutcomes } from '@/features/outcomes/use-outcomes'
 import { usePermissions } from '@/lib/hooks/use-permissions'
 import { useScope } from '@/lib/hooks/use-scope'
@@ -28,10 +32,11 @@ export function OutcomesView() {
 function LiveOutcomes() {
   const { dict, format } = useI18n()
   const copy = dict.outcomes
-  const { canEdit, canReview } = usePermissions()
-  const { changesCourse, ready: scopeReady } = useScope()
+  const { canEdit, canReview, canAdminister } = usePermissions()
+  const { changesCourse, changesProgram, ready: scopeReady } = useScope()
   const data = useOutcomes()
   const { detail } = data
+  const [editing, setEditing] = useState<OutcomeEditTarget | null>(null)
 
   if (data.state === 'error') return <ErrorState onRetry={() => void data.reload()} />
   if (data.state === 'ready' && data.programs.length === 0) {
@@ -44,6 +49,10 @@ function LiveOutcomes() {
       </p>
     )
   }
+
+  const editsProgram = canEdit && changesProgram(detail.id)
+  const editCourse = (course: CourseOffering) =>
+    canEdit && changesCourse(course.id) ? (clo: CloOutcome) => setEditing({ kind: 'clos', id: clo.id, code: `${course.code} ${clo.code}`, statement: clo.statement, target: clo.target }) : undefined
 
   return (
     <div className="space-y-4" aria-busy={data.state === 'loading' || undefined}>
@@ -74,15 +83,16 @@ function LiveOutcomes() {
           <TabsTrigger value="attainment">{copy.tabs.attainment}</TabsTrigger>
           <TabsTrigger value="marks">{copy.tabs.marks}</TabsTrigger>
           <TabsTrigger value="instructors">{copy.tabs.instructors}</TabsTrigger>
+          <TabsTrigger value="terms">{copy.tabs.terms}</TabsTrigger>
         </TabsList>
         <TabsContent value="peo" className="pt-4">
-          <PeoTable peos={detail.peos} />
+          <PeoTable peos={detail.peos} onEdit={editsProgram ? (peo) => peo.id && setEditing({ kind: 'peos', id: peo.id, code: peo.code, statement: peo.statement }) : undefined} />
         </TabsContent>
         <TabsContent value="plo" className="pt-4">
-          <PloTable plos={detail.plos} />
+          <PloTable plos={detail.plos} onEdit={editsProgram ? (plo) => setEditing({ kind: 'plos', id: plo.id, code: plo.code, statement: plo.statement, target: plo.target }) : undefined} />
         </TabsContent>
         <TabsContent value="clo" className="pt-4">
-          <CloTable courses={detail.courses} />
+          <CloTable courses={detail.courses} onEdit={canEdit ? editCourse : undefined} />
         </TabsContent>
         <TabsContent value="mapping" className="pt-4">
           <MappingMatrix
@@ -108,7 +118,13 @@ function LiveOutcomes() {
         <TabsContent value="instructors" className="pt-4">
           <InstructorsPanel courses={detail.courses} canAssign={canReview && detail.courses.some((c) => changesCourse(c.id))} onAssign={data.setInstructor} />
         </TabsContent>
+        <TabsContent value="terms" className="pt-4">
+          <TermsPanel canAdminister={canAdminister} />
+        </TabsContent>
       </Tabs>
+      {editing && (
+        <OutcomeEditDialog outcome={editing} onOpenChange={(open) => !open && setEditing(null)} onSave={(outcome, patch) => data.editOutcome(outcome.kind, outcome.id, patch)} />
+      )}
     </div>
   )
 }

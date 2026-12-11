@@ -20,6 +20,8 @@ Keeps a programme's PEO, PLO and CLO statements and the CLO-to-PLO mapping with 
    3. Import. The import is all or nothing: if any row is wrong, nothing is stored and every refused row is listed with its line number and reason.
    4. A new import replaces that course's marks. Import history (rows, students, who, when) is kept.
    5. Imports are refused once the course file is approved (`course_file_locked`).
+5. **Edit statements and targets** (phase 11): an **Edit** button on each PEO, PLO and CLO row changes the statement, and for PLOs and CLOs the target (1 to 100%). PEOs and PLOs need the Edit right and the programme in scope; CLOs the course in scope, and are refused while the course file is approved (reopen it first). Codes, Bloom levels and the mapping are not changed here, and the attainment rules R1 to R9 are unchanged: a new target changes only whether a figure counts as attained. Audited as `outcomeEdited` with the changed fields and, for a target, `from` and `to`.
+6. **Terms** (phase 11): the tab lists the terms named by courses, with their dates. Administrators set a start date and optionally an end date (`PUT /v1/terms/{name}`), add a dated term before its courses exist, or remove the dates. The trend on this screen and on the dashboard orders terms by start date; undated terms come after, by name. Audited as `termSaved` and `termDeleted`.
 
 ## Import formats
 
@@ -68,6 +70,7 @@ Step 1 runs in SQL as an exact sum and count per student and CLO. The rest is `a
   - `attainment-view.tsx`
   - `marks-import.tsx`
   - `attainment-badge.tsx`: the status is given in words as well as colour
+  - phase 11: `outcome-edit-dialog.tsx`, `terms-panel.tsx` (`useTerms` in `use-outcomes.ts`)
 - Data: `features/outcomes/use-outcomes.ts`, which uses `/api/v1/programs…`
 - Logic: `features/outcomes/utils.ts`:
   - `parseMarksCsv` and `computeCloAttainment` for the local preview
@@ -75,13 +78,14 @@ Step 1 runs in SQL as an exact sum and count per student and CLO. The rest is `a
 
 ## Backend
 - Routes:
-  - `api/app/routers/outcomes.py`: `GET/POST /v1/programs`, `GET /v1/programs/{id}`, `PUT /v1/clos/{clo}/plos/{plo}`, `POST /v1/courses/{id}/marks`. Full details in `docs/API_CONTRACT.md`.
+  - `api/app/routers/outcomes.py`: `GET/POST /v1/programs`, `GET /v1/programs/{id}`, `PUT /v1/clos/{clo}/plos/{plo}`, `POST /v1/courses/{id}/marks`; phase 11: `PATCH /v1/peos/{id}`, `/v1/plos/{id}`, `/v1/clos/{id}`, `GET /v1/terms`, `PUT/DELETE /v1/terms/{name}`. Full details in `docs/API_CONTRACT.md`.
 - Services:
   - `services/outcomes.py`: import, read, mapping
   - `services/marks.py`: CSV parsing, pseudonymising, all-or-nothing replace
   - `services/attainment.py`: the pure calculation
 - Tables (migration 0007): `programs`, `peos`, `plos`, `courses`, `clos`, `clo_plo_links`, `mark_imports`, `marks`. Each has row-level security, and its foreign keys include the university.
-- Audit actions: `programImported`, `mappingChanged`, `marksImported`. Each records counts and codes only, never student IDs or marks.
+- Table (migration 0018): `academic_terms` (name, start, optional end; unique name per university).
+- Audit actions: `programImported`, `mappingChanged`, `marksImported`, and since phase 11 `outcomeEdited`, `termSaved`, `termDeleted`. Each records counts and codes only, never student IDs or marks.
 - Delete my data: the person's name in `mark_imports` is replaced by "Deleted user".
 
 ## Tests
@@ -95,9 +99,10 @@ Step 1 runs in SQL as an exact sum and count per student and CLO. The rest is `a
   - tenant isolation
   - locking after approval
   - name removal on deletion
+- API: `api/tests/test_workflows.py` (phase 11): edits in and out of scope, the target range, the CLO lock, audit details; term dates, validation, ordering, isolation.
 - Frontend unit: `frontend/tests/unit/outcomes.spec.ts`. It checks that the preview matches the worked example, that the sample files equal the API's test data and seed, and that `parseRowErrors` reads the server's refused rows.
 - End to end: `frontend/tests/e2e/outcomes.spec.ts` covers the signed-out state.
-- Live stack: `frontend/scripts/stack-outcomes-check.mjs` imports a check programme, imports both CSVs through the UI and checks every figure in the worked example. It also checks the refused file, a mapping edit, Arabic, the audit log and roles, then deletes the check programme.
+- Live stack: `frontend/scripts/stack-outcomes-check.mjs` imports a check programme, imports both CSVs through the UI and checks every figure in the worked example. It also checks the refused file, a mapping edit, a CLO and a PLO edit, term dates (an end before the start refused), Arabic, the audit log and roles, then deletes the check programme.
 
 ## Role scoping and instructors (phase 11)
 - The programme list and programme pages show only programmes in the caller's scope; mapping changes and marks imports need the course in scope (`404 not_found` otherwise). See [auth-and-roles.md](auth-and-roles.md).
@@ -106,6 +111,6 @@ Step 1 runs in SQL as an exact sum and count per student and CLO. The rest is `a
 ## Known limits and next steps
 - **Exit test (owner step):** a QA expert reviews and signs `docs/evaluation/attainment-worked-example.md` and answers its open questions. These are assessment weighting, the 50% threshold, how students without marks are handled, pooled versus averaged PLOs, and the default targets.
 - Every assessment has equal weight. Weighted assessments would need a weight column and a rule change.
-- Statements, targets and courses cannot be edited in the app. Re-import under a new programme code, or ask the operator.
-- Rights are not yet limited to a person's own programme or courses: anyone with the Edit right can map and import for every programme in the university.
+- Codes, Bloom levels and courses cannot be edited in the app. Re-import under a new programme code, or ask the operator.
+- Term dates are matched to courses by the exact term name.
 - Terms are ordered by import order, not by date.

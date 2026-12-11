@@ -1,7 +1,7 @@
 # 6. Memory
 Update after every session.
 
-## Status (2026-12-09, phase 11 slice 4)
+## Status (2026-12-10, phase 11 slice 5)
 - Phase 0 and phase 1 frontend complete in `frontend/` (Next.js 16, mock data, client store in localStorage).
 - Frontend checks pass: lint, typecheck, build, 20 unit tests, 135 Playwright tests (desktop 1440px, mobile 360px, WCAG 2.1 AA in en/light and ar/dark).
 - Phase 2 (backend foundation) complete: `api/` (FastAPI), `worker/` (queue + DemoProvider), `deploy/vm/` (Compose, Caddy, Postgres roles). Stack runs locally; memory measured (peak 418 MiB total, see deploy/vm/README.md). 14 api and 21 worker tests pass, including tenant isolation against Postgres.
@@ -122,6 +122,14 @@ Update after every session.
   - audit log filters (action, person, dates) and paging (`before` cursor); `POST /v1/exports/{users|audit-log}` CSV (Administer, audited `dataExported`, formula-safe, BOM); demo CSV given the same guard
   - invoice print page `/admin/invoices/{id}/print` (browser print to PDF)
   - checks: 151 api and 72 worker tests, 197 Playwright; every stack check (new `stack-reporting-check.mjs`; pilot and regulators checks now read audit cells, not the filter's options) and SSO pass; log scan clean
+- Phase 11 slice 5 (workflow completions) built (migration 0018):
+  - criteria flag "New evidence" since the last AI evaluation, with a notice next to Evaluate again; nothing runs automatically
+  - course file checklist items link to evidence codes; an approver reopens an approved file with a note (audited, note length only)
+  - PEO, PLO and CLO statements and PLO/CLO targets edited on the Outcomes screen (audited, scoped; CLOs locked while the course file is approved); rules R1-R9 unchanged
+  - KPIs edited (code and unit fixed), retired (values refused, 409) and restored; "Show retired KPIs"
+  - corrective action owners picked from accounts (`GET /v1/action-owners`), daily reminder emails for actions due within 7 days or overdue, once per due date, honouring "Actions due" (`auditDue`); `send-action-reminders` in `reminders.sh`
+  - term dates (Outcomes → Terms, administrators): trends order terms by start date
+  - checks: see the log row of 2026-12-10
 - Docs synced with the code (2026-12-07): features README (governance, vendors, assistant rows), platform.md (Gemini built, migrations 0001-0012, job kinds), legal-questions.md (backups 3 days; 7 is the configuration cap), admin.md and app-shell.md (client store only in demo mode and for modules without a backend; signed-in notifications gap), settings.md (access expiry does not delete data), API contract accreditation rows (live only). Governance design proposed, waiting for owner approval
 - Feature backends built: platform and operations, sign-in and roles, administration, evidence (with expiry reminders), framework import, accreditation status, review and self-study, AI evaluation, data deletion, outcomes and course files, surveys, KPIs, audits and actions, access expiry and the real-data gate, regulators and the Super Admin console, plans and invoices, academics, governance and vendors.
 - Next: owner merges `phase-6`, `phase-6-fixes`, `phase-7`, `phase-8`, `phase-9`, then `phase-10`; owner collects each regulator's official documents and framework files for the console; QA expert sign-off for phase 7; deploy to the VM (`deploy/vm/OPERATIONS.md`, section 1) with real SMTP; Vertex AI set-up and the Gemini evaluation run; before real data the owner steps in `docs/pilot/README.md` (legal and residency review, signed DPA, independent pentest, Arabic AI-label check, signed approval); owner sets real prices and decides whether the plan contents suit; before deploying phase 10, `SECRET_ENCRYPTION_KEY` in the VM `.env` and the password manager (OPERATIONS.md section 11); before an SSO customer goes live, one supervised real-provider sign-in (pilot checklist item 8)
@@ -199,6 +207,12 @@ Update after every session.
 | Exports (slice 4) | POST (CSRF applies) returning CSV, built per request, never stored; audited with dataset and row count; apostrophe prefix for cells starting = + - @ tab CR; UTF-8 BOM. Audit export caps at 50,000 rows and shares the log's filters; no details column (details can name others) |
 | Audit paging (slice 4) | Keyset paging by (created_at, id) with the last entry's id as `before`; default page stays 200 so existing callers are unchanged, the screen asks for 50. Actor filter is a literal substring |
 | Invoice print (slice 4) | A print-styled page from the existing `/v1/plan` data; the browser saves PDF. Issuer shown as Zircomium with the contact email; no tax or bank fields (payment is arranged outside the app) |
+| New evidence flag (slice 5) | Computed per request: an accepted link decided after the latest verdict, or a linked document version processed after it. Only for criteria with a verdict. Never queues an evaluation (cost and AI-3 stay with people) |
+| Outcome edits (slice 5) | Statement for PEOs; statement and target (1-100) for PLOs and CLOs. Codes, Bloom, mapping not editable (they key history and rules). CLO edits are locked while its course file is approved (the report quotes CLO targets); PEO/PLO edits are not locked by course files. Rules R1-R9 untouched |
+| Course file reopen (slice 5) | Approve right plus course scope; note 3-1000 characters shown on the file; report returns to drafted (or empty) and needs a new approval; audit stores the note length, not the note. Only the last reopening is kept on the row |
+| KPI edit and retire (slice 5) | Code and unit fixed once created (values depend on them). Retire keeps history, refuses new values (409 `kpi_retired`), hides from lists and "mine"; restore undoes it. Name changes audited as changed, without text |
+| Action owners (slice 5) | `owner_id` optional; the account's name becomes `owner_name` (label kept if the account is deleted, `ON DELETE SET NULL`). Reminder window 7 days including overdue, once per due date (`reminded_for`), reset on reassign or new due date; skipped for inactive accounts and when `auditDue` is off. Suspended accounts are not offered |
+| Term dates (slice 5) | A separate `academic_terms` table matched to `courses.term` by exact name (no foreign key, terms are free text in imports). Undated terms sort last by name. Administer right; university-wide |
 | Demo seed scope | Seeding users for every role, with scope, is done in slice 8 (local walkthrough), not slice 1 |
 
 ## HR to education mapping
@@ -256,3 +270,4 @@ Update after every session.
 | 2026-12-09 | Phase 11 slice 2: name stripping for labels and signature blocks (en/ar) with a recall set, Arabic OCR best model measured and not adopted, Download my data, notification preferences on the server, daily purge of expired sign-ins, retention options documented | Slice 3: AI assistant and drafting |
 | 2026-12-09 | Phase 11 slice 3 (AI-4): assistant drawer answering from the caller's own, in-scope evidence with checked quotes; AI suggestions for self-study sections and course narratives, never saved without a person; LISTEN/NOTIFY transport storing nothing but token counts; per-person rate limit; assistant evaluation set (en/ar); stack AI check extended | Slice 4: dashboard and reporting |
 | 2026-12-09 | Phase 11 slice 4: live dashboard cards (readiness, deadlines, attainment trend, programme comparison), AI insights marked Planned; audit log filters and paging; server CSV exports (audited, formula-safe); invoice print page; stack reporting check | Slice 5: workflow completions |
+| 2026-12-10 | Phase 11 slice 5: new-evidence flag, checklist evidence links and reopening, outcome statement and target edits, KPI edit and retire, action owners with reminder emails, term dates; migration 0018; outcomes and loop stack checks extended | Slice 6: hardening |

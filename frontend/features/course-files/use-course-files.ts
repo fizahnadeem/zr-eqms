@@ -84,5 +84,17 @@ export function useCourseFile(courseId: string) {
     await refresh()
   }
 
-  return { file, state, reload, setItem, saveReport, draftReport, approve }
+  /** Phase 11: links an evidence record to a checklist item ('' removes the link). */
+  async function setEvidence(key: string, evidenceCode: string) {
+    await apiRequest(`/course-files/${courseId}/items/${key}`, { method: 'PATCH', body: { evidenceCode } })
+    await refresh()
+  }
+
+  /** Phase 11: an approver reopens an approved file with a note (audited). */
+  async function reopen(note: string) {
+    await apiRequest(`/course-files/${courseId}/reopen`, { method: 'POST', body: { note } })
+    await refresh()
+  }
+
+  return { file, state, reload, setItem, setEvidence, saveReport, draftReport, approve, reopen }
 }

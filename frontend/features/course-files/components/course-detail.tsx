@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { EmptyState } from '@/components/shared/empty-state'
 import { ErrorState } from '@/components/shared/error-state'
@@ -15,6 +16,7 @@ import { CourseChecklist } from '@/features/course-files/components/course-check
 import { REPORT_TONE } from '@/features/course-files/components/course-list'
 import { CourseOutcomesTable } from '@/features/course-files/components/course-outcomes-table'
 import { CourseReport } from '@/features/course-files/components/course-report'
+import { ReopenFileDialog } from '@/features/course-files/components/reopen-file-dialog'
 import { useCourseFile } from '@/features/course-files/use-course-files'
 import { formatDate } from '@/lib/format'
 import { usePermissions } from '@/lib/hooks/use-permissions'
@@ -33,6 +35,7 @@ export function CourseDetail({ courseId, onBack }: CourseDetailProps) {
   const live = useSession() !== null
   const { has } = usePlan()
   const { file } = data
+  const [reopening, setReopening] = useState(false)
   const back = (
     <Button variant="outline" size="sm" onClick={onBack}>
       {copy.back}
@@ -86,13 +89,30 @@ export function CourseDetail({ courseId, onBack }: CourseDetailProps) {
             </div>
           </div>
           {approved && file.approvedBy && file.approvedAt && (
-            <p role="status" className="text-sm text-muted-foreground">
-              {format(copy.approvedBy, { name: file.approvedBy, date: formatDate(file.approvedAt.slice(0, 10), locale) })}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p role="status" className="text-sm text-muted-foreground">
+                {format(copy.approvedBy, { name: file.approvedBy, date: formatDate(file.approvedAt.slice(0, 10), locale) })}
+              </p>
+              {canApprove && live && (
+                <Button type="button" variant="outline" size="sm" onClick={() => setReopening(true)}>
+                  {copy.reopen}
+                </Button>
+              )}
+            </div>
+          )}
+          {!approved && file.reopenedBy && file.reopenedAt && (
+            <p className="rounded-md border border-border bg-muted/40 p-2 text-sm text-muted-foreground">
+              {format(copy.reopenedBy, { name: file.reopenedBy, date: formatDate(file.reopenedAt.slice(0, 10), locale), note: file.reopenNote ?? '' })}
             </p>
           )}
         </CardHeader>
         <CardContent className="space-y-8">
-          <CourseChecklist file={file} disabled={approved || !canEdit} onToggle={(key, done) => void toggle(key, done)} />
+          <CourseChecklist
+            file={file}
+            disabled={approved || !canEdit}
+            onToggle={(key, done) => void toggle(key, done)}
+            onEvidence={live ? data.setEvidence : undefined}
+          />
           <CourseOutcomesTable outcomes={file.outcomes} />
           <CourseReport
             key={`${file.reportStatus}:${file.narrative.length}`}
@@ -106,6 +126,7 @@ export function CourseDetail({ courseId, onBack }: CourseDetailProps) {
           />
         </CardContent>
       </Card>
+      {reopening && <ReopenFileDialog onOpenChange={setReopening} onReopen={data.reopen} />}
     </div>
   )
 }
