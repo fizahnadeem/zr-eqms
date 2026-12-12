@@ -21,7 +21,11 @@ RUN pnpm build
 FROM node:26-alpine AS runtime
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 WORKDIR /srv/web
-RUN addgroup -S eqms && adduser -S -G eqms -u 10001 eqms
+# Security fixes for Alpine's packages at every build; npm, npx and corepack are not needed to serve the app (their
+# bundled libraries, such as tar, carried known vulnerabilities).
+RUN apk upgrade --no-cache \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+ && addgroup -S eqms && adduser -S -G eqms -u 10001 eqms
 COPY --from=build --chown=eqms:eqms /srv/web/.next/standalone ./
 COPY --from=build --chown=eqms:eqms /srv/web/.next/static ./.next/static
 COPY --from=build --chown=eqms:eqms /srv/web/public ./public

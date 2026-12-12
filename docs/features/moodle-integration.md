@@ -28,7 +28,7 @@ Each graded item in Moodle gets an **ID number** `ASSESSMENT-CLO`, for example `
 
 ## Backend
 - `app/services/moodle.py`: the web service client (POST to `/webservice/rest/server.php`, token in the form body, never the URL), Moodle error codes mapped to `moodle_token_invalid`, `moodle_access_denied`, `moodle_error`; grade mapping (`split_idnumber`, `map_grades`), XML parsing, attendance parsing, sync, preview, nightly.
-- `app/core/outbound.py`: Moodle calls go through the same guard as single sign-on (https, port 443, only the saved host, global addresses only, no redirects), with `fetch_any_json` for list answers and up to 8 MB.
+- `app/core/outbound.py`: Moodle calls go through the same guard as single sign-on (https, port 443, only the saved host, global addresses only, no redirects; an address that resolves inside the network is refused with `422`, checked live by `stack-security-check.mjs` with metadata, loopback, private, decimal and hex addresses), with `fetch_any_json` for list answers and up to 8 MB.
 - `app/services/marks.py`: `editable_course` and `replace_marks` are shared by the CSV import and Moodle; the nightly sync runs without a person (`imported_by` null).
 - `app/services/academics.py`: `LOW_ATTENDANCE_PERCENT = 75`, `INACTIVE_DAYS = 14`.
 - `app/routers/moodle.py`; migration `0022_moodle.py`.

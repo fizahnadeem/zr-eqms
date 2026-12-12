@@ -231,6 +231,7 @@ From the repository folder, in Git Bash (they are the same checks Claude runs be
 | Every screen as every seeded role (en and ar) | `cd frontend && node scripts/stack-crawl-check.mjs --walkthrough demo,demo-ksa` |
 | The closing-the-loop exit test (also risks and the mock review) | `cd frontend && node scripts/stack-loop-check.mjs` |
 | Every button on every screen as nine walkthrough accounts (dialogs opened and sent empty; destructive buttons such as delete, suspend, approve and publish are never pressed) | `cd frontend && node scripts/stack-buttons-check.mjs` |
+| Attacks as an outsider, the External Reviewer and another university: every route signed out, every write with no rights, ids from one university replayed by another (both ways), CSRF, cookies, sign-out, SQL and script injection, Moodle addresses inside the network, forged hosts, open redirects, leaked errors, rate limits | `cd frontend && node scripts/stack-security-check.mjs` |
 | Screen load times and the API under 10, 25 and 50 simultaneous users (read-only), with container CPU and memory | `cd frontend && node scripts/stack-performance-check.mjs` |
 | Other end-to-end checks | `deploy/vm/README.md`, table "Check" |
 | No personal data or document text in the logs | `cd deploy/vm && bash scripts/check-logs.sh` |

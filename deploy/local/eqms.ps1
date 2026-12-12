@@ -6,7 +6,7 @@
   One script, one command per task. Run it from any folder in Windows PowerShell or PowerShell 7:
 
     .\deploy\local\eqms.ps1 start            build what is missing, start, seed every role, open the browser
-    .\deploy\local\eqms.ps1 start -Build     rebuild the three images first (after pulling new code)
+    .\deploy\local\eqms.ps1 start -Build     rebuild the five images first (after pulling new code)
     .\deploy\local\eqms.ps1 seed             add the walkthrough accounts again (safe to repeat)
     .\deploy\local\eqms.ps1 accounts         list the accounts you can sign in as
     .\deploy\local\eqms.ps1 open             open https://eqms.localhost:8443 in the browser
@@ -101,7 +101,9 @@ function Build-Images([bool]$Always) {
   $images = @(
     @{ Name = 'eqms-api:local'; Args = @('--target', 'runtime', (Join-Path $Root 'api')) },
     @{ Name = 'eqms-worker:local'; Args = @('--target', 'runtime', (Join-Path $Root 'worker')) },
-    @{ Name = 'eqms-web:local'; Args = @((Join-Path $Root 'frontend')) }
+    @{ Name = 'eqms-web:local'; Args = @((Join-Path $Root 'frontend')) },
+    @{ Name = 'eqms-caddy:local'; Args = @('--pull', (Join-Path $Root 'deploy/vm/images/caddy')) },
+    @{ Name = 'eqms-db:local'; Args = @('--pull', (Join-Path $Root 'deploy/vm/images/db')) }
   )
   foreach ($image in $images) {
     if ($Always -or -not (Test-Image $image.Name)) {

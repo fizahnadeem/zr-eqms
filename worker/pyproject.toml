@@ -31,6 +31,8 @@ dev = [
 
 [tool.uv]
 package = false
+# Supply chain: never resolve a package version published in the last 7 days (semgrep, security review 2026-12).
+exclude-newer = "7 days"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

@@ -32,9 +32,17 @@ echo "== building $TAG"
 git -c advice.detachedHead=false checkout --quiet "$TAG"
 # The test-only identity provider (AUTH-3) must never reach the VM: refuse a tag whose Compose files name it.
 bash "$VM_DIR/scripts/check-test-services.sh"
-docker build -q -t "eqms-web:$TAG" frontend
-docker build -q --target runtime -t "eqms-api:$TAG" api
-docker build -q --target runtime -t "eqms-worker:$TAG" worker
+# --pull: every release starts from the newest base images, and the Dockerfiles apply the distributions' security
+# fixes on top (security review 2026-12).
+docker build -q --pull -t "eqms-web:$TAG" frontend
+docker build -q --pull --target runtime -t "eqms-api:$TAG" api
+docker build -q --pull --target runtime -t "eqms-worker:$TAG" worker
+# Standalone layout only: Caddy and PostgreSQL with security fixes (the platform layout uses the shared ones).
+mode=$(sed -n "s/^EQMS_MODE=//p" "$VM_DIR/.env" | tr -d "\"'\r")
+if [ "${EQMS_MODE:-${mode:-standalone}}" = standalone ]; then
+  docker build -q --pull -t eqms-caddy:local deploy/vm/images/caddy
+  docker build -q --pull -t eqms-db:local deploy/vm/images/db
+fi
 
 echo "== starting $TAG"
 if grep -qE '^EQMS_VERSION=' "$VM_DIR/.env"; then

@@ -13,6 +13,8 @@ chmod 600 .env              # on the VM: root-owned, mode 600 (2.8)
 docker build --target runtime -t eqms-api:local ../../api
 docker build --target runtime -t eqms-worker:local ../../worker
 docker build -t eqms-web:local ../../frontend
+docker build --pull -t eqms-caddy:local images/caddy
+docker build --pull -t eqms-db:local images/db
 docker compose up -d --no-build
 ```
 
@@ -41,6 +43,7 @@ On a workstation, keep `EQMS_HOST=eqms.localhost`. If 80 and 443 are taken, set 
 | Outcomes and course files (phase 7) | `cd ../../frontend && node scripts/stack-outcomes-check.mjs` | a check programme imported, both sample mark files imported through the screen, every figure of `docs/evaluation/attainment-worked-example.md` shown, a refused file listed by line, mapping change, course file drafted, ticked, approved and locked, print page, Arabic, audit, Faculty cannot approve; the check programme deleted; `stack outcomes check passed` |
 | Closing the loop (phase 8 exit test) | `cd ../../frontend && node scripts/stack-loop-check.mjs` | a check KPI misses its target; a finding is raised from it with root cause and action; done refused without evidence and with an unknown code, then done with an uploaded record; close refused (409 `effectiveness_not_shown`) until an on-target value; verified and closed; history and audit log checked; dashboard KPI card; a survey in three languages answered in Urdu at 360 px, results, closed; a self-study section blocked by a missing citation, then approved; Faculty cannot reopen; everything deleted; `stack loop check passed`. Each sign-in link counts toward the limit of 5 per address per 15 minutes: after several runs, `docker compose restart api` clears the in-memory counter on a local stack |
 | Every screen, every role | `cd ../../frontend && node scripts/stack-crawl-check.mjs [--shots DIR]` | stack.qa, stack.admin and stack.faculty open all 13 screens in English and Arabic with no page or console errors, no API errors, no request loops; buttons match each role; a stale second tab follows a change of account; `all clean` |
+| Attacks on every route | `cd ../../frontend && node scripts/stack-security-check.mjs` | 800+ checks (headers, signed out, no rights, another university both ways, CSRF, session, injection, SSRF, host header, redirects, errors, rate limits) all pass; `stack security check passed` |
 | Hostile API requests | `cd ../../frontend && node scripts/stack-api-probe.mjs` | about 45 probes (signed out, forged cookie, CSRF, bad ids, disguised and oversized uploads, script in fields, role limits) all get the expected status, no 5xx; `all probes as expected` |
 | Backup and restore test | `BACKUP_DIR=<dir> BACKUP_PASSWORD_FILE=<key> bash backup/backup.sh && bash backup/test-restore.sh` | `PASS: eqms-<stamp>.tar.enc restores cleanly` |
 | Monitor | `MONITOR_CURL_OPTS=-k bash monitor/monitor.sh` | `monitor ok: health 200, 5 containers fine, …` |

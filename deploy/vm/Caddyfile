@@ -8,13 +8,20 @@
 }
 
 {$EQMS_HOST} {
-	encode zstd gzip
+	encode gzip
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		# Cross-origin isolation (ZAP, security review 2026-12): no other site can open a window onto these pages
+		# or load their files, and the pages load only same-origin files.
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Resource-Policy "same-origin"
+		Cross-Origin-Embedder-Policy "require-corp"
+		# A strict policy for anything the app sends without one (static files, 404s); the app's own pages keep theirs.
+		?Content-Security-Policy "default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 		-Server
 	}
 	# 20 MB uploads (NFR) plus form overhead.

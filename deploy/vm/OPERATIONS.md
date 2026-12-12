@@ -136,11 +136,15 @@ bash scripts/release.sh v0.6.0                  # on the VM, from deploy/vm
 - refuses a checkout with local changes
 - takes a backup
 - checks out the tag
-- builds `eqms-{web,api,worker}:v0.6.0`
+- builds `eqms-{web,api,worker}:v0.6.0` from the newest base images with the distributions' security fixes, and (standalone layout) `eqms-caddy:local` and `eqms-db:local` the same way
 - sets `EQMS_VERSION` in `.env`
 - starts the stack (migrations run first) and waits until `monitor.sh` passes
 
 Each release is recorded in `.release-history`, with the backup taken just before it. A release took 1 min 49 s on the workstation.
+
+**Security fixes between releases.** A release is also how the operating-system fixes reach the VM: run one at least monthly, even without code changes (`release.sh` with a new tag), and scan the images with `docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy image --severity HIGH,CRITICAL --ignore-unfixed <image>`.
+
+**PostgreSQL's operating system.** `images/db` is pinned to Debian 12 (`pg17-bookworm`). Moving to Debian 13 changes glibc's collation (2.36 to 2.41), so text indexes must be rebuilt: take a backup, change the tag, rebuild, then `docker compose exec db psql -U postgres -d eqms -c 'REINDEX DATABASE eqms' -c 'ALTER DATABASE eqms REFRESH COLLATION VERSION'` (and the same for `postgres` and `template1`). Never let it happen as a side effect of a rebuild.
 
 `bash scripts/rollback.sh` starts the previous images again, which are still on the VM. If the release ran a migration, use `bash scripts/rollback.sh --restore`, which also restores the pre-release backup. Data written since the release is lost. The backup is kept only 3 days, so roll back within 3 days or not at all.
 

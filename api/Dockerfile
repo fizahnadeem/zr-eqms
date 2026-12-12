@@ -20,8 +20,11 @@ COPY --from=deps /opt/venv /opt/venv
 COPY alembic.ini ./
 COPY app ./app
 COPY migrations ./migrations
+# Security fixes for the base image's packages are applied at every build (trivy scan, security review); the
+# package manager for Python (uv) is not needed at run time.
 # /data/files: uploaded evidence (named volume); /data/outbox: development email outbox.
-RUN useradd --system --uid 10001 eqms && mkdir -p /data/outbox /data/files && chown eqms /data/outbox /data/files && chmod 750 /data/files
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/* /usr/local/bin/uv \
+ && useradd --system --uid 10001 eqms && mkdir -p /data/outbox /data/files && chown eqms /data/outbox /data/files && chmod 750 /data/files
 USER eqms
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--no-server-header"]
