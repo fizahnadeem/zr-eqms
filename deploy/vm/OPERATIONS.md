@@ -16,7 +16,7 @@ Email, deletion, backups, monitoring, releases and the acceptance run. This page
 | Create, keep and rotate the encryption key for stored secrets; check that every encrypted value decrypts | `SECRET_ENCRYPTION_KEY` in `.env`; `python -m app.cli rotate-encryption-key`, `check-secrets` (section 11) | before the first deploy of phase 10; yearly or when staff leave |
 | Demo acceptance (phase 6 exit test) | `scripts/acceptance.sh` | before inviting anyone, after each release |
 
-All scripts run from `deploy/vm` and read `deploy/vm/.env`.
+All scripts run from `deploy/vm` and read `deploy/vm/.env`. First deployment on a Google Cloud VM: [docs/DEPLOY_GCP.md](../../docs/DEPLOY_GCP.md).
 
 ## 1. Layout: on its own, or on the shared platform
 

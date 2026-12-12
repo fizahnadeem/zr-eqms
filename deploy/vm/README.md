@@ -4,6 +4,8 @@ The whole EQMS stack on one VM (architecture 2.3): Caddy, web, api, worker, Post
 
 ## Run
 
+Deploying on a Google Cloud VM with Gemini, step by step: [docs/DEPLOY_GCP.md](../../docs/DEPLOY_GCP.md).
+
 On a Windows workstation, `.\deploy\local\eqms.ps1 start` does all of this, seeds one account per role in each demo university and opens the browser: see [docs/LOCAL_TEST_GUIDE.md](../../docs/LOCAL_TEST_GUIDE.md). The steps below are the same by hand.
 
 ```sh
