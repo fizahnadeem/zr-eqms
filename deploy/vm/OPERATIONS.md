@@ -95,7 +95,7 @@ Expected: `backup ok: eqms-<stamp>.tar.enc (…); kept: 1`, then `PASS: eqms-<st
 
 Restore for real: `bash backup/restore.sh /srv/zr/backups/eqms/eqms-<stamp>.tar.enc`. It checks the checksum and asks you to type `RESTORE`. Then it stops web, api and worker, recreates the database, replaces the files and starts everything. Everything after the backup's time is lost. Target: back within 4 hours, at most 24 hours of data lost (NFR).
 
-The demo holds synthetic data only, so backups stay on the VM disk. A copy off the VM (a Cloud Storage bucket with a 3-day lifecycle rule) is a paid resource and needs your approval (rule 3.2.7). Decide before real data (phase 9).
+Copy off the VM (optional, off until you set it): set `BACKUP_GCS_BUCKET` in `.env` to a Cloud Storage bucket with a 3-day lifecycle rule, and each backup is also copied there (`backup.sh` fails if the copy fails; `monitor.sh` warns when the last copy is over a day old; deleting all backups also empties the bucket). Without it a lost VM loses every backup. The bucket is a paid resource (a few cents a month) and needs your approval (rule 3.2.7); set it up before real data. Steps and the full plan for each kind of failure: [docs/RECOVERY_PLAN.md](../../docs/RECOVERY_PLAN.md).
 
 ## 4. Deletion
 - **A person**: Settings, then Privacy and data, then Delete my data. It takes effect at once; see `docs/features/settings.md`. Backups expire within 3 days.

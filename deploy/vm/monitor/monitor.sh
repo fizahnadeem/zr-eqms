@@ -66,6 +66,12 @@ if [[ -d "$BACKUP_DIR" ]]; then
   last=$(cat "$BACKUP_DIR/.last-success" 2>/dev/null || echo 0)
   age=$(( ($(date -u +%s) - last) / 3600 ))
   (( age <= BACKUP_MAX_HOURS )) || fail "backup: last success ${age} h ago"
+  # The copy off the VM, when one is configured (docs/RECOVERY_PLAN.md).
+  if [[ -n "$(env_get BACKUP_GCS_BUCKET "")" ]]; then
+    last=$(cat "$BACKUP_DIR/.last-offsite" 2>/dev/null || echo 0)
+    age=$(( ($(date -u +%s) - last) / 3600 ))
+    (( age <= BACKUP_MAX_HOURS )) || fail "backup: last off-VM copy ${age} h ago"
+  fi
 fi
 
 # 5. The job queue: nothing waiting too long, few failures (counts only).

@@ -4,7 +4,7 @@
 |---|---|
 | Requirement IDs | OBE-2 (marks by CLO from the LMS), ACD-1 (early warnings from attendance and LMS signals); requirements 1.7 changed: the EQMS connects to Moodle, it is still not an LMS |
 | Phase | Frontend and backend: phase 11, slice 10 (2026-12-12) |
-| Status | Frontend: built · Backend: built. Tested against a fake Moodle in the API tests; a real Moodle site has not been connected yet |
+| Status | Frontend: built · Backend: built. Tested against a fake Moodle in the API tests and against a real Moodle 5.0.2 site on the local stack (2026-12-13); a customer's Moodle has not been connected yet |
 | Owner roles | University Admin or QA Director (Administer right) connects the site. Course editors (Edit right, course in scope) link a course, preview, sync and import Moodle's XML export or attendance. Early warnings stay with the Review right |
 
 ## Purpose
@@ -43,10 +43,11 @@ Each graded item in Moodle gets an **ID number** `ASSESSMENT-CLO`, for example `
 ## Tests
 - `api/tests/test_moodle.py`: ID number splitting; XML refusal of entities and percentage parsing; against a fake Moodle: bad token and http refused, token stored encrypted and kept when omitted, course link, preview with each skip reason, sync replacing marks with the right percentages, last access, attendance all or nothing, `lowAttendance` and `inactive` flags, a failed run kept while marks stay, the nightly run, XML import, audit actions, scope refusal, disconnect.
 - `frontend/tests/unit/moodle.spec.ts`: error codes and copy in both languages.
+- `frontend/scripts/stack-moodle-check.mjs`: against a real Moodle 5.0.2 (test stand-in in `deploy/test/moodle`, synthetic course CS101-F25, three students, five grade items): wrong token refused, connect with every function allowed, token never returned, unknown short name refused, link, preview skipping `not_convention` and `no_idnumber`, sync of 3 students over 9 rows recorded with source api, unlink and disconnect. The sync replaces the demo CS101 marks with the Moodle ones.
 - `frontend/scripts/stack-academics-check.mjs` step 3b: the admin tab refuses http, attendance refused then imported in the browser, S01 flagged for attendance.
 
 ## Known limits and next steps
-- **Cannot be tested locally: a real Moodle.** The local stack cannot reach one (the outbound guard refuses private addresses); the API tests use a fake that answers as Moodle 4.5 does. Connect a real site with the first customer, read-only token, before relying on it.
+- **A real Moodle is tested locally, a customer's is not.** `deploy/test/moodle` runs Moodle 5.0.2 beside the stack; the outbound guard lets the API reach it only while `PUBLIC_URL` is `*.localhost` and mail goes to the outbox. It is never part of the VM (`check-test-services.sh`). The connector accepts only https on port 443, so the stand-in listens there. Connect the first customer's site with a read-only token, supervised, before relying on it: their web service settings and student ID numbers may differ.
 - Moodle's attendance plugin is not read; attendance comes from the CSV.
 - Moodle only returns `idnumber` to a token whose user may see it; otherwise choose username as the student number field.
 - Grades are pulled for one course at a time; a very large course (thousands of students) may need the XML export.

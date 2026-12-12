@@ -12,6 +12,9 @@ DEST="${BACKUP_DIR:-$ROOT/backups/eqms}"
 KEY="${BACKUP_PASSWORD_FILE:-$ROOT/backups/.backup-password}"
 # Rule 3.2.6 and EVD-3: 3 days by default, never more than the 7-day deletion promise.
 RETENTION_DAYS="$(env_get BACKUP_RETENTION_DAYS 3)"
+# Optional copy off the VM (recovery plan: losing the VM). Empty: backups stay on the VM disk only.
+GCS_BUCKET="$(env_get BACKUP_GCS_BUCKET "")"
+GCS_PREFIX="gs://${GCS_BUCKET}/eqms"
 DB="${EQMS_DB:-eqms}"
 PREFIX="eqms"
 

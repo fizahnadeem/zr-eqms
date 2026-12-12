@@ -133,7 +133,22 @@ gcloud compute firewall-rules create default-allow-http  --allow=tcp:80  --targe
 gcloud compute firewall-rules create default-allow-https --allow=tcp:443 --target-tags=https-server
 ```
 
-Nothing else needs to be open. The database and the app's internals are never reachable from outside.
+Close what a new project leaves open. Its default network allows Windows Remote Desktop (port 3389) and SSH (port 22) from the whole internet. Delete the first. Limit SSH to Google's own range, which the console's **SSH** button and `gcloud compute ssh --tunnel-through-iap` use:
+
+```sh
+gcloud compute firewall-rules delete default-allow-rdp --quiet
+gcloud compute firewall-rules update default-allow-ssh --source-ranges=35.235.240.0/20
+gcloud compute firewall-rules list --format="table(name,sourceRanges.list(),allowed[].map().firewall_rule().list())"
+```
+
+The list should show only:
+- `default-allow-http` (tcp:80 from anywhere)
+- `default-allow-https` (tcp:443 from anywhere)
+- `default-allow-ssh` (tcp:22 from `35.235.240.0/20` only)
+- `default-allow-icmp` (ping)
+- `default-allow-internal` (traffic inside the network)
+
+The database and the app's internals are never reachable from outside: only Caddy publishes ports (step 12 checks this).
 
 ## 8. Point your address at the VM
 
@@ -301,6 +316,15 @@ All containers should be `Up`, the database, web and api `healthy`, and the heal
 
 `{"status":"ok","web":"ok","api":"ok","database":"ok"}`
 
+Check that nothing but SSH and Caddy listens on the VM, and that the database is not reachable:
+
+```sh
+ss -tlnp | awk 'NR==1 || /LISTEN/'     # only :22 (sshd) and :80, :443 (docker-proxy for Caddy)
+docker compose ps --format "{{.Service}}: {{.Ports}}"   # only caddy shows ports
+```
+
+From Cloud Shell (outside the VM), `nc -zv -w3 <VM IP> 5432` must fail.
+
 If `curl` fails with a certificate error, wait a minute (Caddy is getting the certificate) and check step 8. `docker compose logs caddy | tail -20` shows what it is doing.
 
 ## 13. Check email, then create your accounts
@@ -406,6 +430,8 @@ The deployment is done. Note the date and the tag in your records.
 ---
 
 ## Keeping it running
+
+What to do when something breaks (bad release, lost data, lost VM, leaked secret): [RECOVERY_PLAN.md](RECOVERY_PLAN.md). Print it and keep it with the secrets listed there.
 
 **Monthly, even without code changes: release a new tag.** This is how operating-system security fixes reach the VM.
 1. On GitHub, create the next tag on `main`, for example `v1.0.1`.

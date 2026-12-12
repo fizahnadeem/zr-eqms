@@ -11,6 +11,10 @@ mkdir -p "$DEST"
 if [[ "${1:-}" == "--purge-all" ]]; then
   find "$DEST" -maxdepth 1 -name "$PREFIX-*" -type f -delete
   echo "purged all backups in $DEST"
+  if [[ -n "$GCS_BUCKET" ]]; then
+    gcloud storage rm --quiet "$GCS_PREFIX/$PREFIX-*" 2>/dev/null || true
+    echo "purged all backups in $GCS_PREFIX"
+  fi
 fi
 
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
@@ -27,3 +31,15 @@ tar -C "$work" -cf - db.dump files.tar.gz | encrypt "$DEST/$PREFIX-$stamp.tar.en
 find "$DEST" -maxdepth 1 -name "$PREFIX-*" -type f -mtime "+$((RETENTION_DAYS - 1))" -delete
 date -u +%s > "$DEST/.last-success"
 echo "backup ok: $PREFIX-$stamp.tar.enc ($(du -h "$DEST/$PREFIX-$stamp.tar.enc" | cut -f1)); kept: $(ls "$DEST"/*.tar.enc | wc -l)"
+
+# Off the VM: the same encrypted file and its checksum. The bucket's lifecycle rule deletes objects after
+# BACKUP_RETENTION_DAYS (docs/RECOVERY_PLAN.md), so erased data leaves this copy on the same schedule.
+if [[ -n "$GCS_BUCKET" ]]; then
+  if gcloud storage cp --quiet "$DEST/$PREFIX-$stamp.tar.enc" "$DEST/$PREFIX-$stamp.sha256" "$GCS_PREFIX/" >/dev/null 2>&1; then
+    date -u +%s > "$DEST/.last-offsite"
+    echo "off-VM copy ok: $GCS_PREFIX/$PREFIX-$stamp.tar.enc"
+  else
+    echo "off-VM copy FAILED to $GCS_PREFIX (the VM's service account needs Storage Object Admin on the bucket)" >&2
+    exit 1
+  fi
+fi
