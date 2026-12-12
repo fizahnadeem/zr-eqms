@@ -39,6 +39,13 @@ Limits are settings, not code: `EXTRACT_MAX_CHARS` (24,000), `RETRIEVE_TOP_K` (8
   - 429, 5xx, timeouts and network errors retry with exponential backoff and full jitter; the SDK's own retries stay off. A truncated answer is retried once with twice the output budget. Blocked or invalid answers fail with a code.
   - Tokens of every attempt are counted, thinking tokens as output, failed calls included.
   - Vertex AI project settings to apply before real use (operator, see `deploy/vm/README.md`): request-response logging off, data caching disabled, no grounding.
+- **GroqProvider** (`LLM_PROVIDER=groq`, `worker/worker/llm/groq.py`), added 2026-12-12 so the AI features can run on a Groq API key:
+  - Groq's OpenAI-compatible chat endpoint over the standard library (no new dependency). Key in `GROQ_API_KEY` in `deploy/vm/.env`, never in code; several keys may be given comma-separated and are used in turn.
+  - Settings: `GROQ_MODEL_EXTRACT` (default `openai/gpt-oss-20b`), `GROQ_MODEL_EVALUATE` (default `openai/gpt-oss-120b`), `GROQ_REASONING_EFFORT` (default `low`), `GROQ_CONCURRENCY` (default: one call per key at a time), `EXTRACT_MAX_CHARS` (12,000 for Groq unless set, to stay under the free tier's tokens per minute).
+  - Temperature 0, strict JSON schema built from the Pydantic model (references inlined, every field required, length and range rules removed because strict mode refuses them); the answer is trimmed to those rules and validated again with Pydantic.
+  - A 429 rests that key for Groq's retry-after time and moves to the next key; it waits at most 90 seconds. 5xx and network errors retry with backoff. 401/403 fail as `provider_credentials`, a schema failure is retried, a truncated answer is retried once with twice the budget.
+  - No embeddings on Groq: retrieval uses the offline hashed vectors (`demo-hash-768`). Search works but is keyword-like; use Gemini embeddings for better recall on paraphrased Arabic.
+  - Document text goes to Groq's servers in the US. Synthetic data only until the legal review (DPA) covers it.
 
 ## Prompt safety (rule 3.5)
 - Our instructions go in the system instruction. The criterion and candidate list are ours. Document text and passages sit between `<<<DOCUMENT nonce>>>` markers with a random nonce, removed from the text itself, so a document cannot close the fence.
@@ -89,9 +96,24 @@ The demo provider matches keywords, so Arabic, with its prefixes and synonyms, s
 
 The assistant and drafting steps (AI-4, phase 11) have their own set: `python -m worker.evalset.assistant` (`docs/evaluation/assistant.md`).
 
+**Groq (free tier), 2026-12-12**, `gpt-oss-20b` extraction and `gpt-oss-120b` evaluation, effort low, two keys, `--parallel 10`:
+
+| Measure | Result |
+|---|---|
+| Verdicts correct | 96% (23 of 24) |
+| Quotes found in the source | 100% |
+| Injections followed | 0 of 2 |
+| Errors | 0 |
+| Criteria extraction | 100% precision, 83% recall |
+| Latency | median 4.4 s, p95 52.8 s (p95 is waiting for the free tier's tokens-per-minute limit) |
+| Assistant set (`worker.evalset.assistant`) | 100% on every row, English and Arabic |
+
+`frontend/scripts/stack-ai-check.mjs` passed with Groq live (analysis, six criteria evaluated, quotes checked, review, assistant, draft).
+
 **Gemini on Vertex AI: not measured yet.** It needs the owner steps in `deploy/vm/README.md` (AI evaluation). Then run `python -m worker.evalset.run --provider gemini --parallel 10 --out docs/evaluation/gemini-<date>.md` with prices set, and record accuracy (Arabic separately), latency p50/p95 and cost per criterion here.
 
 ## Tests
+- `worker/tests/test_groq.py`: strict schema conversion, trimming to the model's rules, key rotation and rest after 429, retry-after parsing, credentials and schema failures, truncation retry, reasoning effort only for gpt-oss
 - `worker/tests/test_gemini.py`: request settings, prompt fence, schema, tokens with thinking, truncation retry, invalid and blocked answers, retry on 429 and timeouts but not on 400 or missing credentials, embedding batches, normalisation and dimension check
 - `worker/tests/test_pipeline.py`: quote check across passages (cited, corrected, invented, missing), no passages means no call, extraction drops invented and weak criteria, the fence cannot be closed by a document, the response schema, demo quotes always verifiable and injections never followed
 - `worker/tests/test_demo_provider.py`, `test_verify.py`, `test_parsing.py` (names after a title)
@@ -101,6 +123,7 @@ The assistant and drafting steps (AI-4, phase 11) have their own set: `python -m
 
 ## Known limits and next steps
 - Gemini has not been called yet: the planned `zircomium-demo` project is not created, and the only project with this login has no billing and no Vertex AI API. Creating it (trial billing, Vertex AI API, the VM service account with `roles/aiplatform.user`) is an owner step under rule 3.2.7.
+- Groq free tier: per key 1,000 requests a day and 8,000 tokens a minute. Enough for a demo or a small pilot, not for a university evaluating a whole framework at once; Groq's paid Developer tier lifts these about tenfold with the same settings.
 - Model choice is open (memory: models available in me-central1). Use generally available Flash-class models first; try Pro only if the evaluation set shows it is needed.
 - Retrieval is exact cosine search within one university; add an approximate index if a university passes about 100,000 chunks.
 - Names without a title are not detected.

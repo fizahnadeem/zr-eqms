@@ -229,3 +229,11 @@ Checks run: all 227 API routes enumerated from the application; every route that
 | O-15 | Medium | The Moodle connector has been tested only against a fake Moodle, not a real site. | **Owner:** connect the first customer's Moodle with a read-only token, supervised, before relying on it. |
 
 Reviewed without findings: the XML import refuses DOCTYPE and entity declarations before the standard library parser (expat does not fetch external entities); Moodle calls use the outbound guard (https, port 443, the saved host only, global addresses, no redirects) with the token in the POST body; tokens are encrypted and never returned or logged; student numbers are keyed as for marks; report CSV goes through the formula-safe writer and is audited; the AI digest sends only codes and counts, and figures in its answer must appear in those facts.
+
+## Addendum: Groq provider (2026-12-12)
+
+| ID | Severity | Finding | Fix |
+|---|---|---|---|
+| O-16 | Medium | With `LLM_PROVIDER=groq`, extracted document text (identifiers already replaced) is sent to Groq in the US, outside the Gulf and Pakistan data plan. | **Owner:** synthetic data only on Groq until the DPA and legal review cover it; real customer data stays on Vertex AI in me-central1. |
+
+Reviewed without findings: the key is read from `GROQ_API_KEY` in the git-ignored `.env` as a secret value, never logged or returned; calls go only to `https://api.groq.com` over TLS with certificate checks; the prompt fence and quote check are the same as for Gemini; `api-keys*.md` is git-ignored so handed-over key files cannot be committed.

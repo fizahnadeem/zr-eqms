@@ -230,10 +230,12 @@ From the repository folder, in Git Bash (they are the same checks Claude runs be
 | Frontend lint, types, build and Playwright | `cd frontend && pnpm check` |
 | Every screen as every seeded role (en and ar) | `cd frontend && node scripts/stack-crawl-check.mjs --walkthrough demo,demo-ksa` |
 | The closing-the-loop exit test (also risks and the mock review) | `cd frontend && node scripts/stack-loop-check.mjs` |
+| Every button on every screen as nine walkthrough accounts (dialogs opened and sent empty; destructive buttons such as delete, suspend, approve and publish are never pressed) | `cd frontend && node scripts/stack-buttons-check.mjs` |
+| Screen load times and the API under 10, 25 and 50 simultaneous users (read-only), with container CPU and memory | `cd frontend && node scripts/stack-performance-check.mjs` |
 | Other end-to-end checks | `deploy/vm/README.md`, table "Check" |
 | No personal data or document text in the logs | `cd deploy/vm && bash scripts/check-logs.sh` |
 
-The stack checks use their own `stack.*@example.edu` accounts (`deploy/vm/README.md`) and delete what they create.
+The stack checks use their own `stack.*@example.edu` accounts (`deploy/vm/README.md`) and delete what they create. The buttons check is the exception: it signs in as the walkthrough accounts and saves some forms unchanged, which adds audit entries; run `eqms.ps1 reset` afterwards for pristine data.
 
 ## 8. What cannot be tested locally
 
@@ -258,6 +260,16 @@ Only after the owner has created the project and enabled Vertex AI (`deploy/vm/R
 4. Upload one sample and evaluate one criterion. Token counts and cost per university come from `GET /v1/ai/usage` and the evaluation report (step 5).
 5. Run the evaluation set: `docker compose exec worker python -m worker.evalset.run --provider gemini --parallel 10`, and check the Arabic rows separately (rule 3.5).
 6. To go back: `LLM_PROVIDER=demo`, then `docker compose up -d --no-build worker` without the override.
+
+## 9b. Turning on Groq with an API key
+
+Groq has a free tier; document text goes to Groq in the US, so synthetic data only.
+
+1. In `deploy\vm\.env`: `LLM_PROVIDER=groq` and `GROQ_API_KEY=<key>` (several keys comma-separated). Everything else has defaults; see `.env.example`.
+2. `cd deploy\vm` then `docker compose up -d --no-build worker`.
+3. Upload a sample, run analysis, evaluate a criterion, ask the assistant.
+4. Evaluation set: `docker compose exec worker python -m worker.evalset.run --provider groq --parallel 10`.
+5. To go back: `LLM_PROVIDER=demo`, then restart the worker.
 
 ## 10. Troubleshooting
 

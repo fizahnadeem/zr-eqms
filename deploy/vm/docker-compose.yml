@@ -130,12 +130,19 @@ services:
       VERTEX_MODEL_EMBED: ${VERTEX_MODEL_EMBED:-}
       EMBED_BATCH_SIZE: ${EMBED_BATCH_SIZE:-16}
       VERTEX_THINKING_BUDGET: ${VERTEX_THINKING_BUDGET:-}
+      # Groq (LLM_PROVIDER=groq): one key or several, comma-separated. Models and limits have working defaults.
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL_EXTRACT: ${GROQ_MODEL_EXTRACT:-}
+      GROQ_MODEL_EVALUATE: ${GROQ_MODEL_EVALUATE:-}
+      GROQ_REASONING_EFFORT: ${GROQ_REASONING_EFFORT:-}
+      GROQ_CONCURRENCY: ${GROQ_CONCURRENCY:-}
+      EXTRACT_MAX_CHARS: ${EXTRACT_MAX_CHARS:-}
       CONCURRENCY: ${WORKER_CONCURRENCY:-10}
       # Tesseract processes at once. Each takes one core: 2 on the 2 vCPU VM leaves room for the rest.
       OCR_CONCURRENCY: ${OCR_CONCURRENCY:-2}
     volumes:
       - evidence-files:/data/files:ro
-    # egress: outbound only, for Vertex AI. Nothing is published.
+    # egress: outbound only, for Vertex AI or Groq. Nothing is published.
     networks: [data, egress]
     depends_on:
       migrate: { condition: service_completed_successfully }

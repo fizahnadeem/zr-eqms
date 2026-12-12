@@ -200,7 +200,7 @@ def render(provider: str, asks: list[AskResult], drafts: list[tuple[str, Languag
 
 async def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--provider", choices=["demo", "gemini"], default=None)
+    parser.add_argument("--provider", choices=["demo", "gemini", "groq"], default=None)
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
     overrides = {"llm_provider": args.provider} if args.provider else {}

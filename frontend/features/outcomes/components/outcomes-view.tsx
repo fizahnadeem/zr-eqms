@@ -118,7 +118,7 @@ function LiveOutcomes() {
           />
         </TabsContent>
         <TabsContent value="moodle" className="pt-4">
-          <MoodleCoursePanel key={`${detail.id}-${scopeReady}`} courses={detail.courses.filter((course) => changesCourse(course.id))} disabled={!canEdit} />
+          <MoodleCoursePanel key={`${detail.id}-${scopeReady}`} courses={canEdit ? detail.courses.filter((course) => changesCourse(course.id)) : []} disabled={!canEdit} />
         </TabsContent>
         <TabsContent value="instructors" className="pt-4">
           <InstructorsPanel courses={detail.courses} canAssign={canReview && detail.courses.some((c) => changesCourse(c.id))} onAssign={data.setInstructor} />

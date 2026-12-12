@@ -238,7 +238,7 @@ def render(
 
 async def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--provider", choices=["demo", "gemini"], default=None)
+    parser.add_argument("--provider", choices=["demo", "gemini", "groq"], default=None)
     parser.add_argument("--parallel", type=int, default=10)
     parser.add_argument("--repeat", type=int, default=1, help="run every case this many times")
     parser.add_argument("--out", type=Path, default=None, help="markdown report")
@@ -250,11 +250,12 @@ async def main() -> None:
     overrides = {"llm_provider": args.provider} if args.provider else {}
     settings = Settings(database_url=os.environ.get("DATABASE_URL", "postgresql://unused"), **overrides)
     provider = build_provider(settings)
-    models = (
-        {"extract": str(settings.vertex_model_extract), "evaluate": str(settings.vertex_model_evaluate)}
-        if provider.name == "gemini"
-        else {"all": "demo-deterministic"}
-    )
+    if provider.name == "gemini":
+        models = {"extract": str(settings.vertex_model_extract), "evaluate": str(settings.vertex_model_evaluate)}
+    elif provider.name == "groq":
+        models = {"extract": settings.groq_model_extract, "evaluate": settings.groq_model_evaluate}
+    else:
+        models = {"all": "demo-deterministic"}
     gate = asyncio.Semaphore(max(1, args.parallel))
 
     async def limited_evaluate(case: EvaluateCase) -> EvaluateResult:
