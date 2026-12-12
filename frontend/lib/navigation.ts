@@ -1,6 +1,7 @@
 import {
   ClipboardCheck,
   FileArchive,
+  FileBarChart,
   FolderOpen,
   GraduationCap,
   Landmark,
@@ -38,6 +39,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: 'audits', href: '/audits', icon: ClipboardCheck },
   { key: 'evidence', href: '/evidence', icon: FileArchive },
   { key: 'governance', href: '/governance', icon: Landmark },
+  { key: 'reports', href: '/reports', icon: FileBarChart },
   { key: 'admin', href: '/admin', icon: UserCog },
   { key: 'vendors', href: '/vendors', icon: Truck },
   { key: 'settings', href: '/settings', icon: Settings },

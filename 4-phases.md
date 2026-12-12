@@ -13,7 +13,7 @@
 | 8 | Quality operations | Self-study, surveys, KPIs, audits, actions | Closing-the-loop works end to end |
 | 9 | Pilot readiness | Access expiry, security review, legal gate | Written approval for real data |
 | 10 | Full product | Super Admin console with regulators by region (REG-1, built), plans and invoices (COM-1, built), academics (ACD-1, built), governance and vendors (GOV-1, built), SSO (AUTH-3, built; real-provider test before a customer goes live) | Ready for paying customers; each university works only under the regulators allocated to it |
-| 11 | Pilot completion | Role scoping (AUTH-2), privacy and input quality, AI assistant and drafting (AI-4), live dashboard and reporting, workflow completions, hardening (O-2, O-4), risk register (RSK-1), mock reviewer (ACC-4), strategy (GOV-1 part), local test guide. Not the LMS | The full localhost walkthrough (slice 8, `docs/LOCAL_TEST_GUIDE.md`) passes as every role |
+| 11 | Pilot completion | Role scoping (AUTH-2), privacy and input quality, AI assistant and drafting (AI-4), live dashboard and reporting, workflow completions, hardening (O-2, O-4), risk register (RSK-1), mock reviewer (ACC-4), strategy (GOV-1 part), local test guide, dashboard insights and AI digest, approval workflows and report builder (GOV-1), Moodle connector with LMS signals in early warnings | The full localhost walkthrough (slice 8, `docs/LOCAL_TEST_GUIDE.md`) passes as every role |
 
 ## Demo scope
 Phases 0 to 6. Everything else can show as clearly labeled sample screens.

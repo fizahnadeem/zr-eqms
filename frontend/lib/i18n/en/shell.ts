@@ -22,6 +22,7 @@ export const enShell = {
     governance: 'Governance',
     admin: 'Administration',
     vendors: 'Vendors',
+    reports: 'Reports',
     settings: 'Settings',
   },
   sidebar: {
@@ -42,6 +43,7 @@ export const enShell = {
     notificationMeetingActionOverdue: '{code}: {title} was due on {date}.',
     notificationPolicyReviewDue: '{code} {title} is due for review on {date}.',
     notificationPolicyOverdue: '{code} {title} was due for review on {date}.',
+    notificationWorkflowWaiting: '{code} {title} is waiting for your decision.',
     language: 'Language',
     theme: 'Theme',
     themeLight: 'Light',

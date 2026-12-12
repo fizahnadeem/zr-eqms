@@ -4,7 +4,7 @@
 |---|---|
 | Requirement IDs | KPI-1 (role dashboard), design 5.6 |
 | Phase | Frontend: 0–1, 8, 11 · Backend: 8 (KPIs, findings and actions), 11 (aggregates) |
-| Status | Signed in: every card is live. Signed out: the shared empty state. AI insights: **Planned** (card removed) |
+| Status | Signed in: every card is live, including Insights and the AI digest (phase 11, 2026-12-12). Signed out: the shared empty state |
 | Owner roles | All staff roles. Programme-level figures follow role scoping |
 
 ## Purpose
@@ -21,22 +21,25 @@ Signed in, the dashboard shows:
 
 Cards outside the plan are left out (trend and comparison need `outcomes`; audits, actions and surveys in deadlines need `quality`). A Programme Coordinator, Dean or Faculty member sees programme figures only for the programmes in their scope.
 
-**AI insights: Planned.** The demo-era card is removed. AI suggestions that cite records already appear where the decision is made (criterion review, self-study, course reports); a dashboard digest of them is not built.
+7. **Insights** (phase 11, 2026-12-12): signals worked out from live records, most urgent first, each with a count, the codes of up to five records it came from and a link: corrective actions past due, open critical risks (score 15 or more), expired evidence, evidence expiring within 30 days, criteria missing or unclear, AI results waiting for review, PLOs below target, KPIs missing target, policies past review, days to the next external visit. Signals follow the plan (PLOs need `outcomes`; actions, risks, KPIs and visits need `quality`; policies need the governance feature) and the caller's scope for PLOs.
+8. **AI digest** (plan feature `ai`): "Write an AI digest" asks the worker (kind `digest`) for a short summary in the screen's language written only from the signals. Like a course-report narrative, a digest that uses any number not in the signals is withheld ("rejected"). It is marked as an AI suggestion, shown once and never stored; rate-limited with the assistant (30 an hour per person).
 
 ## Frontend
 - Route: `app/(app)/dashboard/page.tsx`
-- Components: `features/dashboard/components/{quality-cards,live-cards,readiness-card,deadlines-card,trend-card,program-comparison-card}.tsx`, chart `components/charts/bar-chart.tsx`
+- Components: `features/dashboard/components/{quality-cards,live-cards,insights-card,readiness-card,deadlines-card,trend-card,program-comparison-card}.tsx`, chart `components/charts/bar-chart.tsx`
 - Data: `features/dashboard/use-dashboard.ts` (`GET /v1/dashboard`), `quality-cards.tsx` (`/v1/kpis?mine=true`, `/v1/findings`, `/v1/actions`)
 - States: loading, error with retry, empty deadlines; a card with no data is left out. i18n: `lib/i18n/{en,ar}/dashboard.ts`
 
 ## Backend
 - `GET /v1/dashboard` (`api/app/routers/dashboard.py`, `api/app/services/dashboard.py`): computed per request from frameworks and human reviews, outcomes (the same attainment rules R1 to R9 as the outcomes screens), evidence, audits, actions and surveys. Nothing stored, nothing audited (read-only).
+- `GET /v1/dashboard/insights` (`api/app/services/insights.py`): the signals, computed per request, nothing stored.
+- `POST /v1/dashboard/insights/digest` (feature `ai`, CSRF, rate-limited): the AI digest over Postgres NOTIFY (`services/assistant.py`, `worker/worker/assistant.py` kind `digest`, `worker/worker/llm/assist.py` `draft_digest`). Only token counts are recorded (`llm_usage`, task `draft`). Not audited: nothing is stored or changed.
 - Tenant isolation: one `tenant_session` (row-level security); scope from `services/scope.py`.
 
 ## Tests
-- Backend: `api/tests/test_reporting.py` (readiness after a review, trend and comparison from marks, deadlines, scope, plan, isolation)
+- Backend: `api/tests/test_reporting.py` (readiness after a review, trend and comparison from marks, deadlines, scope, plan, isolation), `api/tests/test_insights.py` (signals name their records, plan, isolation; digest kind, CSRF, rejected, rate limit, plan); worker `tests/test_assistant.py` (digest number check, demo provider)
 - End to end: `frontend/tests/e2e/dashboard.spec.ts` (signed out); unit: `frontend/tests/unit/reporting.spec.ts`
-- Live stack: `frontend/scripts/stack-reporting-check.mjs` (cards live), `stack-loop-check.mjs` (My KPIs), `stack-crawl-check.mjs` (every role)
+- Live stack: `frontend/scripts/stack-reporting-check.mjs` (cards live, insights, AI digest), `stack-loop-check.mjs` (My KPIs), `stack-crawl-check.mjs` (every role)
 
 ## Known limits and next steps
 - Terms are listed in the order the programmes list them until term dates exist (phase 11, slice 5).

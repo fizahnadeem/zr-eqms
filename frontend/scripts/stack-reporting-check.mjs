@@ -1,5 +1,5 @@
 // Phase 11, slice 4 stack check (dashboard and reporting). Against a running stack: the dashboard's live cards
-// (readiness from the seeded HEC framework, deadlines), the audit log's filters and paging, server CSV exports
+// (readiness from the seeded HEC framework, deadlines, insights and the AI digest), the audit log's filters and paging, server CSV exports
 // (downloaded, formula-safe, audited) and the invoice print page, in English and Arabic. Needs stack.qa@example.edu
 // (qaDirector, see deploy/vm/README.md). Run from frontend/: node scripts/stack-reporting-check.mjs.
 // Tokens are never printed.
@@ -48,6 +48,17 @@ await page.getByText('Upcoming deadlines and visits').waitFor()
 const dashboard = await page.evaluate(async () => (await fetch('/api/v1/dashboard')).json())
 if (!dashboard.readiness.length) throw new Error('no readiness')
 step(`dashboard cards live: ${dashboard.readiness.length} framework(s), ${dashboard.deadlines.length} deadline(s), ${dashboard.programs.length} programme(s)`)
+
+// 1b. Insights: signals naming their records, and the AI digest (demo provider) written from them only.
+const insights = (await page.evaluate(async () => (await fetch('/api/v1/dashboard/insights')).json())).insights
+await page.getByTestId('insights-card').getByText('Insights', { exact: true }).waitFor()
+if (insights.length) {
+  if (insights.some((i) => i.kind !== 'visitSoon' && !i.codes.length)) throw new Error('an insight without records')
+  await page.getByRole('button', { name: 'Write an AI digest' }).click()
+  await page.getByRole('region', { name: 'AI digest' }).waitFor({ timeout: 60000 })
+  await page.getByRole('button', { name: 'Close' }).click()
+}
+step(`insights card: ${insights.length} signal(s)${insights.length ? ', AI digest written' : ''}`)
 
 // 2. Audit log: filter by action, page, export the filtered entries.
 await page.goto(`${BASE}/admin`)

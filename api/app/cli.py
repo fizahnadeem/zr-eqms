@@ -701,6 +701,24 @@ async def purge_sign_ins() -> None:
     print(json.dumps(counts))
 
 
+async def moodle_sync() -> None:
+    """Phase 11, slice 10, nightly: every linked course of every connected Moodle site. Counts and error codes only."""
+    from app.services import moodle
+
+    run = await moodle.nightly()
+    print(
+        json.dumps(
+            {
+                "universities": run.universities,
+                "courses": run.courses,
+                "synced": run.synced,
+                "failed": run.failed,
+                "errors": run.errors,
+            }
+        )
+    )
+
+
 async def access_reminders() -> None:
     settings = get_settings()
     run = await send_access_reminders(
@@ -957,6 +975,7 @@ async def main() -> None:
     commands.add_parser("send-action-reminders")
     commands.add_parser("send-sso-secret-reminders")
     commands.add_parser("purge-sign-ins")
+    commands.add_parser("moodle-sync")
     access_end = commands.add_parser("set-access-end")
     access_end.add_argument("slug")
     when = access_end.add_mutually_exclusive_group(required=True)
@@ -1004,6 +1023,8 @@ async def main() -> None:
             await action_reminders()
         elif args.command == "purge-sign-ins":
             await purge_sign_ins()
+        elif args.command == "moodle-sync":
+            await moodle_sync()
         elif args.command == "send-sso-secret-reminders":
             await sso_secret_reminders()
         elif args.command in ("approve-real-data", "revoke-real-data", "set-access-end", "pilot-status"):

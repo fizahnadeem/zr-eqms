@@ -31,7 +31,7 @@ function LiveAudits() {
   const params = useSearchParams()
   const { canEdit, canApprove } = usePermissions()
   const data = useAudits(params.get('finding'))
-  const [tab, setTab] = useState('findings')
+  const [tab, setTab] = useState(params.get('tab') === 'risks' ? 'risks' : 'findings')
 
   if (data.state === 'error') return <ErrorState onRetry={() => void data.reload()} />
   if (data.state === 'loading') return <p aria-busy="true" className="text-sm text-muted-foreground">{dict.common.loading}</p>

@@ -1,0 +1,77 @@
+"""Configurable workflows (GOV-1, phase 11, slice 9): approval chains a University Admin or QA Director defines,
+started on a record and decided step by step by the named roles."""
+
+import uuid
+from datetime import datetime
+from typing import Literal
+
+from pydantic import Field
+
+from app.schemas.auth import CamelModel
+
+TargetType = Literal["evidence", "policy", "risk", "finding", "course", "other"]
+StepRole = Literal["qaDirector", "dean", "programCoordinator", "faculty", "universityAdmin"]
+RunStatus = Literal["running", "approved", "returned", "cancelled"]
+
+
+class StepIn(CamelModel):
+    name: str = Field(min_length=1, max_length=80)
+    role: StepRole
+
+
+class TemplateIn(CamelModel):
+    name: str = Field(min_length=1, max_length=120)
+    target_type: TargetType
+    steps: list[StepIn] = Field(min_length=1, max_length=6)
+    active: bool = True
+
+
+class TemplateOut(CamelModel):
+    id: str
+    name: str
+    target_type: TargetType
+    steps: list[StepIn]
+    active: bool
+    runs: int  # runs started from it
+    created_by: str
+    updated_at: datetime
+
+
+class RunIn(CamelModel):
+    template_id: uuid.UUID
+    target_code: str = Field(default="", max_length=40)  # required unless the template's record type is "other"
+    title: str = Field(min_length=1, max_length=200)
+
+
+class DecisionIn(CamelModel):
+    decision: Literal["approved", "returned"]
+    note: str = Field(default="", max_length=1000)
+
+
+class RunStepOut(CamelModel):
+    position: int
+    name: str
+    role: StepRole
+    decision: Literal["approved", "returned"] | None
+    decided_by: str | None
+    note: str
+    decided_at: datetime | None
+
+
+class RunOut(CamelModel):
+    id: str
+    code: str
+    template_id: str
+    template_name: str
+    target_type: TargetType
+    target_code: str
+    title: str
+    status: RunStatus
+    current_step: int
+    steps: list[RunStepOut]
+    started_by: str
+    started_by_id: str | None
+    started_at: datetime
+    finished_at: datetime | None
+    can_decide: bool  # the current step waits for the caller's role, and they did not start the run
+    can_cancel: bool  # running, and the caller started it or has the Administer right

@@ -5,7 +5,8 @@
 // done. A policy with an unknown evidence code is refused, then saved, approved (review due soon) and published; a
 // decision is recorded; a vendor with old due diligence shows as expired. The administrator turns the public page
 // on: an anonymous visitor sees the published policy and committee with the chair's title and no names; turned off,
-// the page is not found, like an unknown one. Phase 11: a strategic goal measured by a sample KPI. Run from frontend/: node scripts/stack-governance-check.mjs.
+// the page is not found, like an unknown one. Phase 11: a strategic goal measured by a sample KPI, an approval chain
+// decided step by step, and a saved report. Run from frontend/: node scripts/stack-governance-check.mjs.
 // Everything the check created is deleted at the end and the public page setting is restored.
 import './localhost-dns.mjs'
 import { chromium } from '@playwright/test'
@@ -19,6 +20,8 @@ const POLICY = `Check policy ${CODE}`
 const VENDOR = `Check vendor ${CODE}`
 const ACTION = `Check action ${CODE}`
 const GOAL = `Check goal ${CODE}`
+const CHAIN = `Check chain ${CODE}`
+const REPORT = `Check report ${CODE}`
 const MINUTES = `Minutes of the check meeting ${CODE}. The council agreed one action.`
 const FACULTY = 'stack.faculty@example.edu'
 const QA = 'stack.qa@example.edu'
@@ -38,6 +41,9 @@ function cleanup() {
   psql(`DELETE FROM policies WHERE title = '${POLICY}'`)
   psql(`DELETE FROM vendors WHERE name = '${VENDOR}'`)
   psql(`DELETE FROM strategic_goals WHERE title = '${GOAL}'`)
+  psql(`DELETE FROM workflow_runs WHERE template_id IN (SELECT id FROM workflow_templates WHERE name = '${CHAIN}')`)
+  psql(`DELETE FROM workflow_templates WHERE name = '${CHAIN}'`)
+  psql(`DELETE FROM saved_reports WHERE name = '${REPORT}'`)
   if (before) {
     const [enabled, contact] = before.split('|')
     psql(`UPDATE transparency_settings SET enabled = ${enabled === 't'}, contact = ${contact ? `'${contact}'` : 'NULL'} WHERE university_id = ${UNIVERSITY}`)
@@ -234,6 +240,69 @@ await goalCard.getByText('Achieved', { exact: true }).waitFor()
 const goalAudit = psql(`SELECT string_agg(action, ',' ORDER BY created_at) FROM audit_log WHERE target_type = 'strategicGoal' AND target_id = '${goalCode}' AND created_at >= '${goalSince}'`)
 if (goalAudit !== 'goalAdded,goalKpiLinked,goalUpdated') fail(`strategy audit: ${goalAudit}`)
 step(`strategy ${goalCode}: owned by Stack Faculty, measured by ${kpiCode} (${kpiOnTarget} target), achieved; audited`)
+
+// 6c. Workflows (phase 11, slice 9): the QA Director defines a two-step chain (record type "other", no code) and
+// starts it; Stack Faculty sees it in the bell and approves the first step; the QA Director cannot decide the second
+// (they started it) so the chain is cancelled. Then a saved report counts the university's criteria by status.
+await page.goto(`${BASE}/governance?tab=workflows`)
+await page.getByRole('button', { name: 'Add approval chain' }).click()
+dialog = page.getByRole('dialog')
+await dialog.getByLabel('Name', { exact: true }).fill(CHAIN)
+await dialog.getByLabel('Record type').selectOption('other')
+await dialog.getByLabel('1. Step').fill('Course lead review')
+await dialog.getByLabel('Decided by').selectOption('faculty')
+await dialog.getByRole('button', { name: 'Add step' }).click()
+await dialog.getByLabel('2. Step').fill('QA sign-off')
+await dialog.getByLabel('Decided by').nth(1).selectOption('qaDirector')
+await dialog.getByRole('button', { name: 'Save' }).click()
+await page.getByText('Approval chain saved.').waitFor()
+await page.getByRole('button', { name: 'Start a workflow' }).click()
+dialog = page.getByRole('dialog')
+await dialog.getByLabel('Approval chain').selectOption({ label: `${CHAIN} · Other` })
+await dialog.getByLabel('Record code').waitFor({ state: 'detached' })
+await dialog.getByLabel('What is being approved').fill(`Check approval ${CODE}`)
+await dialog.getByRole('button', { name: 'Start', exact: true }).click()
+const startedToast = page.getByText(/^WF-\d{3} started\.$/)
+await startedToast.waitFor()
+const runCode = (await startedToast.innerText()).slice(0, 6)
+await faculty.page.goto(`${BASE}/dashboard`)
+await faculty.page.getByRole('button', { name: 'Notifications' }).click()
+await faculty.page.getByRole('link', { name: new RegExp(`${runCode} Check approval ${CODE} is waiting for your decision`) }).click()
+await faculty.page.waitForURL(/tab=workflows/)
+const facultyRun = faculty.page.getByTestId('workflow-run').filter({ hasText: runCode })
+await facultyRun.getByRole('button', { name: 'Approve step' }).click()
+await faculty.page.getByRole('dialog').getByRole('button', { name: 'Approve step' }).click()
+await faculty.page.getByText(`Step approved on ${runCode}.`).waitFor()
+await page.reload()
+await page.getByRole('button', { name: 'Running' }).click()
+const qaRun = page.getByTestId('workflow-run').filter({ hasText: runCode })
+await qaRun.getByText('Stack Faculty').waitFor()
+if (await qaRun.getByRole('button', { name: 'Approve step' }).count()) fail('the starter can decide their own chain')
+await qaRun.getByRole('button', { name: 'Cancel workflow' }).click()
+await page.getByText(`${runCode} cancelled.`).waitFor()
+const runAudit = psql(`SELECT string_agg(action, ',' ORDER BY created_at) FROM audit_log WHERE target_type = 'workflowRun' AND target_id = '${runCode}' AND created_at >= '${goalSince}'`)
+if (runAudit !== 'workflowStarted,workflowStepDecided,workflowCancelled') fail(`workflow audit: ${runAudit}`)
+step(`workflow ${runCode}: bell for Stack Faculty, step approved, not decidable by its starter, cancelled; audited`)
+
+await page.goto(`${BASE}/reports`)
+await page.getByLabel('Records').selectOption('criteria')
+await page.getByLabel('Count by').selectOption('status')
+await page.getByRole('button', { name: 'Run report' }).click()
+await page.getByText(/^Records found: \d+/).waitFor()
+await page.getByRole('list', { name: 'Counts' }).waitFor()
+await page.getByLabel('Report name').fill(REPORT)
+await page.getByRole('button', { name: 'Save report' }).click()
+await page.getByText(`Saved “${REPORT}”.`).waitFor()
+const [reportDownload] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export CSV' }).click()])
+if (!(await reportDownload.path())) fail('no report export')
+await page.evaluate(() => { document.cookie = 'eqms-locale=ar; path=/' })
+await page.reload()
+await page.getByRole('heading', { level: 1, name: 'التقارير' }).waitFor()
+await page.getByRole('button', { name: new RegExp(`^${REPORT}`) }).waitFor()
+await page.evaluate(() => { document.cookie = 'eqms-locale=en; path=/' })
+const reportAudit = psql(`SELECT count(*) FROM audit_log WHERE action IN ('reportSaved', 'dataExported') AND created_at >= '${goalSince}' AND (target_type = 'savedReport' OR target_id = 'report:criteria')`)
+if (reportAudit !== '2') fail(`report audit: ${reportAudit}`)
+step('report: criteria counted by status, saved, exported (audited), listed in Arabic')
 
 // 7. A vendor whose due diligence is more than 12 months old.
 await page.goto(`${BASE}/vendors`)

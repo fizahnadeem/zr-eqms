@@ -24,12 +24,14 @@ from app.core.errors import ApiError
 from app.core.permissions import Right, Role, has_right
 from app.core.principal import Principal
 from app.models import (
+    AttendanceRecord,
     BankQuestion,
     Clo,
     Course,
     CurriculumStep,
     CurriculumVersion,
     FacultyProfile,
+    LmsActivity,
     Mark,
     Program,
     Rubric,
@@ -60,6 +62,10 @@ from app.services.marks import student_ref
 
 # A student's average in their latest term this many points below the term before raises "fallingMarks".
 FALLING_POINTS = 10
+# LMS signals (phase 11, slice 10): attendance below this percentage in any course raises "lowAttendance"; no access to
+# a linked Moodle course, or none for more than INACTIVE_DAYS before the last read, raises "inactive".
+LOW_ATTENDANCE_PERCENT = 75
+INACTIVE_DAYS = 14
 
 
 def _uuid(value: str, error: str) -> uuid.UUID:
@@ -640,26 +646,46 @@ async def _warnings(session: AsyncSession, program: Program) -> tuple[int, dict[
         assessments[course_id].add(assessment)
         marks[ref][course_id].append(Fraction(percent))
         done[ref][course_id].add(assessment)
+    attendance: dict[str, dict[uuid.UUID, Fraction]] = defaultdict(dict)
+    for record in await session.scalars(select(AttendanceRecord).where(AttendanceRecord.course_id.in_(list(by_id)))):
+        attendance[record.student_ref][record.course_id] = Fraction(record.attended * 100, record.sessions)
+    activity: dict[str, dict[uuid.UUID, LmsActivity]] = defaultdict(dict)
+    for access in await session.scalars(select(LmsActivity).where(LmsActivity.course_id.in_(list(by_id)))):
+        activity[access.student_ref][access.course_id] = access
 
     terms = list(dict.fromkeys(course.term for course in courses))  # in import order, as the outcomes trend
     threshold = program.pass_threshold
     result: dict[str, EarlyWarningOut] = {}
-    for ref, by_course in marks.items():
+    # A student is known from marks, attendance or Moodle activity: low attendance can show before any mark.
+    refs = list(dict.fromkeys([*marks, *attendance, *activity]))
+    for ref in refs:
+        by_course = marks.get(ref, {})
         course_rows: list[WarningCourse] = []
         term_values: dict[str, list[Fraction]] = defaultdict(list)
         for course in courses:
-            if course.id not in by_course:
+            present = attendance.get(ref, {}).get(course.id)
+            seen = activity.get(ref, {}).get(course.id)
+            if course.id not in by_course and present is None and seen is None:
                 continue
-            average = sum(by_course[course.id], Fraction(0)) / len(by_course[course.id])
-            missing = len(assessments[course.id] - done[ref][course.id])
-            term_values[course.term].append(average)
+            average: Fraction | None = None
+            missing = 0
+            if course.id in by_course:
+                average = sum(by_course[course.id], Fraction(0)) / len(by_course[course.id])
+                missing = len(assessments[course.id] - done[ref][course.id])
+                term_values[course.term].append(average)
+            inactive = seen is not None and (
+                seen.last_access_on is None or (seen.read_on - seen.last_access_on).days > INACTIVE_DAYS
+            )
             course_rows.append(
                 WarningCourse(
                     code=course.code,
                     term=course.term,
-                    average=attainment.rounded(average) or 0.0,
-                    failed=average < threshold,
+                    average=attainment.rounded(average) if average is not None else None,
+                    failed=average is not None and average < threshold,
                     missing=missing,
+                    attendance=attainment.rounded(present) if present is not None else None,
+                    last_active=seen.last_access_on.isoformat() if seen and seen.last_access_on else None,
+                    inactive=inactive,
                 )
             )
         term_averages = [
@@ -674,6 +700,10 @@ async def _warnings(session: AsyncSession, program: Program) -> tuple[int, dict[
             flags.append("missedAssessment")
         if len(term_averages) >= 2 and term_averages[-2][1] - term_averages[-1][1] >= FALLING_POINTS:
             flags.append("fallingMarks")
+        if any(row.attendance is not None and row.attendance < LOW_ATTENDANCE_PERCENT for row in course_rows):
+            flags.append("lowAttendance")
+        if any(row.inactive for row in course_rows):
+            flags.append("inactive")
         result[ref] = EarlyWarningOut(
             code=_code(ref),
             flags=flags,
@@ -681,7 +711,7 @@ async def _warnings(session: AsyncSession, program: Program) -> tuple[int, dict[
             courses=course_rows,
             terms=[TermAverage(term=term, average=attainment.rounded(value) or 0.0) for term, value in term_averages],
         )
-    return len(marks), result
+    return len(refs), result
 
 
 LEVEL_ORDER = {"high": 0, "medium": 1, "low": 2}

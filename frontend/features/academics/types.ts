@@ -5,7 +5,7 @@ export type { BloomLevel }
 export type CurriculumStatus = 'draft' | 'submitted' | 'approved'
 export type QuestionStatus = 'draft' | 'reviewed' | 'approved'
 export type ResearchKind = 'journal' | 'conference' | 'book' | 'chapter' | 'patent' | 'other'
-export type WarningFlag = 'failedCourse' | 'missedAssessment' | 'fallingMarks'
+export type WarningFlag = 'failedCourse' | 'missedAssessment' | 'fallingMarks' | 'lowAttendance' | 'inactive'
 export type WarningLevel = 'low' | 'medium' | 'high'
 
 export const RESEARCH_KINDS: readonly ResearchKind[] = ['journal', 'conference', 'book', 'chapter', 'patent', 'other']
@@ -133,10 +133,16 @@ export interface FacultyProfileInput {
 export interface WarningCourse {
   code: string
   term: string
-  average: number
+  /** null: attendance or Moodle activity only, no marks yet. */
+  average: number | null
   failed: boolean
   /** Assessments of the course this student has no mark for. */
   missing: number
+  /** Percentage of sessions attended (attendance import). */
+  attendance: number | null
+  /** Last access to the linked Moodle course (ISO date). */
+  lastActive: string | null
+  inactive: boolean
 }
 
 export interface EarlyWarning {

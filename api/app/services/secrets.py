@@ -28,6 +28,7 @@ class EncryptedColumn:
 ENCRYPTED_COLUMNS: tuple[EncryptedColumn, ...] = (
     EncryptedColumn("platform_admins", "totp_secret", "id", "id", "totp", may_be_plain=True),
     EncryptedColumn("sso_configs", "client_secret_enc", "id", "university_id", "sso"),
+    EncryptedColumn("moodle_connections", "token_enc", "university_id", "university_id", "moodle"),
 )
 
 

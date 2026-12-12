@@ -48,8 +48,8 @@ Priority: P1 demo, P2 pilot, P3 later.
 | KPI-1 | KPI library, targets, trends | Dashboard per role | P2 |
 | AUD-1 | Audits, findings, actions | Closing-the-loop history visible | P2 |
 | RSK-1 | Risk register | Heatmap and owners | P3 (built in phase 11, slice 7: likelihood × impact, owners, heatmap, finding links; docs/features/audits.md) |
-| ACD-1 | Curriculum, question bank, faculty profiles, early warnings | Linked to outcomes and reports (built in phase 10 on the programmes, courses and CLOs of OBE-1; early warnings from marks, attendance and LMS signals with the LMS; `docs/features/academics.md`) | P3 |
-| GOV-1 | Committees, policies, strategy, workflows, report builder | Actions tracked (committees, minutes with actions, policy register, decision log, vendors and the public transparency page built in phase 10, `docs/features/governance.md` and `docs/features/vendors.md`; strategy built in phase 11 as goals measured by KPIs; workflows and report builder planned) | P3 |
+| ACD-1 | Curriculum, question bank, faculty profiles, early warnings | Linked to outcomes and reports (built in phase 10 on the programmes, courses and CLOs of OBE-1; early warnings from marks, attendance and Moodle activity (phase 11, slice 10); `docs/features/academics.md`) | P3 |
+| GOV-1 | Committees, policies, strategy, workflows, report builder | Actions tracked (committees, minutes with actions, policy register, decision log, vendors and the public transparency page built in phase 10, `docs/features/governance.md` and `docs/features/vendors.md`; strategy built in phase 11 as goals measured by KPIs; configurable workflows and the report builder built in phase 11, slice 9; regulator-layout PDF reports planned) | P3 |
 | COM-1 | Landing, pricing, plans, invoices, super admin | Plans control features (built in phase 10: Basic, Pro, Enterprise; invoices by email, no online payment; `docs/features/plans.md`) | P3 |
 | REG-1 | Regulators by region: the Super Admin keeps a catalogue of regulators (Pakistan HEC, Saudi NCAAA, UAE CAA, UK OfS and QAA, Ofqual, US institutional accreditors, ABET, AACSB, Oman OAAAQA, Qatar NCQAA) with their frameworks and rule documents, and allocates each university one primary regulator plus optional extras; changes are requested by email to info@zircomium.com, not in the app | A university sees and uses only the frameworks and rule documents of the regulators allocated to it; it cannot import or switch frameworks itself; tested across universities | P3 (phase 10, built) |
 
@@ -66,4 +66,4 @@ Priority: P1 demo, P2 pilot, P3 later.
 Synthetic data only in the demo. Before real data: legal and residency review, signed data-processing agreement, working deletion and access expiry, security review, human check of AI labels including an Arabic reader.
 
 ## 1.7 Out of scope
-LMS and LMS integrations, native mobile apps, online payments.
+An LMS of our own, native mobile apps, online payments. (Changed 2026-12-12, owner decision: the EQMS connects to the university's Moodle for marks by CLO, last access and attendance, `docs/features/moodle-integration.md`; it does not become an LMS.)

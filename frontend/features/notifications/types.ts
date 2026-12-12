@@ -7,6 +7,7 @@ export type NotificationKind =
   | 'meetingActionOverdue'
   | 'policyReviewDue'
   | 'policyOverdue'
+  | 'workflowWaiting'
 
 export interface ApiNotification {
   /** Stable while what it is about stays the same; the bell remembers read ids per person. */

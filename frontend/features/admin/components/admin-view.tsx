@@ -18,6 +18,8 @@ import { SsoPanel } from '@/features/admin/components/sso-panel'
 import { UsersPanel } from '@/features/admin/components/users-panel'
 import type { AdminUser } from '@/features/admin/types'
 import { useAdminData } from '@/features/admin/use-admin-data'
+import { usePlan } from '@/features/auth/use-plan'
+import { MoodleAdminPanel } from '@/features/moodle/components/moodle-admin-panel'
 import { usePermissions } from '@/lib/hooks/use-permissions'
 import { useI18n } from '@/lib/i18n/i18n-context'
 import type { RoleId } from '@/lib/permissions'
@@ -27,6 +29,7 @@ export function AdminView() {
   const copy = dict.admin
   const { canAdminister, signedIn } = usePermissions()
   const data = useAdminData()
+  const hasOutcomes = usePlan().has('outcomes')
   const [inviting, setInviting] = useState(false)
   const [editingAccess, setEditingAccess] = useState<AdminUser | null>(null)
   const [clearingSso, setClearingSso] = useState<AdminUser | null>(null)
@@ -88,6 +91,7 @@ export function AdminView() {
             {data.live && <TabsTrigger value="plan">{dict.plan.admin.tab}</TabsTrigger>}
             {data.live && <TabsTrigger value="colleges">{copy.tabs.colleges}</TabsTrigger>}
             {data.live && <TabsTrigger value="sso">{copy.tabs.sso}</TabsTrigger>}
+            {data.live && hasOutcomes && <TabsTrigger value="moodle">{dict.moodle.tab}</TabsTrigger>}
           </TabsList>
           <Button onClick={() => setInviting(true)}>{copy.invite.button}</Button>
         </div>
@@ -127,6 +131,11 @@ export function AdminView() {
         {data.live && (
           <TabsContent value="sso" className="pt-4">
             <SsoPanel />
+          </TabsContent>
+        )}
+        {data.live && hasOutcomes && (
+          <TabsContent value="moodle" className="pt-4">
+            <MoodleAdminPanel />
           </TabsContent>
         )}
       </Tabs>

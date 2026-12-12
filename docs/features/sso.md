@@ -4,7 +4,7 @@
 |---|---|
 | Requirement IDs | AUTH-3 (P3), plans.md (`sso`, Enterprise only) |
 | Phase | 10, slice 5 |
-| Status | Built and tested against a local stand-in provider (Dex), 2026-12-08. Not yet tested against a real Microsoft Entra ID or Google provider: that happens once, with the first customer's real provider, before they go live. Until then plans.md and the pricing page say SSO is "coming" and name no provider |
+| Status | Built and tested against a local stand-in provider (Dex), 2026-12-08. Not yet tested against a real Microsoft Entra ID or Google provider: that happens once, with the first customer's real provider, before they go live. Since 2026-12-12 (owner decision) plans.md and the pricing page list SSO as available but still name no provider |
 | Owner roles | The Super Admin sets it up per university in the console. University staff sign in with it. University Admins and QA Directors see its state, read-only, and can clear a person's link |
 
 ## Purpose

@@ -65,6 +65,14 @@ async def test_drafts_keep_to_offered_codes_and_given_figures() -> None:
     invented = await assist.draft_course_report(_fixed(DraftText(text="CLO1 reached 80%.")), facts, "en")
     assert (invented.status, invented.text) == ("rejected", "")
 
+    signals = "Open risks in the critical band (score 15 or more): 2 (R-001, R-004). Severity: high."
+    digest = await assist.draft_digest(_fixed(DraftText(text="Two critical risks: R-001 and R-004.")), signals, "en")
+    assert digest.status == "drafted"
+    wrong = await assist.draft_digest(_fixed(DraftText(text="Three critical risks, R-001 first.")), signals, "en")
+    assert wrong.status == "drafted"  # words, not digits: only digits are checked
+    made_up = await assist.draft_digest(_fixed(DraftText(text="3 critical risks.")), signals, "en")
+    assert (made_up.status, made_up.text) == ("rejected", "")
+
 
 async def test_demo_provider_answers_drafts_and_reports() -> None:
     demo = DemoProvider()
@@ -74,6 +82,8 @@ async def test_demo_provider_answers_drafts_and_reports() -> None:
     assert drafted.status == "drafted" and "(EV-004)" in drafted.text
     report = await assist.draft_course_report(demo.generate, "CLO1 attained 78% (target 70%).", "en")
     assert report.status == "drafted" and "78%" in report.text
+    digest = await assist.draft_digest(demo.generate, "KPIs missing their target: 2 (K-01, K-02).", "ar")
+    assert digest.status == "drafted" and "K-01" in digest.text
 
 
 def test_requests_are_checked_and_replies_split_under_the_notify_limit() -> None:
@@ -84,6 +94,7 @@ def test_requests_are_checked_and_replies_split_under_the_notify_limit() -> None
     for bad in (
         {**good, "id": "../x"},
         {**good, "kind": "drop"},
+        {**good, "kind": "digest", "text": ""},
         {**good, "locale": "fr"},
         {**good, "text": ""},
         {**good, "text": "x" * 4001},

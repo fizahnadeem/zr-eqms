@@ -12,11 +12,12 @@ import { MinutesPanel } from '@/features/governance/components/minutes-panel'
 import { PolicyRegister } from '@/features/governance/components/policy-register'
 import { PublicPagePanel } from '@/features/governance/components/public-page-panel'
 import { StrategyPanel } from '@/features/governance/components/strategy-panel'
+import { WorkflowsPanel } from '@/features/governance/components/workflows-panel'
 import { useGovernance } from '@/features/governance/use-governance'
 import { usePermissions } from '@/lib/hooks/use-permissions'
 import { useI18n } from '@/lib/i18n/i18n-context'
 
-const TABS = ['committees', 'minutes', 'policies', 'decisions', 'strategy', 'publicPage'] as const
+const TABS = ['committees', 'minutes', 'policies', 'decisions', 'strategy', 'workflows', 'publicPage'] as const
 type Tab = (typeof TABS)[number]
 
 /** Governance comes only from the university's live records (phase 10); without a session there is nothing to show. */
@@ -71,6 +72,9 @@ function LiveGovernance() {
         </TabsContent>
         <TabsContent value="strategy" className="pt-4">
           <StrategyPanel />
+        </TabsContent>
+        <TabsContent value="workflows" className="pt-4">
+          <WorkflowsPanel />
         </TabsContent>
         <TabsContent value="publicPage" className="pt-4">
           <PublicPagePanel settings={data.transparency} policies={data.policies} committees={data.committees} onChanged={refresh} />

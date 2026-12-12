@@ -13,6 +13,7 @@ NotificationKind = Literal[
     "meetingActionOverdue",
     "policyReviewDue",
     "policyOverdue",
+    "workflowWaiting",
 ]
 
 

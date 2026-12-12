@@ -1,4 +1,4 @@
-"""Outbound HTTPS from the API to identity providers (AUTH-3), and nothing else.
+"""Outbound HTTPS from the API to identity providers (AUTH-3) and a university's Moodle site, and nothing else.
 
 Architecture 2.8: the API reaches out only for SMTP and, since single sign-on, for HTTPS to the identity provider
 configured for a university (discovery, token and keys endpoints). Every call here:
@@ -13,6 +13,10 @@ configured for a university (discovery, token and keys endpoints). Every call he
 The only exception is the local Dex test stack (deploy/test/sso): SSO_TEST_HOSTS names hosts that may resolve to
 private addresses, with SSO_TEST_CA_FILE as their CA, and Settings ignores both unless the site is *.localhost with
 the email outbox (never a real site). Nothing here logs a URL's query, a body or a token.
+
+Moodle (phase 11, slice 10): the only host allowed is the one the University Admin saved; calls are POSTs to its web
+service endpoint with the token in the form body (never the URL), and may read up to MOODLE_MAX_BYTES, as a course's
+grade items for every student run larger than an identity provider's answers.
 """
 
 import asyncio
@@ -31,6 +35,7 @@ from app.core.config import Settings
 
 TIME_LIMIT = 10.0
 MAX_BYTES = 1_000_000
+MOODLE_MAX_BYTES = 8_000_000
 HTTPS_PORT = 443
 
 
@@ -145,6 +150,23 @@ async def fetch_json(
     time_limit: float = TIME_LIMIT,
 ) -> tuple[int, dict[str, Any]]:
     """One JSON request under every rule above. Returns the status and the JSON object."""
+    status, parsed = await fetch_any_json(method, url, allowed_hosts, settings, form=form, time_limit=time_limit)
+    if not isinstance(parsed, dict):
+        raise OutboundRefused("not_json")
+    return status, parsed
+
+
+async def fetch_any_json(
+    method: str,
+    url: str,
+    allowed_hosts: frozenset[str],
+    settings: Settings,
+    *,
+    form: dict[str, str] | None = None,
+    time_limit: float = TIME_LIMIT,
+    max_bytes: int = MAX_BYTES,
+) -> tuple[int, Any]:
+    """As fetch_json, but the JSON may be any value (Moodle answers some calls with a list)."""
     check_url(url, allowed_hosts, settings)
     transport = _transport_override or guarded_transport(settings)
     try:
@@ -156,12 +178,12 @@ async def fetch_json(
             if 300 <= response.status_code < 400:
                 raise OutboundRefused("redirect_refused")
             declared = response.headers.get("content-length")
-            if declared and declared.isdigit() and int(declared) > MAX_BYTES:
+            if declared and declared.isdigit() and int(declared) > max_bytes:
                 raise OutboundRefused("response_too_large")
             body = bytearray()
             async for chunk in response.aiter_bytes():
                 body.extend(chunk)
-                if len(body) > MAX_BYTES:
+                if len(body) > max_bytes:
                     raise OutboundRefused("response_too_large")
             status = response.status_code
     except (TimeoutError, httpx.TimeoutException):
@@ -175,6 +197,4 @@ async def fetch_json(
         parsed = json.loads(body)
     except ValueError:
         raise OutboundRefused("not_json") from None
-    if not isinstance(parsed, dict):
-        raise OutboundRefused("not_json")
     return status, parsed

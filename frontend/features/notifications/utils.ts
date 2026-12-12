@@ -20,6 +20,8 @@ export function notificationHref(item: ApiNotification): string {
     case 'policyReviewDue':
     case 'policyOverdue':
       return '/governance?tab=policies'
+    case 'workflowWaiting':
+      return '/governance?tab=workflows'
   }
 }
 
@@ -38,6 +40,7 @@ export function toNotificationItems(
     meetingActionOverdue: copy.notificationMeetingActionOverdue,
     policyReviewDue: copy.notificationPolicyReviewDue,
     policyOverdue: copy.notificationPolicyOverdue,
+    workflowWaiting: copy.notificationWorkflowWaiting,
   }
   return items.map((item) => ({
     id: item.id,

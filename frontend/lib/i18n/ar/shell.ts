@@ -24,6 +24,7 @@ export const arShell: typeof enShell = {
     governance: 'الحوكمة',
     admin: 'الإدارة',
     vendors: 'الموردون',
+    reports: 'التقارير',
     settings: 'الإعدادات',
   },
   sidebar: {
@@ -44,6 +45,7 @@ export const arShell: typeof enShell = {
     notificationMeetingActionOverdue: '{code}: انقضى موعد «{title}» في {date}.',
     notificationPolicyReviewDue: 'تحين مراجعة {code} {title} في {date}.',
     notificationPolicyOverdue: 'فات موعد مراجعة {code} {title} في {date}.',
+    notificationWorkflowWaiting: '{code} {title} بانتظار قرارك.',
     language: 'اللغة',
     theme: 'المظهر',
     themeLight: 'فاتح',

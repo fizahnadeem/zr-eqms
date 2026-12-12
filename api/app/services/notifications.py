@@ -5,7 +5,8 @@ What a person sees follows what they may do and what the plan includes:
 - AI tag suggestions waiting for a decision (a count): the Edit right, which decides them
 - corrective actions not done and past due: plans with quality operations
 - governance (plans with GOVERNANCE_FEATURE): meeting actions not done and past due (External Reviewers only from
-  approved minutes); policies whose review is due or overdue (the Edit right, which drafts the next version)
+  approved minutes); policies whose review is due or overdue (the Edit right, which drafts the next version);
+  workflow steps waiting for the person's role (phase 11, slice 9), except on chains they started
 
 Which items were read is remembered in the browser, by id; an id changes when what it is about changes (a new
 expiry date, a new due date), so the item shows again.
@@ -22,7 +23,7 @@ from app.core.principal import Principal
 from app.core.windows import EVIDENCE_EXPIRY_WINDOW_DAYS
 from app.models import CorrectiveAction, Document, EvidenceLink, Finding
 from app.schemas.notifications import NotificationOut
-from app.services import governance
+from app.services import governance, workflows
 
 LIMIT = 20  # per kind; the bell is a pointer to the modules, not a list of everything
 
@@ -118,4 +119,14 @@ async def for_principal(session: AsyncSession, principal: Principal, today: date
         items += await _meeting_actions(session, principal, today)
         if has_right(principal.role, Right.EDIT):
             items += await _policies(session, today)
+        items += [
+            NotificationOut(
+                id=f"workflowWaiting:{run.id}:{run.current_step}",
+                kind="workflowWaiting",
+                code=run.code,
+                title=run.title,
+                target=run.id,
+            )
+            for run in (await workflows.waiting(session, principal))[:LIMIT]
+        ]
     return items

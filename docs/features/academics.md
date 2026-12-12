@@ -4,7 +4,7 @@
 |---|---|
 | Requirement IDs | ACD-1 (curriculum, question bank, faculty profiles, early warnings; linked to outcomes) |
 | Phase | Frontend: 1 (sample screen), rebuilt in 10 · Backend: 10 |
-| Status | Frontend: built · Backend: built. Attendance and LMS signals wait for the LMS. |
+| Status | Frontend: built · Backend: built. Attendance and Moodle activity in early warnings since phase 11, slice 10 ([moodle-integration.md](moodle-integration.md)). |
 | Owner roles | Edit right writes; Review right reviews questions and sees early warnings; Approve right approves curriculum steps and questions; every user keeps their own faculty profile; administrators set workload limits |
 
 ## Purpose
@@ -36,7 +36,7 @@ The screen has a programme selector and five tabs.
       - **Average fell 10 points or more since last term**: average over the student's courses in their latest term against the term before (terms in course import order, as in the outcomes trend).
    2. Level: one flag low, two medium, three high. Highest first.
    3. Students appear only as **S-** and 8 characters of the pseudonymous reference made at marks import. **Check a student**: an adviser types a student ID; it is turned into the same reference, the student's row is shown, and the ID is not stored, logged or kept on screen.
-   4. Attendance and LMS activity will be added when the LMS (next sprint) provides them.
+   4. Attendance (CSV) and Moodle activity add the flags "Attendance below 75% in a course" and "No Moodle activity for more than 14 days" ([moodle-integration.md](moodle-integration.md)).
 
 ## Frontend
 - Route: `app/(app)/academics/page.tsx`, inside `PlanGate feature="outcomes"`

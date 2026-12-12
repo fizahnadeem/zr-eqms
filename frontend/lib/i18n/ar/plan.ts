@@ -82,7 +82,6 @@ export const arPlan: typeof enPlan = {
     unlimited: 'بلا حد',
     gb: '{count} غيغابايت',
     tb: '{count} تيرابايت',
-    soon: 'قريباً',
     signIn: 'تسجيل الدخول',
   },
 }

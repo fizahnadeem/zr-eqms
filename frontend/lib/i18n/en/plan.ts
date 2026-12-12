@@ -81,7 +81,6 @@ export const enPlan = {
     unlimited: 'No limit',
     gb: '{count} GB',
     tb: '{count} TB',
-    soon: 'coming soon',
     signIn: 'Sign in',
   },
 }

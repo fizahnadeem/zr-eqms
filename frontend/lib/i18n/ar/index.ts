@@ -16,6 +16,8 @@ import { arOutcomes } from './outcomes'
 import { arPlatform } from './platform'
 import { arPlan } from './plan'
 import { arRegulator } from './regulator'
+import { arMoodle } from './moodle'
+import { arReports } from './reports'
 import { arSettings } from './settings'
 import { arShell } from './shell'
 import { arSurveys } from './surveys'
@@ -36,6 +38,8 @@ export const ar: Dictionary = {
   audits: arAudits,
   academics: arAcademics,
   governance: arGovernance,
+  reports: arReports,
+  moodle: arMoodle,
   admin: arAdmin,
   vendors: arVendors,
   transparency: arTransparency,
