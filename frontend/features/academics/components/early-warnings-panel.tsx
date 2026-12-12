@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import type { EarlyWarning, EarlyWarnings } from '@/features/academics/types'
 import { warningLevelTone } from '@/features/academics/utils'
 import { ApiError, apiRequest } from '@/lib/api/browser-client'
-import { formatNumber } from '@/lib/format'
+import { formatDate, formatNumber } from '@/lib/format'
 import { useI18n } from '@/lib/i18n/i18n-context'
 
 /** ACD-1: students flagged from imported marks, by pseudonymous code only. Null: the role may not see them. */
@@ -22,7 +22,7 @@ export function EarlyWarningsPanel({ programId, warnings }: { programId: string;
     <div className="space-y-6">
       <div className="space-y-1">
         <p className="max-w-3xl text-sm text-muted-foreground">{copy.description}</p>
-        <p className="text-sm text-muted-foreground">{copy.lmsSoon}</p>
+        <p className="text-sm text-muted-foreground">{copy.lmsNote}</p>
       </div>
       <Lookup programId={programId} />
       <p className="text-sm font-medium tabular-nums">
@@ -96,8 +96,13 @@ function WarningRow({ warning }: { warning: EarlyWarning }) {
         <ul className="space-y-1 tabular-nums">
           {warning.courses.map((course) => (
             <li key={`${course.code}-${course.term}`} className={course.failed ? 'text-destructive' : undefined}>
-              {format(copy.courseLine, { code: course.code, term: course.term, average: number(course.average) })}
+              {course.average === null
+                ? `${course.code} (${course.term}): ${copy.noMarks}`
+                : format(copy.courseLine, { code: course.code, term: course.term, average: number(course.average) })}
               {course.missing > 0 && ` · ${format(copy.missing, { count: course.missing })}`}
+              {course.attendance !== null && ` · ${format(copy.attendance, { percent: number(course.attendance) })}`}
+              {course.lastActive && ` · ${format(copy.lastActive, { date: formatDate(course.lastActive, locale) })}`}
+              {course.inactive && !course.lastActive && ` · ${copy.neverActive}`}
             </li>
           ))}
         </ul>

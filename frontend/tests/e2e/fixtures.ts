@@ -15,6 +15,7 @@ export const APP_ROUTES = [
   '/audits',
   '/evidence',
   '/governance',
+  '/reports',
   '/admin',
   '/vendors',
   '/settings',

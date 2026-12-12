@@ -21,6 +21,7 @@ from app.models.governance import (
 )
 from app.models.job import Job, JobStatus
 from app.models.llm_usage import LlmUsage
+from app.models.moodle import AttendanceRecord, LmsActivity, MoodleConnection, MoodleCourseLink, MoodleSyncRun
 from app.models.outcomes import (
     AcademicTerm,
     Clo,
@@ -54,6 +55,7 @@ from app.models.regulator import (
     RegulatorDocument,
     UniversityRegulator,
 )
+from app.models.reports import SavedReport, WorkflowRun, WorkflowRunStep, WorkflowTemplate
 from app.models.risks import Risk, RiskFinding
 from app.models.scope import College, UserProgram
 from app.models.sso import SsoConfig, SsoDomain, SsoLogin
@@ -63,6 +65,7 @@ from app.models.user import User, UserStatus
 
 __all__ = [
     "AcademicTerm",
+    "AttendanceRecord",
     "AuditLog",
     "BankQuestion",
     "Chunk",
@@ -96,11 +99,15 @@ __all__ = [
     "Kpi",
     "KpiValue",
     "LlmUsage",
+    "LmsActivity",
     "LoginToken",
     "Mark",
     "MarkImport",
     "Meeting",
     "MeetingAction",
+    "MoodleConnection",
+    "MoodleCourseLink",
+    "MoodleSyncRun",
     "Peo",
     "PlatformAdmin",
     "PlatformLoginToken",
@@ -116,6 +123,7 @@ __all__ = [
     "Risk",
     "RiskFinding",
     "Rubric",
+    "SavedReport",
     "SelfStudySection",
     "SsoConfig",
     "SsoDomain",
@@ -133,4 +141,7 @@ __all__ = [
     "UserStatus",
     "Vendor",
     "Verdict",
+    "WorkflowRun",
+    "WorkflowRunStep",
+    "WorkflowTemplate",
 ]

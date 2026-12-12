@@ -104,11 +104,8 @@ def parse(text: str, university_id: uuid.UUID, course: Course, clos: list[Clo]) 
     return marks
 
 
-async def import_marks(session: AsyncSession, editor: Principal, course_id: uuid.UUID, text: str) -> tuple[int, int]:
-    """Replaces the course's marks with the file's and returns (rows, students).
-
-    Refused once the course file is approved: approval locks the figures the report quotes.
-    """
+async def editable_course(session: AsyncSession, course_id: uuid.UUID) -> tuple[Course, list[Clo]]:
+    """The course and its CLOs; refused once the course file is approved (approval locks the figures)."""
     course = await session.get(Course, course_id)
     if course is None:
         raise ApiError(404, "course_not_found")
@@ -118,23 +115,35 @@ async def import_marks(session: AsyncSession, editor: Principal, course_id: uuid
     if status == "approved":
         raise ApiError(409, "course_file_locked")
     clos = list((await session.execute(select(Clo).where(Clo.course_id == course_id))).scalars())
-    parsed = parse(text, editor.university_id, course, clos)
+    return course, clos
+
+
+async def replace_marks(
+    session: AsyncSession,
+    course: Course,
+    parsed: list[ParsedMark],
+    actor_id: uuid.UUID | None,
+    actor_label: str,
+    source: str = "csv",
+) -> tuple[int, int]:
+    """Replaces the course's marks and returns (rows, students). Shared by the CSV import and Moodle (slice 10),
+    which may run without a person (the nightly sync: actor_id None)."""
     students = len({mark.student_ref for mark in parsed})
     record = MarkImport(
-        university_id=editor.university_id,
-        course_id=course_id,
+        university_id=course.university_id,
+        course_id=course.id,
         row_count=len(parsed),
         student_count=students,
-        imported_by=editor.user_id,
-        imported_by_label=editor.name,
+        imported_by=actor_id,
+        imported_by_label=actor_label,
     )
     session.add(record)
-    await session.execute(delete(Mark).where(Mark.course_id == course_id))
+    await session.execute(delete(Mark).where(Mark.course_id == course.id))
     await session.flush()
     session.add_all(
         Mark(
-            university_id=editor.university_id,
-            course_id=course_id,
+            university_id=course.university_id,
+            course_id=course.id,
             import_id=record.id,
             clo_id=mark.clo_id,
             student_ref=mark.student_ref,
@@ -144,14 +153,24 @@ async def import_marks(session: AsyncSession, editor: Principal, course_id: uuid
         for mark in parsed
     )
     await session.flush()
+    details: dict[str, object] = {"rows": len(parsed), "students": students}
+    if source != "csv":
+        details["source"] = source
     await audit.record(
         session,
         "marksImported",
-        university_id=editor.university_id,
-        actor_id=editor.user_id,
-        actor_label=editor.name,
+        university_id=course.university_id,
+        actor_id=actor_id,
+        actor_label=actor_label,
         target_type="course",
         target_id=f"{course.code} {course.term}",
-        details={"rows": len(parsed), "students": students},
+        details=details,
     )
     return len(parsed), students
+
+
+async def import_marks(session: AsyncSession, editor: Principal, course_id: uuid.UUID, text: str) -> tuple[int, int]:
+    """Replaces the course's marks with the file's and returns (rows, students)."""
+    course, clos = await editable_course(session, course_id)
+    parsed = parse(text, editor.university_id, course, clos)
+    return await replace_marks(session, course, parsed, editor.user_id, editor.name)

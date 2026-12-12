@@ -12,6 +12,7 @@ import { AttainmentView } from '@/features/outcomes/components/attainment-view'
 import { InstructorsPanel } from '@/features/outcomes/components/instructors-panel'
 import { MappingMatrix } from '@/features/outcomes/components/mapping-matrix'
 import { MarksImport } from '@/features/outcomes/components/marks-import'
+import { MoodleCoursePanel } from '@/features/moodle/components/moodle-course-panel'
 import { OutcomeEditDialog, type OutcomeEditTarget } from '@/features/outcomes/components/outcome-edit-dialog'
 import { CloTable, PeoTable, PloTable } from '@/features/outcomes/components/outcome-tables'
 import { TermsPanel } from '@/features/outcomes/components/terms-panel'
@@ -82,6 +83,7 @@ function LiveOutcomes() {
           <TabsTrigger value="mapping">{copy.tabs.mapping}</TabsTrigger>
           <TabsTrigger value="attainment">{copy.tabs.attainment}</TabsTrigger>
           <TabsTrigger value="marks">{copy.tabs.marks}</TabsTrigger>
+          <TabsTrigger value="moodle">{dict.moodle.tab}</TabsTrigger>
           <TabsTrigger value="instructors">{copy.tabs.instructors}</TabsTrigger>
           <TabsTrigger value="terms">{copy.tabs.terms}</TabsTrigger>
         </TabsList>
@@ -114,6 +116,9 @@ function LiveOutcomes() {
             disabled={!canEdit}
             onImport={data.importMarks}
           />
+        </TabsContent>
+        <TabsContent value="moodle" className="pt-4">
+          <MoodleCoursePanel key={`${detail.id}-${scopeReady}`} courses={detail.courses.filter((course) => changesCourse(course.id))} disabled={!canEdit} />
         </TabsContent>
         <TabsContent value="instructors" className="pt-4">
           <InstructorsPanel courses={detail.courses} canAssign={canReview && detail.courses.some((c) => changesCourse(c.id))} onAssign={data.setInstructor} />

@@ -1,0 +1,92 @@
+// Configurable workflows (GOV-1, phase 11, slice 9): api/app/schemas/workflows.py.
+import type { StatusTone } from '@/components/shared/status-badge'
+
+export const TARGET_TYPES = ['evidence', 'policy', 'risk', 'finding', 'course', 'other'] as const
+export type TargetType = (typeof TARGET_TYPES)[number]
+export const STEP_ROLES = ['qaDirector', 'dean', 'programCoordinator', 'faculty', 'universityAdmin'] as const
+export type StepRole = (typeof STEP_ROLES)[number]
+export type RunStatus = 'running' | 'approved' | 'returned' | 'cancelled'
+export const MAX_STEPS = 6
+
+export interface WorkflowStep {
+  name: string
+  role: StepRole
+}
+
+export interface WorkflowTemplate {
+  id: string
+  name: string
+  targetType: TargetType
+  steps: WorkflowStep[]
+  active: boolean
+  runs: number
+  createdBy: string
+  updatedAt: string
+}
+
+export interface TemplateInput {
+  name: string
+  targetType: TargetType
+  steps: WorkflowStep[]
+  active: boolean
+}
+
+export interface RunStep extends WorkflowStep {
+  position: number
+  decision: 'approved' | 'returned' | null
+  decidedBy: string | null
+  note: string
+  decidedAt: string | null
+}
+
+export interface WorkflowRun {
+  id: string
+  code: string
+  templateId: string
+  templateName: string
+  targetType: TargetType
+  targetCode: string
+  title: string
+  status: RunStatus
+  currentStep: number
+  steps: RunStep[]
+  startedBy: string
+  startedById: string | null
+  startedAt: string
+  finishedAt: string | null
+  canDecide: boolean
+  canCancel: boolean
+}
+
+export const RUN_STATUS_TONE: Record<RunStatus, StatusTone> = {
+  running: 'brand',
+  approved: 'success',
+  returned: 'warning',
+  cancelled: 'neutral',
+}
+
+/** Where a run's record lives, for the link next to its code. "other" has no record. */
+export function targetHref(type: TargetType, code: string): string | null {
+  if (!code) return null
+  switch (type) {
+    case 'evidence':
+      return `/evidence?id=${encodeURIComponent(code)}`
+    case 'policy':
+      return '/governance?tab=policies'
+    case 'risk':
+      return '/audits?tab=risks'
+    case 'finding':
+      return '/audits'
+    case 'course':
+      return '/outcomes'
+    default:
+      return null
+  }
+}
+
+/** A template is complete when it has a name and every step has a name and a role. */
+export function templateProblems(input: TemplateInput): 'name' | 'steps' | null {
+  if (!input.name.trim()) return 'name'
+  if (input.steps.length === 0 || input.steps.length > MAX_STEPS || input.steps.some((s) => !s.name.trim())) return 'steps'
+  return null
+}

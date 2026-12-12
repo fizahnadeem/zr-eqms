@@ -67,6 +67,13 @@ async def erase_me(
         "UPDATE risks SET created_by_label = :label WHERE created_by = :id",
         "UPDATE strategic_goals SET owner_name = :label WHERE owner_id = :id",
         "UPDATE strategic_goals SET created_by_label = :label WHERE created_by = :id",
+        "UPDATE saved_reports SET created_by_label = :label WHERE created_by = :id",
+        "UPDATE workflow_templates SET created_by_label = :label WHERE created_by = :id",
+        "UPDATE workflow_runs SET started_by_label = :label WHERE started_by = :id",
+        "UPDATE workflow_run_steps SET decided_by_label = :label WHERE decided_by = :id",
+        "UPDATE moodle_connections SET updated_by_label = :label WHERE updated_by = :id",
+        "UPDATE moodle_course_links SET linked_by_label = :label WHERE linked_by = :id",
+        "UPDATE moodle_sync_runs SET requested_by_label = :label WHERE requested_by = :id",
         "UPDATE finding_events SET actor_label = :label WHERE actor_id = :id",
         # Phase 10 academics (migration 0012). The faculty profile goes with the account (ON DELETE CASCADE).
         "UPDATE curriculum_versions SET created_by_label = :label WHERE created_by = :id",

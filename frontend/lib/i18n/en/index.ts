@@ -15,6 +15,8 @@ import { enOutcomes } from './outcomes'
 import { enPlatform } from './platform'
 import { enPlan } from './plan'
 import { enRegulator } from './regulator'
+import { enMoodle } from './moodle'
+import { enReports } from './reports'
 import { enSettings } from './settings'
 import { enShell } from './shell'
 import { enSurveys } from './surveys'
@@ -36,6 +38,8 @@ export const en = {
   audits: enAudits,
   academics: enAcademics,
   governance: enGovernance,
+  reports: enReports,
+  moodle: enMoodle,
   admin: enAdmin,
   vendors: enVendors,
   transparency: enTransparency,

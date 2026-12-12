@@ -19,12 +19,14 @@ A feature's file is written when its frontend is built and completed when its ba
 | KPIs | [kpis.md](kpis.md) | KPI-1 | Built | Built (phase 8) |
 | Audits and actions | [audits.md](audits.md) | AUD-1, RSK-1 | Built | Built (phase 8); risk register (phase 11) |
 | Academics | [academics.md](academics.md) | ACD-1 | Built | Built (phase 10); attendance and LMS signals wait for the LMS |
-| Governance and transparency | [governance.md](governance.md) | GOV-1 | Built (workflows, report builder planned) | Built (phase 10, slice 4); strategy (phase 11) |
+| Governance and transparency | [governance.md](governance.md) | GOV-1 | Built (regulator-layout reports planned) | Built (phase 10, slice 4); strategy, workflows (phase 11) |
+| Report builder | [reports.md](reports.md) | GOV-1 (report builder) | Built | Built (phase 11, slice 9) |
+| Moodle connector and LMS signals | [moodle-integration.md](moodle-integration.md) | OBE-2, ACD-1 | Built (phase 11, slice 10) | Built (phase 11, slice 10); tested against a fake Moodle, a real site still to connect |
 | Vendors | [vendors.md](vendors.md) | GOV-1 (part) | Built | Built (phase 10, slice 4) |
 | Administration and audit log | [admin.md](admin.md) | AUTH-2, NFR audit | Built | Built (phase 3) |
 | Settings and data deletion | [settings.md](settings.md) | EVD-3 | Built | Built (phase 6) |
 | Regulators by region (Super Admin console) | [regulators.md](regulators.md) | REG-1, COM-1 (Super Admin part) | Built | Built (phase 10) |
 | Plans and invoices | [plans.md](plans.md) | COM-1 | Built | Built (phase 10); no online payment |
-| Single sign-on | [sso.md](sso.md) | AUTH-3 | Built | Built (phase 10, slice 5), tested against a local stand-in (Dex); a real-provider test with the first customer is still needed, so plans.md says "coming" |
+| Single sign-on | [sso.md](sso.md) | AUTH-3 | Built | Built (phase 10, slice 5), tested against a local stand-in (Dex); listed as available (owner decision 2026-12-12); a real-provider test with the first customer is still needed before it goes live |
 | Pilot readiness | [pilot.md](pilot.md) | 1.6 data rules, AUTH-2 (reviewer expiry) | Built | Built (phase 9); real data awaits the owner steps in `docs/pilot/README.md` |
 | AI assistant and drafting | [assistant.md](assistant.md) | AI-4 | Built (phase 11): drawer, self-study and course-report suggestions | Built (phase 11); Gemini not measured yet |

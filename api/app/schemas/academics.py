@@ -12,7 +12,7 @@ from app.schemas.outcomes import Bloom
 CurriculumStatus = Literal["draft", "submitted", "approved"]
 QuestionStatus = Literal["draft", "reviewed", "approved"]
 ResearchKind = Literal["journal", "conference", "book", "chapter", "patent", "other"]
-WarningFlag = Literal["failedCourse", "missedAssessment", "fallingMarks"]
+WarningFlag = Literal["failedCourse", "missedAssessment", "fallingMarks", "lowAttendance", "inactive"]
 WarningLevel = Literal["low", "medium", "high"]
 
 
@@ -197,9 +197,12 @@ class FacultyProfileOut(CamelModel):
 class WarningCourse(CamelModel):
     code: str
     term: str
-    average: float
+    average: float | None  # None: attendance or Moodle activity only, no marks yet
     failed: bool
     missing: int  # assessments of the course this student has no mark for
+    attendance: float | None = None  # percentage of sessions attended (attendance import)
+    last_active: str | None = None  # last access to the linked Moodle course (ISO date)
+    inactive: bool = False  # no access, or none for more than 14 days before the last read
 
 
 class TermAverage(CamelModel):

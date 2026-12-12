@@ -228,7 +228,7 @@ ACD-1, `docs/features/academics.md`. Every route needs the `outcomes` plan featu
 | `GET` | `/v1/faculty` | none | `200 FacultyProfileOut[]`: filled-in profiles of accounts that are not suspended | |
 | `GET`, `PUT` | `/v1/faculty/me` | `PUT`: `{"rank","qualification","specialisation","teachingHours"` (0-80, one decimal)`,"advisees","research":[{"title","year","kind"}]}` | `200 FacultyProfileOut` (`exists: false` before the first save); `PUT` audits `facultyProfileUpdated` | `403` (External Reviewer), `422` |
 | `PUT` | `/v1/faculty/{userId}/workload-limit` | `{"workloadLimit"}` (1-80; Administer) | `200 FacultyProfileOut`; audits `workloadLimitChanged` | `404 profile_not_found` |
-| `GET` | `/v1/programs/{id}/early-warnings` | none (Review right) | `200 {"programId","passThreshold","students","warnings":[EarlyWarningOut]}`, flagged students only | `403`, `404` |
+| `GET` | `/v1/programs/{id}/early-warnings` | none (Review right) | `200 {"programId","passThreshold","students","warnings":[EarlyWarningOut]}`, flagged students only; students are known from marks, attendance or Moodle activity (flags in the Moodle section) | `403`, `404` |
 | `POST` | `/v1/programs/{id}/early-warnings/lookup` | `{"studentId"}` (Review right) | `200 EarlyWarningOut` (flags may be empty). The ID is hashed as at marks import and not stored or logged. | `404 student_not_found` |
 
 `CurriculumOut` is `{"id","programId","version","effectiveFrom","changes","status","current","returnNote","createdBy","createdAt","submittedAt","approvedAt","steps":[{"name","done","doneBy","doneAt"}]}`. `QuestionOut` is `{"id","courseId","courseCode","cloId","cloCode","text","bloom","marks","status","authorId","author","reviewedBy","approvedBy","updatedAt"}`. `RubricOut` is `{"id","courseId","courseCode","title","criteria":[{"name","weight","cloId","cloCode","description"}],"updatedBy","updatedAt"}`. `FacultyProfileOut` is `{"userId","name","role","exists","rank","qualification","specialisation","teachingHours","workloadLimit","advisees","research","courses":[{"code","title","term","programCode"}],"updatedAt"}`. `EarlyWarningOut` is `{"code","flags":["failedCourse"|"missedAssessment"|"fallingMarks"],"level":"low"|"medium"|"high"|null,"courses":[{"code","term","average","failed","missing"}],"terms":[{"term","average"}]}`.
@@ -365,6 +365,56 @@ GOV-1, under the governance gate (`402 plan_required` without it). Everyone sign
 | `PUT` | `/v1/governance/strategy/{id}` | the create fields plus `"status"` | `200 GoalOut`. Audits `goalUpdated` (status from/to, changed field names); nothing when nothing changed. | `404 goal_not_found`, `404 owner_not_found`, `422`, `403` |
 | `PUT` | `/v1/governance/strategy/{id}/kpis/{kpiId}` | none | `200 GoalOut`. Linking twice is harmless. Audits `goalKpiLinked` (KPI code). | `404 goal_not_found`, `404 kpi_not_found`, `403` |
 | `DELETE` | `/v1/governance/strategy/{id}/kpis/{kpiId}` | none | `200 GoalOut`. Audits `goalKpiUnlinked`. | `404 link_not_found`, `404 goal_not_found`, `403` |
+
+### Workflows (`/v1/governance/workflows`, phase 11, slice 9)
+
+GOV-1, under the governance gate (`402 plan_required` without it). Everyone signed in reads. `TemplateOut` is `{"id","name","targetType":"evidence"|"policy"|"risk"|"finding"|"course"|"other","steps":[{"name","role"}],"active","runs","createdBy","updatedAt"}`. `RunOut` is `{"id","code","templateId","templateName","targetType","targetCode","title","status":"running"|"approved"|"returned"|"cancelled","currentStep","steps":[{"position","name","role","decision":"approved"|"returned"|null,"decidedBy","note","decidedAt"}],"startedBy","startedById","startedAt","finishedAt","canDecide","canCancel"}`.
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/governance/workflows/templates` | none | `200 [TemplateOut]`, in use first, then by name | |
+| `POST` | `/v1/governance/workflows/templates` | `{"name","targetType","steps":[{"name","role"}] (1-6; role one of qaDirector, dean, programCoordinator, faculty, universityAdmin),"active"?}` | `201 [TemplateOut]`. Administer right. Audits `workflowTemplateSaved`. | `409 template_name_taken`, `422`, `403` |
+| `PUT` | `/v1/governance/workflows/templates/{id}` | the same | `200 [TemplateOut]`. Running chains keep their copied steps. | `404 template_not_found`, `409 template_name_taken`, `403` |
+| `GET` | `/v1/governance/workflows/runs` | `?waiting=true` (steps waiting for the caller), `?status=` | `200 [RunOut]`, running first, newest first | |
+| `POST` | `/v1/governance/workflows/runs` | `{"templateId","targetCode" (not for "other"),"title"}` | `201 RunOut` with the next code (WF-001). Edit right. Audits `workflowStarted`. | `404 template_not_found`, `404 target_not_found`, `409 template_inactive`, `403` |
+| `POST` | `/v1/governance/workflows/runs/{id}/decision` | `{"decision":"approved"\|"returned","note"?}` | `200 RunOut`. The current step's role only, never the starter. Approving the last step approves the run; returning ends it. Audits `workflowStepDecided`. | `403 not_your_step`, `409 own_workflow`, `409 workflow_finished`, `404 workflow_not_found` |
+| `POST` | `/v1/governance/workflows/runs/{id}/cancel` | none | `200 RunOut`. The starter or the Administer right. Audits `workflowCancelled`. | `403`, `409 workflow_finished`, `404 workflow_not_found` |
+
+The bell (`GET /v1/notifications`) adds `workflowWaiting` items (`code` WF-001, `title`, `target` the run id) for running chains whose current step waits for the caller's role, except chains they started.
+
+### Report builder (`/v1/reports`, phase 11, slice 9)
+
+The Review right (QA Director, Dean, Programme Coordinator); CSRF on every POST, PUT and DELETE. `ReportDefinition` is `{"dataset":"evidence"|"criteria"|"findings"|"actions"|"risks"|"kpis","columns":[1-12 keys],"filters":[{"column","op":"eq"|"ne"|"contains"|"before"|"after"|"min"|"max"|"is","value"}] (0-10),"groupBy"?,"sortBy"?,"sortDesc"?}`. Datasets other than evidence and criteria need the `quality` feature.
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/reports/datasets` | none | `200 [{"key","columns":[{"key","type":"text"\|"enum"\|"date"\|"number"\|"bool","options"}],"available"}]` | `403` |
+| `POST` | `/v1/reports/run` | `ReportDefinition` | `200 {"dataset","columns","rows":[[cell]] (at most 500),"total","truncated","groups":[{"value","count"}]\|null}`. Evidence follows the caller's programme scope. | `402 plan_required`, `422 report_invalid` with `fields` (`columns:<key>`, `filters:<i>:column\|op\|value`, `groupBy:<key>`, `sortBy:<key>`), `403` |
+| `POST` | `/v1/reports/export` | `ReportDefinition` | `200 text/csv` attachment, all matching rows up to 20,000, formula-safe. Audits `dataExported` with target `report:<dataset>`. | as run |
+| `GET` | `/v1/reports/saved` | none | `200 [{"id","name","definition","createdBy","createdById","createdAt","updatedAt","canChange"}]`, by name | `403` |
+| `POST` | `/v1/reports/saved` | `{"name","definition"}` | `201` the saved report. Audits `reportSaved`. | `409 report_name_taken`, `422 report_invalid`, `403` |
+| `PUT` | `/v1/reports/saved/{id}` | `{"name","definition"}` | `200`. The author or the Administer right. Audits `reportSaved`. | `404 report_not_found`, `409 report_name_taken`, `403 forbidden` |
+| `DELETE` | `/v1/reports/saved/{id}` | none | `204`. The author or the Administer right. Audits `reportDeleted`. | `404 report_not_found`, `403 forbidden` |
+
+### Moodle connector and attendance (`/v1`, phase 11, slice 10)
+
+`docs/features/moodle-integration.md`. Every route needs the `outcomes` plan feature and CSRF on writes. The connection needs the Administer right; course routes need the Edit right and the course in scope (`404` otherwise). Moodle failures: `422 moodle_token_invalid`, `422 moodle_access_denied`, `502 moodle_unreachable` (fields: a short reason such as `timeout` or `http_503`), `502 moodle_error` (fields: Moodle's errorcode). `SyncRunOut` is `{"id","source":"api"|"nightly"|"xml","status":"ok"|"failed","errorCode","rows","students","withoutNumber","skipped":[{"item","reason":"no_idnumber"|"not_convention"|"clo_unknown"|"no_range"|"not_percent"}],"requestedBy","startedAt"}`.
+
+| Method | Path | Request | Response | Errors |
+| --- | --- | --- | --- | --- |
+| `GET` | `/v1/integrations/moodle` | none | `200 {"connected","baseUrl","studentField","siteName","release","missingFunctions","checkedAt","updatedBy"}`; never the token | `403` |
+| `PUT` | `/v1/integrations/moodle` | `{"baseUrl":"https://…","token"?,"studentField":"idnumber"\|"username"}` | `200` as GET. Calls `core_webservice_get_site_info` first; nothing is saved if it fails. The token is stored encrypted (purpose `moodle`); omitted keeps the stored one. Audits `moodleConnected`. | `422 moodle_url_invalid`, `422 moodle_token_required`, Moodle failures, `503 encryption_key_missing` |
+| `POST` | `/v1/integrations/moodle/test` | none | `200` as GET, rechecked | `409 moodle_not_connected`, Moodle failures |
+| `DELETE` | `/v1/integrations/moodle` | none | `204`; removes the token and every course link, keeps imported marks. Audits `moodleDisconnected`. | `403` |
+| `GET` | `/v1/courses/{id}/moodle` | none | `200 {"connected","linked","moodleCourseId","shortName","linkedBy","runs":[SyncRunOut] (latest 10)}` | `404 course_not_found` |
+| `PUT` | `/v1/courses/{id}/moodle` | `{"shortName"}` | `200` as GET. Looks the course up with `core_course_get_courses_by_field`. Audits `moodleCourseLinked`. | `404 moodle_course_not_found`, `409 moodle_not_connected`, Moodle failures |
+| `DELETE` | `/v1/courses/{id}/moodle` | none | `204`; also removes the course's Moodle activity. Audits `moodleCourseUnlinked`. | `404` |
+| `POST` | `/v1/courses/{id}/moodle/preview` | none | `200 {"rows","students","withoutNumber","skipped","assessments":[{"assessment","clo","students"}]}`; writes nothing | `409 moodle_course_not_linked`, `409 moodle_not_connected`, Moodle failures |
+| `POST` | `/v1/courses/{id}/moodle/sync` | none | `200 SyncRunOut`. Replaces the course's marks only when marks were found (otherwise `status "failed"`, `errorCode "no_marks"`), always refreshes last access. Audits `marksImported` with `details.source "moodle-api"`. A Moodle failure is kept as a failed run, then returned. | as preview, `409 course_file_locked` |
+| `POST` | `/v1/courses/{id}/marks/moodle-xml` | `{"xml"}` (≤ 2 MB, Moodle's XML grade export with display type Percentage) | `201 SyncRunOut` (`source "xml"`). DOCTYPE and entity declarations are refused. | `422 moodle_xml_invalid`, `409 course_file_locked` |
+| `POST` | `/v1/courses/{id}/attendance` | `{"csv"}`: `student_id,sessions,attended` (≤ 1 MB) | `201 {"rows"}`; all or nothing, replaces the course's attendance. Audits `attendanceImported`. | `422 invalid_attendance` (fields `row:<line>:columns\|student_id\|count_invalid\|duplicate`), `422 no_rows` |
+
+Early warnings (`/v1/programs/{id}/early-warnings`) add the flags `lowAttendance` (below 75% in any course) and `inactive` (a linked Moodle course never opened, or not for more than 14 days before the last sync), and per course `attendance`, `lastActive` and `inactive`; `average` is `null` for a course with attendance or activity but no marks.
 
 ### Public transparency page (`/v1/public/transparency`, phase 10)
 

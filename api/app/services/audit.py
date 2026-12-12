@@ -161,6 +161,18 @@ AuditAction = Literal[
     "goalUpdated",
     "goalKpiLinked",
     "goalKpiUnlinked",
+    # Report builder and workflows (phase 11, slice 9).
+    "reportSaved",
+    "reportDeleted",
+    "workflowTemplateSaved",
+    "workflowStarted",
+    "workflowStepDecided",
+    "workflowCancelled",
+    "moodleConnected",
+    "moodleDisconnected",
+    "moodleCourseLinked",
+    "moodleCourseUnlinked",
+    "attendanceImported",
 ]
 
 

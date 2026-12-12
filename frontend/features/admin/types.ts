@@ -186,6 +186,17 @@ export const AUDIT_ACTIONS = [
   'goalUpdated',
   'goalKpiLinked',
   'goalKpiUnlinked',
+  'reportSaved',
+  'reportDeleted',
+  'workflowTemplateSaved',
+  'workflowStarted',
+  'workflowStepDecided',
+  'workflowCancelled',
+  'moodleConnected',
+  'moodleDisconnected',
+  'moodleCourseLinked',
+  'moodleCourseUnlinked',
+  'attendanceImported',
 ] as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]

@@ -38,7 +38,7 @@ const USERS = WALK
     ]
 const ROUTES = [
   '/dashboard', '/accreditation', '/evidence', '/outcomes', '/academics', '/course-files', '/surveys', '/kpis',
-  '/audits', '/governance', '/vendors', '/admin', '/settings',
+  '/audits', '/governance', '/reports', '/vendors', '/admin', '/settings',
 ]
 const redact = (s) => String(s).replace(/token=[A-Za-z0-9_-]+/g, 'token=<redacted>')
 

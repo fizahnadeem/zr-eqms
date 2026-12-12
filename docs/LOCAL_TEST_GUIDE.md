@@ -87,9 +87,10 @@ The survey link of Al Noor's open sample survey is printed by `start` and `seed`
 5. As `admin@demo.example.edu`: **Administration → Users** shows when the External Reviewer's access ends; change the date.
 
 ### 2. Dashboard (every role, Enterprise and Basic)
-1. As `qa@demo`: readiness per framework, deadlines, my KPIs, open findings and overdue actions, attainment trend and programme comparison. AI insights are marked Planned.
-2. As `faculty@demo`: only cards for what Faculty can see; attainment only for CS101.
-3. As `qa@demo-ksa` (Basic): cards for modules outside the plan are not shown or say the plan does not include them.
+1. As `qa@demo`: readiness per framework, deadlines, my KPIs, open findings and overdue actions, attainment trend and programme comparison.
+2. **Insights** card: each line names its records (codes) and opens the right screen. Click **Write an AI digest**: a short AI suggestion appears, marked as such, written only from those lines (demo provider locally). Switch to Arabic and write it again.
+3. As `faculty@demo`: only cards for what Faculty can see; attainment only for CS101.
+4. As `qa@demo-ksa` (Basic): cards for modules outside the plan are not shown or say the plan does not include them.
 
 ### 3. Evidence library (QA Director, Dean, Faculty, External Reviewer)
 1. As `qa@demo`: **Upload** `en-policy.pdf`. It gets a code (EV-…), status processing, then ready, with suggested tags. Open it: the extracted text has no email, phone or CNIC.
@@ -130,6 +131,7 @@ The survey link of Al Noor's open sample survey is printed by `start` and `seed`
 ### 8. Academics (QA Director, Coordinator)
 1. As `qa@demo`: curriculum versions, question bank, rubric and early warnings for BSCS.
 2. As `coordinator@demo`: add a question; as `faculty@demo`: read-only outside CS101.
+3. Attendance and Moodle signals: as `qa@demo`, **Outcomes → Moodle**, choose CS101 and import an attendance CSV (`student_id,sessions,attended`, for example `S01,20,10`). A row with more attended than sessions refuses the whole file with the row number. Back in **Academics → Early warnings**, S01 shows "Attendance below 75% in a course" and its attendance per course.
 
 ### 9. Surveys (QA Director, Coordinator; anyone with the link)
 1. As `qa@demo`: the sample course experience survey is open. Copy its link (or use the one `seed` printed).
@@ -160,7 +162,9 @@ The survey link of Al Noor's open sample survey is printed by `start` and `seed`
 1. As `qa@demo`: committees, meetings with actions, the policy register (draft and approve a version), the decision log.
 2. **Vendors**: add a vendor with a risk level, due diligence and a contract end date within 90 days: it shows as ending soon.
 3. **Strategy** tab: **Add goal** owned by `Sample Dean, Al Noor University`, from this year to the next. It says "Not measured yet". Link two sample KPIs, one meeting its target and one not: progress reads "1 of 2 measured KPIs on target". Unlink one; set the goal to Achieved: it moves after the active goals. As `reviewer@demo`: read-only.
-4. As `admin@demo`: in **Governance**, switch on the public transparency page with a contact address (Administer right), then open https://eqms.localhost:8443/transparency/demo in a private window.
+4. **Workflows** tab, as `admin@demo`: **Add approval chain** "Evidence sign-off", record type Evidence, steps "Course lead" (Faculty) then "QA sign-off" (QA Director). As `qa@demo`: **Start a workflow** on an evidence code (e.g. EV-001). As `faculty@demo`: the bell says it is waiting; **Approve step**. As `qa@demo`: you cannot decide the second step of a chain you started; **Cancel workflow**. Start another and, as `faculty@demo`, **Return** it with a reason: it ends as Returned.
+5. **Reports** (sidebar), as `qa@demo`: choose Risks, columns Code, Score, Level, filter Score at least 10, count by Level, sort by Score descending; **Run report**, **Export CSV**, **Save report**. As `coordinator@demo`: the saved report is listed and runs; evidence follows the coordinator's programmes. As `faculty@demo`: reports are for reviewers. As `qa@demo-ksa` (Basic): only Evidence and Accreditation criteria can be chosen.
+6. As `admin@demo`: in **Governance**, switch on the public transparency page with a contact address (Administer right), then open https://eqms.localhost:8443/transparency/demo in a private window.
 
 ### 13. Administration (University Admin, QA Director)
 1. As `admin@demo`: **Users → Invite user** with a new address and role Dean. Run `outbox`: the invitation is there. Set the Dean's college (**Colleges** tab and the user's scope).
@@ -172,6 +176,7 @@ The survey link of Al Noor's open sample survey is printed by `start` and `seed`
 7. As `admin@demo-ksa`: the plan panel shows Basic and its user limit (25).
 8. As `dean@demo`: Administration is not offered.
 9. **Pilot readiness** tab: the real-data gate is closed (synthetic data only).
+10. **Moodle** tab (Pro and Enterprise): shows the set-up steps; an `http://` address is refused; any https address you type fails the check because no real Moodle is reachable from here (section 8), and nothing is saved.
 
 ### 14. Settings and privacy (everyone)
 1. Switch language and theme; reload: both are kept.
@@ -239,6 +244,7 @@ The stack checks use their own `stack.*@example.edu` accounts (`deploy/vm/README
 | Single sign-on with a real identity provider | needs the university's provider | `deploy/test/sso` (Dex stand-in, test only) runs in the SSO stack check; one supervised real sign-in before an SSO customer goes live |
 | The VM's network, firewall, systemd timers and backups to `/srv` | Windows workstation | `deploy/vm/OPERATIONS.md`; the restore drill is repeated on the VM after the first deploy |
 | Daily reminders on a timer | no systemd here | run them by hand: `docker compose run --rm --no-deps api python -m app.cli send-action-reminders` (also `send-expiry-reminders`, `send-access-reminders`) |
+| Moodle (grades, last access, nightly sync) | needs a real Moodle site and token; the outbound guard refuses local addresses | `api/tests/test_moodle.py` runs against a fake Moodle answering as 4.5; Moodle's XML export and the attendance CSV work locally (**Outcomes → Moodle**); connect a real site, read-only token, with the first customer |
 | Real data | the real-data gate stays closed (`REAL_DATA_ALLOWED=false`) | `docs/pilot/README.md` |
 | A phone on the network | `eqms.localhost` resolves only on this machine | DevTools device mode at 360 px |
 

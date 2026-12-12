@@ -204,7 +204,7 @@ step('rubric refused at 90%, saved at 100% with Design tied to CLO2')
 
 // 3. Early warnings: the sample's hand-checked result, a lookup by ID, and the workload limit.
 await page.getByRole('tab', { name: 'Early warnings' }).click()
-await page.getByText('5 of 6 students with marks are flagged. Pass mark: 50%.').waitFor()
+await page.getByText('5 of 6 students are flagged. Pass mark: 50%.').waitFor()
 const shown = await page.getByRole('tabpanel').locator('tbody th').allInnerTexts()
 if (shown.length !== 5 || !shown.every((code) => /^S-[0-9A-F]{8}$/.test(code))) fail(`codes: ${shown}`)
 const levels = await page.getByRole('tabpanel').locator('tbody tr td:nth-child(2)').allInnerTexts()
@@ -226,6 +226,44 @@ await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
 await page.getByText('Workload limit saved.').waitFor()
 await page.getByRole('row').filter({ hasText: 'Stack Faculty' }).getByText('Within limit').waitFor()
 step('QA Director raised the workload limit to 16 h; the profile is within limit')
+
+// 3b. LMS signals (phase 11, slice 10). Moodle is not connected in the local stack (a real Moodle cannot be reached
+// here), so the admin tab says so and refuses a non-https address; attendance comes in from the course's Moodle tab,
+// all or nothing, and S01 (not flagged from marks) is flagged for attendance below 75%.
+const errorsBefore3b = qa.errors.length
+await page.goto(`${BASE}/admin`)
+await page.getByRole('tab', { name: 'Moodle' }).click()
+await page.getByText('Moodle is not connected.').waitFor()
+await page.getByLabel('Moodle address').fill('http://lms.example.edu')
+await page.getByLabel('Web service token').fill('not-a-real-token')
+await page.getByRole('button', { name: 'Check and save' }).click()
+await page.getByRole('alert').getByText('Enter the https address of your Moodle site', { exact: false }).waitFor()
+await page.goto(`${BASE}/outcomes`)
+const outcomesPicker = page.getByLabel('Program', { exact: true })
+if (await outcomesPicker.count()) await outcomesPicker.selectOption({ label: NAME })
+await page.getByRole('tab', { name: 'Moodle' }).click()
+await page.getByText('Moodle is not connected. You can still import', { exact: false }).waitFor()
+await page.getByLabel('Course', { exact: true }).selectOption({ label: 'CS101 · 2025-26 Fall' })
+const attendanceFile = (body) => ({ name: 'attendance.csv', mimeType: 'text/csv', buffer: Buffer.from(body) })
+await page.getByLabel('Attendance CSV').setInputFiles(attendanceFile('student_id,sessions,attended\nS01,10,12\n'))
+await page.getByRole('button', { name: 'Import attendance' }).click()
+await page.getByText('Row 2: counts are wrong').waitFor()
+await page.getByLabel('Attendance CSV').setInputFiles(attendanceFile('student_id,sessions,attended\nS01,20,10\nS02,20,19\n'))
+await page.getByRole('button', { name: 'Import attendance' }).click()
+await page.getByText('Attendance imported for 2 students.').waitFor()
+await openAcademics(page)
+await page.getByRole('tab', { name: 'Early warnings' }).click()
+await page.getByText('6 of 6 students are flagged. Pass mark: 50%.').waitFor()
+await page.getByLabel('Student ID').fill('S01')
+await page.getByRole('button', { name: 'Check' }).click()
+await page.getByRole('status').getByText('Attendance below 75% in a course').waitFor()
+if (psql(`SELECT count(*) FROM audit_log WHERE action = 'attendanceImported' AND created_at > now() - interval '15 minutes'`) === '0') {
+  fail('attendance import not audited')
+}
+// The two refusals above (http address, bad attendance row) are expected 422 responses, not page errors.
+const expected422 = qa.errors.splice(errorsBefore3b).filter((e) => !e.includes('status of 422'))
+qa.errors.push(...expected422)
+step('Moodle tab refuses http; attendance refused then imported (audited); S01 flagged for attendance below 75%')
 
 // 4. The audit log names what happened (no question text).
 const audit = psql(

@@ -1,0 +1,99 @@
+"""Phase 11, slice 9: configurable workflows (GOV-1). Templates by the Administer right; a chain started on a record
+by the Edit right; each step decided by its role and never by the starter; returned or cancelled ends a chain; the
+bell shows steps waiting for the person's role; tenant isolation and the governance plan feature."""
+
+from typing import Any
+
+from tests.test_outcomes import owner_run, signed_in
+from tests.test_quality import ok, upload
+from tests.world import World, needs_database, world
+
+pytestmark = needs_database
+__all__ = ["world"]
+
+TEMPLATE: dict[str, Any] = {
+    "name": "Evidence sign-off",
+    "targetType": "evidence",
+    "steps": [{"name": "QA check", "role": "qaDirector"}, {"name": "Course lead", "role": "faculty"}],
+}
+BASE = "/v1/governance/workflows"
+
+
+async def test_a_chain_moves_step_by_step_and_never_by_its_starter(world: World) -> None:
+    admin, h = await signed_in(world, "a-admin")
+    coordinator, ch = await signed_in(world, "a-coordinator")
+    assert (await coordinator.post(f"{BASE}/templates", json=TEMPLATE, headers=ch)).status_code == 403
+    templates = await ok(await admin.post(f"{BASE}/templates", json=TEMPLATE, headers=h), 201)
+    template = templates[0]["id"]
+    assert (templates[0]["steps"][1]["role"], templates[0]["runs"]) == ("faculty", 0)
+    duplicate = await admin.post(f"{BASE}/templates", json=TEMPLATE, headers=h)
+    assert duplicate.json() == {"error": "template_name_taken"}
+
+    code = await upload(admin, h)
+    missing = {"templateId": template, "targetCode": "EV-999", "title": "Sign off the schedule"}
+    assert (await coordinator.post(f"{BASE}/runs", json=missing, headers=ch)).json() == {"error": "target_not_found"}
+    lower = {**missing, "targetCode": code.lower()}
+    run = await ok(await coordinator.post(f"{BASE}/runs", json=lower, headers=ch), 201)
+    assert (run["code"], run["targetCode"], run["status"], run["currentStep"]) == ("WF-001", code, "running", 0)
+    assert run["canDecide"] is False and run["canCancel"] is True
+
+    # The bell tells the QA Director; the coordinator cannot decide a QA Director's step.
+    bell = await ok(await admin.get("/v1/notifications"))
+    assert [n["code"] for n in bell if n["kind"] == "workflowWaiting"] == ["WF-001"]
+    url = f"{BASE}/runs/{run['id']}/decision"
+    assert (await coordinator.post(url, json={"decision": "approved"}, headers=ch)).json() == {"error": "not_your_step"}
+    moved = await ok(await admin.post(url, json={"decision": "approved", "note": "Checked."}, headers=h))
+    assert (moved["currentStep"], moved["steps"][0]["decidedBy"], moved["steps"][0]["note"]) == (
+        1,
+        "a-admin",
+        "Checked.",
+    )
+
+    await owner_run("UPDATE users SET status = 'active' WHERE id = :id", id=world.users["a-faculty"])
+    faculty, fh = await signed_in(world, "a-faculty")
+    done = await ok(await faculty.post(url, json={"decision": "approved"}, headers=fh))
+    assert done["status"] == "approved" and done["finishedAt"] is not None
+    assert (await faculty.post(url, json={"decision": "approved"}, headers=fh)).json() == {"error": "workflow_finished"}
+
+    # The starter never decides their own chain; returning ends it; cancelling is the starter's or an admin's.
+    own = await ok(await admin.post(f"{BASE}/runs", json={**missing, "targetCode": code}, headers=h), 201)
+    own_url = f"{BASE}/runs/{own['id']}/decision"
+    assert (await admin.post(own_url, json={"decision": "approved"}, headers=h)).json() == {"error": "own_workflow"}
+    cancel = f"{BASE}/runs/{own['id']}/cancel"
+    assert (await coordinator.post(cancel, headers=ch)).status_code == 403
+    assert (await ok(await admin.post(cancel, headers=h)))["status"] == "cancelled"
+    third = await ok(await coordinator.post(f"{BASE}/runs", json={**missing, "targetCode": code}, headers=ch), 201)
+    back = {"decision": "returned", "note": "Add the date."}
+    returned = await ok(await admin.post(f"{BASE}/runs/{third['id']}/decision", json=back, headers=h))
+    assert returned["status"] == "returned"
+
+    statuses = {r["code"]: r["status"] for r in await ok(await admin.get(f"{BASE}/runs"))}
+    assert statuses == {"WF-001": "approved", "WF-002": "cancelled", "WF-003": "returned"}
+    assert await ok(await admin.get(f"{BASE}/runs", params={"waiting": "true"})) == []
+    actions = [e["action"] for e in await ok(await admin.get("/v1/audit-log", params={"limit": 20}))]
+    for action in ("workflowTemplateSaved", "workflowStarted", "workflowStepDecided", "workflowCancelled"):
+        assert action in actions
+
+    # A deactivated template starts nothing; another university sees none of this; the plan feature applies.
+    await ok(await admin.put(f"{BASE}/templates/{template}", json={**TEMPLATE, "active": False}, headers=h))
+    assert (await coordinator.post(f"{BASE}/runs", json={**missing, "targetCode": code}, headers=ch)).json() == {
+        "error": "template_inactive"
+    }
+    other, oh = await signed_in(world, "b-qa")
+    assert await ok(await other.get(f"{BASE}/runs")) == []
+    assert (await other.post(url, json={"decision": "approved"}, headers=oh)).status_code == 404
+    await world.set_plan("a", "basic")
+    assert (await admin.get(f"{BASE}/runs")).json() == {"error": "plan_required"}
+
+
+async def test_other_records_need_no_code_and_names_go_with_deleted_accounts(world: World) -> None:
+    admin, h = await signed_in(world, "a-admin")
+    coordinator, ch = await signed_in(world, "a-coordinator")
+    general = {"name": "General approval", "targetType": "other", "steps": [{"name": "QA", "role": "qaDirector"}]}
+    template = (await ok(await admin.post(f"{BASE}/templates", json=general, headers=h), 201))[0]["id"]
+    start = {"templateId": template, "title": "Visit plan"}
+    run = await ok(await coordinator.post(f"{BASE}/runs", json=start, headers=ch), 201)
+    assert run["targetCode"] == ""
+    assert (await coordinator.post("/v1/me/deletion", headers=ch)).status_code in (200, 202)
+    runs = await ok(await admin.get(f"{BASE}/runs"))
+    assert runs[0]["startedBy"] == "Deleted user"

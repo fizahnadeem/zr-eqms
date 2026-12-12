@@ -23,6 +23,7 @@ from app.routers import (
     governance,
     health,
     me,
+    moodle,
     notifications,
     outcomes,
     pilot,
@@ -32,11 +33,13 @@ from app.routers import (
     public_transparency,
     quality,
     regulator,
+    reports,
     risks,
     scoping,
     sso,
     strategy,
     users,
+    workflows,
 )
 
 
@@ -92,6 +95,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(public_transparency.router)
     app.include_router(risks.router)
     app.include_router(strategy.router)
+    app.include_router(reports.router)
+    app.include_router(workflows.router)
+    app.include_router(moodle.router)
 
     # Order: the request log wraps everything, so refused requests are logged too.
     app.add_middleware(ProxySecretMiddleware, secret=settings.proxy_secret.get_secret_value())
