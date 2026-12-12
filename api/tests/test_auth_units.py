@@ -1,5 +1,7 @@
 """Database-free checks of the sign-in building blocks."""
 
+import smtplib
+
 import pytest
 
 from app.adapters.notifier import Message
@@ -42,6 +44,39 @@ def test_secure_sessions_use_the_host_prefix() -> None:
     base = {"database_url": "postgresql+psycopg://x/y", "proxy_secret": "s" * 40}
     assert session_cookie_name(Settings(**base, session_cookie_secure=True)) == "__Host-eqms_session"  # type: ignore[arg-type]
     assert session_cookie_name(Settings(**base, session_cookie_secure=False)) == "eqms_session"  # type: ignore[arg-type]
+
+
+def test_smtp_verify_logs_in_without_sending(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[str] = []
+
+    class FakeSmtp:
+        def __init__(self, host: str, port: int, timeout: float) -> None:
+            seen.append(f"connect {host}:{port}")
+
+        def __enter__(self) -> "FakeSmtp":
+            return self
+
+        def __exit__(self, *exc: object) -> None:
+            seen.append("quit")
+
+        def ehlo(self) -> None:
+            seen.append("ehlo")
+
+        def has_extn(self, name: str) -> bool:
+            return name == "starttls"
+
+        def starttls(self, context: object) -> None:
+            seen.append("starttls")
+
+        def login(self, user: str, password: str) -> None:
+            seen.append(f"login {user}")
+
+        def send_message(self, message: object) -> None:
+            seen.append("send")
+
+    monkeypatch.setattr(smtplib, "SMTP", FakeSmtp)
+    SmtpNotifier("smtp.example", 587, "u", "p", "EQMS <a@example.test>").verify()
+    assert seen == ["connect smtp.example:587", "ehlo", "starttls", "ehlo", "login u", "quit"]  # never "send"
 
 
 def test_smtp_refuses_port_25_and_missing_settings() -> None:

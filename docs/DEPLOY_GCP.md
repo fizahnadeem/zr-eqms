@@ -305,7 +305,7 @@ If `curl` fails with a certificate error, wait a minute (Caddy is getting the ce
 
 ## 13. Check email, then create your accounts
 
-Test email without printing any secret:
+Test email without printing any secret. The first command connects to Spacemail, starts TLS and logs in, then disconnects without sending (it prints `connection ok`). The second sends a real test message:
 
 ```sh
 docker compose exec api python -m app.cli mail-test --check
@@ -320,7 +320,7 @@ Create your own account in the demo university:
 docker compose run --rm --no-deps migrate python -m app.cli add-user you@example.com "Your Name" qaDirector --university demo
 ```
 
-Open `https://eqms.example.com`, enter your email, and sign in from the link in your inbox. The link lasts 15 minutes and works once. Invite everyone else from **Administration › Users**.
+Open `https://eqms.example.com`, enter your email, and sign in from the link in your inbox. Only invited addresses get a link. Any other address sees the same "Check your email" message but nothing is sent, so nobody can probe who has an account. The link lasts 15 minutes and works once. Invite everyone else from **Administration › Users**.
 
 Create your Super Admin account for the zircomium console. Do this in a terminal nobody is watching. It prints an authenticator key **once**:
 

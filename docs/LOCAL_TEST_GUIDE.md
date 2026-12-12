@@ -46,7 +46,9 @@ The browser warns once about the certificate: Caddy issues its own for `eqms.loc
 | Al Waha University (sample), UAE | `demo-uae` | Basic | plan limits: no AI, outcomes or quality modules |
 | Al Rawdah University (sample), Saudi Arabia | `demo-ksa` | Basic | as above |
 
-**Signing in.** The sign-in page shows a quick sign-in list with one button per account (`DEV_SIGN_IN=true`, local only). To test the real emailed link instead, type the address, press **Email me a sign-in link**, then run `.\deploy\local\eqms.ps1 link -To <address> -Open`. A link works once, for 15 minutes; an address may ask for 5 links per 15 minutes (restart the API with `docker compose restart api` in `deploy\vm` to clear the counter).
+**Signing in.** The sign-in page shows a quick sign-in list with one button per account (`DEV_SIGN_IN=true`, local only). To test the real emailed link instead, type the address, press **Email me a sign-in link**, then run `.\deploy\local\eqms.ps1 link -To <address> -Open`. A link works once, for 15 minutes; an address may ask for 5 links per 15 minutes (restart the API with `docker compose restart api` in `deploy\vm` to clear the counter). Only invited addresses get a link: any other address sees the same "Check your email" message but nothing is sent, so nobody can find out who has an account.
+
+**Real emails from this PC (optional).** With the Spacemail settings in `deploy\vm\.env`, check them first; this connects, starts TLS and logs in, and sends nothing: `docker compose exec -e NOTIFIER=smtp api python -m app.cli mail-test --check` (in `deploy\vm`). To have the app email every link for real, set `NOTIFIER=smtp` and `DEV_SIGN_IN=false` in `.env`, then `docker compose up -d --no-build api`. The quick sign-in list and the `outbox` and `link` commands stop working until you set them back. Links point at `https://eqms.localhost:8443`, so they open only on this PC.
 
 **Super Admin (the zircomium console).**
 1. `.\deploy\local\eqms.ps1 superadmin` creates `superadmin@zircomium.localhost` and prints its authenticator key **once**. Add it to an authenticator app, or keep the key in that window only.

@@ -43,6 +43,7 @@ import json
 import os
 import secrets
 import shutil
+import smtplib
 import sys
 import uuid
 from datetime import date, timedelta
@@ -52,7 +53,7 @@ from pathlib import Path
 from sqlalchemy import select, text
 
 from app.adapters.notifier import Message, deliver
-from app.adapters.smtp import SmtpConfigError
+from app.adapters.smtp import SmtpConfigError, SmtpNotifier
 from app.core import encryption, totp
 from app.core.clock import utcnow
 from app.core.config import get_settings
@@ -645,7 +646,17 @@ def mail_test(check: bool, to: str | None) -> None:
     except SmtpConfigError as error:
         raise SystemExit(f"settings incomplete: {error}") from None
     if check or to is None:
-        print("settings ok" if settings.notifier == "smtp" else "NOTIFIER=outbox: messages go to the outbox file")
+        if not isinstance(notifier, SmtpNotifier):
+            print("NOTIFIER=outbox: messages go to the outbox file, nothing is emailed")
+            return
+        # A real connection: TLS with a verified certificate and a login, then quit without sending.
+        try:
+            notifier.verify()
+        except smtplib.SMTPAuthenticationError:
+            raise SystemExit("login refused: check SMTP_USER and SMTP_PASSWORD") from None
+        except (OSError, smtplib.SMTPException, SmtpConfigError) as error:
+            raise SystemExit(f"connection failed: {type(error).__name__}") from None
+        print("connection ok: TLS and login succeeded, nothing sent")
         return
     reference = uuid.uuid4().hex[:8]
     body = f"Test message {reference} from EQMS. If it reached your inbox, email delivery works."

@@ -63,7 +63,7 @@ Sign-in links, invitations, deletion confirmations, evidence expiry reminders an
 2. In `.env`: `NOTIFIER=smtp`, `SMTP_HOST`, `SMTP_PORT=587`, `SMTP_SECURITY=starttls`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` (the same mailbox), `ALERT_EMAIL`. Restart: `docker compose up -d --no-build api` (add `-f platform/compose.yaml --env-file .env` in platform mode).
 3. Test, without printing secrets:
    ```sh
-   docker compose exec api python -m app.cli mail-test --check
+   docker compose exec api python -m app.cli mail-test --check      # connects, TLS, login; sends nothing
    docker compose exec api python -m app.cli mail-test --to <your inbox>
    ```
    The message must reach the inbox, not spam, with SPF, DKIM and DMARC passing (Gmail: "Show original").
