@@ -119,8 +119,9 @@ function Wait-Healthy {
   try {
     for ($i = 0; $i -lt 90; $i++) {
       $states = & docker compose ps --format '{{.Service}} {{.Status}}' 2>$null
-      $waiting = @($states | Where-Object { $_ -match '^(api|web|worker|db|caddy) ' -and $_ -notmatch 'healthy' -and $_ -notmatch '^caddy Up' })
-      if ($states -and $waiting.Count -eq 0) { return }
+      # caddy and the worker have no health check: running is enough. The others must report healthy.
+      $ready = @($states | Where-Object { $_ -match '^(api|web|db) .*\(healthy\)' -or $_ -match '^(caddy|worker) Up' })
+      if ($ready.Count -eq 5) { return }
       Start-Sleep -Seconds 2
     }
   } finally { Pop-Location }
