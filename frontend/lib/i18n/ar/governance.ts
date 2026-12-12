@@ -95,6 +95,8 @@ export const arGovernance: typeof enGovernance = {
       note: 'ملاحظة (اختيارية)',
       reason: 'ما الذي يجب تغييره',
       needNote: 'بيّن ما الذي يجب تغييره.',
+      alreadyDecided: 'قررت خطوة سابقة في هذه السلسلة؛ يقرر هذه الخطوة شخص آخر.',
+      finished: 'قُررت هذه السلسلة أو أُلغيت في هذه الأثناء.',
       approvedToast: 'اعتُمدت الخطوة في {code}.',
       returnedToast: 'أُعيد {code}.',
     },

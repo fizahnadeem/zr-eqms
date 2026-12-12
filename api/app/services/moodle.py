@@ -172,7 +172,8 @@ async def save_connection(session: AsyncSession, admin: Principal, body: MoodleC
     row = await _connection_row(session, admin.university_id)
     token = body.token.get_secret_value().strip() if body.token else ""
     if not token:
-        if row is None:
+        # The stored token is only ever sent to the host it was entered for: a new host needs it typed again.
+        if row is None or urlsplit(row.base_url).hostname != urlsplit(base_url).hostname:
             raise ApiError(422, "moodle_token_required")
         token = _token(row, get_settings())
     site_name, release, missing = await _site_info(base_url, token)
@@ -413,7 +414,7 @@ def map_grades(
             except (InvalidOperation, ValueError):
                 mapped.skipped.setdefault(name, "no_range")
                 continue
-            if not (high_d > low_d) or not raw_d.is_finite():
+            if not (low_d.is_finite() and high_d.is_finite() and raw_d.is_finite()) or not high_d > low_d:
                 mapped.skipped.setdefault(name, "no_range")
                 continue
             assessment, clo_id, clo = parts
@@ -496,6 +497,13 @@ async def _record_run(
     return run
 
 
+def _day(timestamp: object) -> date | None:
+    """Moodle's lastcourseaccess: seconds since 1970, 0 for never; anything out of range counts as never."""
+    if not isinstance(timestamp, int) or isinstance(timestamp, bool) or not 0 < timestamp < 32_503_680_000:
+        return None
+    return datetime.fromtimestamp(timestamp, UTC).date()
+
+
 async def _store_activity(session: AsyncSession, course: Course, activity: list[Any], today: date) -> None:
     await session.execute(delete(LmsActivity).where(LmsActivity.course_id == course.id))
     seen: set[str] = set()
@@ -503,7 +511,7 @@ async def _store_activity(session: AsyncSession, course: Course, activity: list[
         if ref in seen:
             continue
         seen.add(ref)
-        last_on = datetime.fromtimestamp(last, UTC).date() if isinstance(last, int) and last > 0 else None
+        last_on = _day(last)
         session.add(
             LmsActivity(
                 university_id=course.university_id,

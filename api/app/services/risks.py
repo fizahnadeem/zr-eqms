@@ -15,6 +15,7 @@ from app.models import Finding, Risk, RiskFinding
 from app.schemas.risks import LinkedFinding, RiskIn, RiskOut, RiskPatch, level
 from app.services import audit
 from app.services.findings import owner_account
+from app.services.sequence import lock_sequence
 
 
 async def _get(session: AsyncSession, risk_id: uuid.UUID) -> Risk:
@@ -78,6 +79,7 @@ def _out(risk: Risk, findings: list[LinkedFinding], today: date) -> RiskOut:
 
 
 async def _next_code(session: AsyncSession) -> str:
+    await lock_sequence(session, "risks")
     codes = (await session.execute(select(Risk.code))).scalars()
     highest = max((int(code[2:]) for code in codes if code[2:].isdigit()), default=0)
     return f"R-{highest + 1:03d}"

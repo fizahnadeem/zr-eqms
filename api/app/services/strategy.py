@@ -16,6 +16,7 @@ from app.schemas.strategy import GoalIn, GoalKpi, GoalOut, GoalPatch
 from app.services import audit
 from app.services.findings import owner_account
 from app.services.kpis import on_target
+from app.services.sequence import lock_sequence
 
 
 async def _get(session: AsyncSession, goal_id: uuid.UUID) -> StrategicGoal:
@@ -100,6 +101,7 @@ def _out(goal: StrategicGoal, kpis: list[GoalKpi]) -> GoalOut:
 
 
 async def _next_code(session: AsyncSession) -> str:
+    await lock_sequence(session, "strategic_goals")
     codes = (await session.execute(select(StrategicGoal.code))).scalars()
     highest = max((int(code[2:]) for code in codes if code[2:].isdigit()), default=0)
     return f"G-{highest + 1:02d}"
