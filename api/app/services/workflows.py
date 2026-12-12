@@ -23,6 +23,7 @@ from app.core.principal import Principal
 from app.models import Course, Document, Finding, Policy, Risk, WorkflowRun, WorkflowRunStep, WorkflowTemplate
 from app.schemas.workflows import DecisionIn, RunIn, RunOut, RunStepOut, StepIn, TemplateIn, TemplateOut
 from app.services import audit
+from app.services.sequence import lock_sequence
 
 CODE_COLUMNS: dict[str, Any] = {
     "evidence": Document.code,
@@ -126,6 +127,7 @@ def _run_out(run: WorkflowRun, steps: list[WorkflowRunStep], principal: Principa
         and current is not None
         and current.role == principal.role
         and run.started_by != principal.user_id
+        and all(step.decided_by != principal.user_id for step in steps)
     )
     return RunOut(
         id=str(run.id),
@@ -186,14 +188,16 @@ async def one(session: AsyncSession, principal: Principal, run_id: uuid.UUID) ->
     return _run_out(run, (await _steps(session, [run.id]))[run.id], principal)
 
 
-async def _get_run(session: AsyncSession, run_id: uuid.UUID) -> WorkflowRun:
-    run = await session.get(WorkflowRun, run_id)
+async def _get_run(session: AsyncSession, run_id: uuid.UUID, lock: bool = False) -> WorkflowRun:
+    """lock: decisions and cancelling hold the run's row, so two people acting at once cannot both pass."""
+    run = await session.get(WorkflowRun, run_id, with_for_update=lock)
     if run is None:
         raise ApiError(404, "workflow_not_found")
     return run
 
 
 async def _next_code(session: AsyncSession) -> str:
+    await lock_sequence(session, "workflow_runs")
     codes = (await session.execute(select(WorkflowRun.code))).scalars()
     highest = max((int(code[3:]) for code in codes if code[3:].isdigit()), default=0)
     return f"WF-{highest + 1:03d}"
@@ -252,7 +256,7 @@ async def start(session: AsyncSession, editor: Principal, body: RunIn, now: date
 async def decide(
     session: AsyncSession, principal: Principal, run_id: uuid.UUID, body: DecisionIn, now: datetime
 ) -> None:
-    run = await _get_run(session, run_id)
+    run = await _get_run(session, run_id, lock=True)
     if run.status != "running":
         raise ApiError(409, "workflow_finished")
     steps = (await _steps(session, [run.id]))[run.id]
@@ -261,6 +265,9 @@ async def decide(
         raise ApiError(403, "not_your_step")
     if run.started_by == principal.user_id:
         raise ApiError(409, "own_workflow")
+    if any(step.decided_by == principal.user_id for step in steps):
+        # Two steps for the same role are meant for two people (segregation of duties).
+        raise ApiError(409, "already_decided")
     current.decision, current.decided_by, current.decided_by_label = body.decision, principal.user_id, principal.name
     current.note, current.decided_at = body.note.strip(), now
     if body.decision == "returned":
@@ -281,7 +288,7 @@ async def decide(
 
 
 async def cancel(session: AsyncSession, principal: Principal, run_id: uuid.UUID, now: datetime) -> None:
-    run = await _get_run(session, run_id)
+    run = await _get_run(session, run_id, lock=True)
     if run.status != "running":
         raise ApiError(409, "workflow_finished")
     if run.started_by != principal.user_id and not has_right(principal.role, Right.ADMINISTER):

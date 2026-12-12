@@ -232,8 +232,9 @@ export function DecisionDialog({
       await onDecide(run.id, { decision, note: note.trim() })
       toast.success(format(decision === 'approved' ? copy.decide.approvedToast : copy.decide.returnedToast, { code: run.code }))
       onOpenChange(false)
-    } catch {
-      setError(copy.failed)
+    } catch (failure) {
+      const code = failure instanceof ApiError ? failure.code : ''
+      setError(code === 'already_decided' ? copy.decide.alreadyDecided : code === 'workflow_finished' ? copy.decide.finished : copy.failed)
       setBusy(false)
     }
   }

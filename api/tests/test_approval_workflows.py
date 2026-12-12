@@ -97,3 +97,36 @@ async def test_other_records_need_no_code_and_names_go_with_deleted_accounts(wor
     assert (await coordinator.post("/v1/me/deletion", headers=ch)).status_code in (200, 202)
     runs = await ok(await admin.get(f"{BASE}/runs"))
     assert runs[0]["startedBy"] == "Deleted user"
+
+
+async def test_one_person_decides_one_step_and_codes_never_collide(world: World) -> None:
+    """Security review (phase 11): two steps for the same role need two people; simultaneous starts get distinct
+    codes instead of a failed insert."""
+    import asyncio
+
+    admin, h = await signed_in(world, "a-admin")
+    coordinator, ch = await signed_in(world, "a-coordinator")
+    twice = {
+        "name": "Two QA checks",
+        "targetType": "other",
+        "steps": [{"name": "First check", "role": "qaDirector"}, {"name": "Second check", "role": "qaDirector"}],
+    }
+    template = (await ok(await admin.post(f"{BASE}/templates", json=twice, headers=h), 201))[0]["id"]
+    starts = await asyncio.gather(
+        *(
+            coordinator.post(f"{BASE}/runs", json={"templateId": template, "title": f"Plan {n}"}, headers=ch)
+            for n in range(4)
+        )
+    )
+    assert [r.status_code for r in starts] == [201] * 4
+    assert sorted(r.json()["code"] for r in starts) == ["WF-001", "WF-002", "WF-003", "WF-004"]
+
+    run = starts[0].json()
+    url = f"{BASE}/runs/{run['id']}/decision"
+    moved = await ok(await admin.post(url, json={"decision": "approved"}, headers=h))
+    assert moved["currentStep"] == 1 and moved["canDecide"] is False
+    assert (await admin.post(url, json={"decision": "approved"}, headers=h)).json() == {"error": "already_decided"}
+    bell = await ok(await admin.get("/v1/notifications"))
+    assert run["code"] not in [n["code"] for n in bell if n["kind"] == "workflowWaiting"]
+    for client in (admin, coordinator):
+        await client.aclose()

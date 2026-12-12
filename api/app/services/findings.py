@@ -48,6 +48,7 @@ from app.schemas.quality import (
 )
 from app.services import audit
 from app.services.kpis import on_target
+from app.services.sequence import lock_sequence
 
 AUDIT_TRANSITIONS = {("planned", "inProgress"), ("inProgress", "completed"), ("planned", "completed")}
 
@@ -203,6 +204,7 @@ async def _source_label(session: AsyncSession, source: str, source_id: uuid.UUID
 
 
 async def _next_code(session: AsyncSession) -> str:
+    await lock_sequence(session, "findings")
     count = (await session.execute(select(func.count()).select_from(Finding))).scalar_one()
     return f"F-{count + 1:03d}"
 

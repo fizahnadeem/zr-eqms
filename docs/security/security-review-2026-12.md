@@ -213,3 +213,19 @@ docker run --rm -u 0 --entrypoint sh eqms-api-dev -c "python -m venv /tmp/a && /
 # Secrets, history and working tree (findings redacted)
 docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest git /repo --redact
 ```
+
+## Addendum: phase 11 slices 9 to 10 (2026-12-12)
+
+Scope: dashboard insights and AI digest, approval workflows, report builder, Moodle connector, attendance and the new early-warning flags, plus a sweep of every API route.
+
+Checks run: all 227 API routes enumerated from the application; every route that needs a session has one and every signed-in write carries the CSRF check (the exceptions are the public survey and transparency pages, the sign-in flows and the Super Admin console, which uses its own session and CSRF check; all are rate limited). pip-audit over the API and worker packages, `pnpm audit --prod`, gitleaks over every changed and new file: clean. Full backend, worker, frontend and stack suites, SSO check and log scan: green.
+
+| ID | Severity | Finding | Fix |
+|---|---|---|---|
+| F-15 | Medium | A University Admin could change the Moodle address without re-entering the token, so the stored token would be sent to the new host. | Fixed: a different host requires the token again; tested (`test_moodle.py`). |
+| F-16 | Low | Workflow decisions were not serialised: two people deciding the same step at once could both pass. One person could also decide two steps of a chain when both were for their role. | Fixed: the run row is locked for decisions and cancelling; a person who decided one step cannot decide another (`409 already_decided`), and the screen and bell no longer offer it; tested. |
+| F-17 | Low | Readable codes (findings, risks, policies, decisions, goals, workflows) were the highest number plus one without a lock, so simultaneous creation failed with a server error on the unique code. | Fixed: a per-university advisory lock around the code step (`services/sequence.py`); tested with four simultaneous starts. |
+| F-18 | Info | A malformed Moodle answer (an out-of-range access time, non-finite grade bounds) could raise an unhandled error. | Fixed: both are treated as missing. |
+| O-15 | Medium | The Moodle connector has been tested only against a fake Moodle, not a real site. | **Owner:** connect the first customer's Moodle with a read-only token, supervised, before relying on it. |
+
+Reviewed without findings: the XML import refuses DOCTYPE and entity declarations before the standard library parser (expat does not fetch external entities); Moodle calls use the outbound guard (https, port 443, the saved host only, global addresses, no redirects) with the token in the POST body; tokens are encrypted and never returned or logged; student numbers are keyed as for marks; report CSV goes through the formula-safe writer and is audited; the AI digest sends only codes and counts, and figures in its answer must appear in those facts.

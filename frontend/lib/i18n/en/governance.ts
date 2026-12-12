@@ -93,6 +93,8 @@ export const enGovernance = {
       note: 'Note (optional)',
       reason: 'What needs to change',
       needNote: 'Say what needs to change.',
+      alreadyDecided: 'You decided an earlier step of this chain; another person decides this one.',
+      finished: 'This chain was decided or cancelled in the meantime.',
       approvedToast: 'Step approved on {code}.',
       returnedToast: '{code} returned.',
     },

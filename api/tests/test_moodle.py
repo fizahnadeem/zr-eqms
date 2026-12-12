@@ -155,7 +155,13 @@ async def test_moodle_connection_sync_attendance_and_early_warnings(world: World
     assert saved["baseUrl"] == BASE and TOKEN not in str(saved)
     stored = await owner_rows("SELECT token_enc FROM moodle_connections")
     assert TOKEN not in stored[0][0]
-    # Saving again without a token keeps the stored one.
+    # A new host never receives the stored token: it must be typed again.
+    moved = await admin.put(
+        "/v1/integrations/moodle", json={"baseUrl": "https://elsewhere.example.org"}, headers=headers
+    )
+    assert moved.status_code == 422 and moved.json() == {"error": "moodle_token_required"}
+    assert "elsewhere" not in str(fake.calls)
+    # Saving again without a token keeps the stored one (same host).
     await ok(
         await admin.put("/v1/integrations/moodle", json={"baseUrl": BASE, "studentField": "idnumber"}, headers=headers)
     )

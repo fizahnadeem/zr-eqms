@@ -75,6 +75,7 @@ from app.schemas.governance import (
     VersionOut,
 )
 from app.services import audit
+from app.services.sequence import lock_sequence
 
 
 def _uuid(value: str | None, error: str, status: int = 404) -> uuid.UUID:
@@ -147,6 +148,7 @@ async def _evidence_exists(session: AsyncSession, code: str | None) -> None:
 
 
 async def _next_code(session: AsyncSession, column: Any, prefix: str) -> str:
+    await lock_sequence(session, prefix)
     codes = await session.scalars(select(column))
     numbers = [int(code.split("-", 1)[1]) for code in codes if code.split("-", 1)[1].isdigit()]
     return f"{prefix}-{max(numbers, default=0) + 1:03d}"
