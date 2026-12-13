@@ -44,6 +44,7 @@ The screen has a programme selector and five tabs.
 - Data: `features/academics/use-academics.ts` (programmes, the selected programme's detail from `/v1/programs/{id}` for courses and CLOs, its curriculum, questions, rubrics and warnings, and the faculty list and own profile). It does not request the question bank for External Reviewers or warnings without the Review right.
 - Helpers: `features/academics/utils.ts` (Bloom counts, higher-order share, weight totals, workload state, hour validation)
 - States: signed out, no programmes, loading, error with retry, read-only notice; empty states per tab
+- Changed elsewhere (2026-12-13): when a curriculum version was submitted, approved or returned in another tab or by another person, `409 curriculum_not_draft` / `curriculum_not_submitted` on edit, delete, submit, approve or return shows "Someone else changed version … a moment ago" and reloads the list, so stale buttons disappear (open dialogs close)
 - i18n: `lib/i18n/{en,ar}/academics.ts`
 
 ## Backend
@@ -67,7 +68,7 @@ The screen has a programme selector and five tabs.
 - Backend: `api/tests/test_academics.py`: curriculum steps in order, return clears them, approved is final and in force, duplicate names refused; question CLO must be the course's, the author cannot review, approval needs review, edits return to draft, External Reviewers get 403, no question text in the audit log; rubric weights and CLOs; profiles per account, courses by linked instructor account, workload limit by administrators, isolation, deletion with the account; early warnings matching the hand-checked sample (6 students, 5 flagged), lookup by ID in any case, Review right needed; Basic plan gets 402. Route security covers the new routes automatically.
 - Unit: `frontend/tests/unit/academics.spec.ts`
 - End to end: `/academics` in the route, accessibility and mobile runs (signed-out state)
-- Stack: `frontend/scripts/stack-academics-check.mjs`: faculty draft, submit, add a question and a profile; the QA Director approves the steps, reviews and approves the question, writes a rubric (refused at 90%), sees 5 of 6 students flagged by code, finds S03 by ID and raises a workload limit; faculty cannot see warnings; the audit log has all ten actions without question text.
+- Stack: `frontend/scripts/stack-academics-check.mjs`: faculty draft, submit, add a question and a profile; the QA Director approves the steps, reviews and approves the question, writes a rubric (refused at 90%), sees 5 of 6 students flagged by code, finds S03 by ID and raises a workload limit; faculty cannot see warnings; the audit log has all ten actions without question text. A stale second tab that submits the same version again gets the "changed elsewhere" message and then shows the submitted version.
 
 ## Role scoping (phase 11)
 Curriculum versions, the question bank, rubrics and early warnings follow the programme or course: a Dean works on their college's programmes, a Programme Coordinator on their programmes, Faculty on the courses they teach (questions and rubrics), with programme lists read-only for the programmes they teach in. Out of scope is `404 not_found`. See the who-sees-what table in [auth-and-roles.md](auth-and-roles.md).

@@ -167,6 +167,9 @@ async def test_moodle_connection_sync_attendance_and_early_warnings(world: World
     )
 
     path = f"/v1/courses/{cs101}/moodle"
+    # An unknown course (or another university's, hidden by RLS) is a 404, never a silent 204.
+    unknown = await admin.delete(f"/v1/courses/{uuid.uuid4()}/moodle", headers=headers)
+    assert unknown.status_code == 404 and unknown.json() == {"error": "course_not_found"}
     missing = await admin.put(path, json={"shortName": "NOPE"}, headers=headers)
     assert missing.status_code == 404 and missing.json() == {"error": "moodle_course_not_found"}
     linked = await ok(await admin.put(path, json={"shortName": "CS101-F25"}, headers=headers))

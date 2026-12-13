@@ -43,6 +43,7 @@ export const enAcademics = {
     approveStep: 'Approve: {step}',
     return: 'Return for changes',
     submitted: 'Version {version} submitted.',
+    changedElsewhere: 'Someone else changed version {version} a moment ago. The page now shows its latest state.',
     stepApproved: '{step} approved.',
     approved: 'Version {version} approved.',
     returnedToast: 'Version {version} returned to draft.',

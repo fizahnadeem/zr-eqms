@@ -17,3 +17,6 @@ test-results/
 playwright-report/
 blob-report/
 *.tsbuildinfo
+
+# Local API keys handed over for testing; never committed (rule 3.2.2).
+api-keys*.md

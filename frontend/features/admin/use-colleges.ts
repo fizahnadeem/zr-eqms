@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { College } from '@/features/admin/types'
 import type { ProgramSummary } from '@/features/outcomes/types'
+import { usePlan } from '@/features/auth/use-plan'
 import { apiRequest } from '@/lib/api/browser-client'
 
 type LoadState = 'loading' | 'ready' | 'error'
@@ -15,12 +16,14 @@ export function useColleges() {
   const [colleges, setColleges] = useState<College[]>([])
   const [programs, setPrograms] = useState<ProgramSummary[]>([])
   const [state, setState] = useState<LoadState>('loading')
+  const hasOutcomes = usePlan().has('outcomes')
 
   const reload = useCallback(async () => {
     try {
       const [nextColleges, nextPrograms] = await Promise.all([
         apiRequest<College[]>('/colleges'),
-        apiRequest<ProgramSummary[]>('/programs').catch(() => []),
+        // Asked only when the plan has programmes, so a Basic university sees no refused request.
+        hasOutcomes ? apiRequest<ProgramSummary[]>('/programs').catch(() => []) : Promise.resolve([]),
       ])
       setColleges(nextColleges)
       setPrograms(nextPrograms)
@@ -28,7 +31,7 @@ export function useColleges() {
     } catch {
       setState('error')
     }
-  }, [])
+  }, [hasOutcomes])
 
   useEffect(() => {
     // Loading from the API is the effect's purpose; state updates happen after the awaited response.

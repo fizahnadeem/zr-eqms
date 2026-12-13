@@ -8,6 +8,7 @@ import { StatusBadge, type StatusTone } from '@/components/shared/status-badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { usePlan } from '@/features/auth/use-plan'
+import { usePermissions } from '@/lib/hooks/use-permissions'
 import type { Digest, Insight } from '@/features/dashboard/types'
 import { apiRequest } from '@/lib/api/browser-client'
 import { useI18n } from '@/lib/i18n/i18n-context'
@@ -24,6 +25,7 @@ export function InsightsCard() {
   const { dict, format, locale } = useI18n()
   const copy = dict.dashboard.insights
   const { has } = usePlan()
+  const { canEdit } = usePermissions() // the digest spends model tokens: Edit right, like the assistant
   const [items, setItems] = useState<Insight[] | null>(null)
   const [failed, setFailed] = useState(false)
   const [digest, setDigest] = useState<Digest | null>(null)
@@ -95,7 +97,7 @@ export function InsightsCard() {
                 </li>
               ))}
             </ul>
-            {has('ai') && (
+            {has('ai') && canEdit && (
               <div className="space-y-3">
                 {digest === null ? (
                   <Button type="button" size="sm" variant="outline" disabled={digestState === 'working'} onClick={() => void writeDigest()}>

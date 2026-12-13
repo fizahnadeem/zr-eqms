@@ -1,0 +1,65 @@
+# TEST ONLY. A real Moodle 5.0 for the Moodle connector check (O-15). Never part of the VM:
+# deploy/vm/scripts/check-test-services.sh fails the release if deploy/test appears in the VM's Compose files.
+# Used only on a workstation, on top of the standalone stack, from deploy/vm:
+#
+#   bash ../test/moodle/setup.sh        (once: certificate signed by the local test CA)
+#   docker compose -f docker-compose.yml -f ../test/moodle/compose.yaml --profile moodle-test up -d --no-build
+#   bash ../test/moodle/seed.sh          (after Moodle has installed itself: web service, token, course, grades)
+#   cd ../../frontend && node scripts/stack-moodle-check.mjs
+#   docker compose -f docker-compose.yml -f ../test/moodle/compose.yaml --profile moodle-test down moodle moodle-db
+#   docker compose up -d --no-build      (back to the normal stack)
+services:
+  moodle-db:
+    profiles: [moodle-test]
+    image: bitnamilegacy/mariadb:11.4.7-debian-12-r2
+    restart: "no"
+    environment:
+      ALLOW_EMPTY_PASSWORD: "yes"
+      MARIADB_USER: moodle
+      MARIADB_DATABASE: moodle
+      MARIADB_CHARACTER_SET: utf8mb4
+      MARIADB_COLLATE: utf8mb4_unicode_ci
+    networks: [moodle-test]
+
+  moodle:
+    profiles: [moodle-test]
+    image: bitnamilegacy/moodle:5.0.2-debian-12-r2
+    restart: "no"
+    depends_on: [moodle-db]
+    environment:
+      ALLOW_EMPTY_PASSWORD: "yes"
+      MOODLE_DATABASE_TYPE: mariadb
+      MOODLE_DATABASE_HOST: moodle-db
+      MOODLE_DATABASE_USER: moodle
+      MOODLE_DATABASE_NAME: moodle
+      MOODLE_HOST: moodle.localhost
+      # The connector accepts only port 443, as a real Moodle would use.
+      APACHE_HTTP_PORT_NUMBER: "80"
+      APACHE_HTTPS_PORT_NUMBER: "443"
+      MOODLE_USERNAME: admin
+      MOODLE_PASSWORD_FILE: /run/moodle-test/admin-password
+      MOODLE_EMAIL: admin@moodle.example.test
+      MOODLE_SITE_NAME: Test Moodle
+      MOODLE_SKIP_BOOTSTRAP: "no"
+    volumes:
+      - ../test/moodle/runtime/moodle.pem:/certs/tls.crt:ro
+      - ../test/moodle/runtime/moodle-key.pem:/certs/tls.key:ro
+      - ../test/moodle/runtime/admin-password:/run/moodle-test/admin-password:ro
+      - ../test/moodle/seed.php:/seed/seed.php:ro
+      - ../test/moodle/runtime:/seed/out
+    networks:
+      moodle-test: {}
+      egress:
+        # The API reaches https://moodle.localhost here, through the local-only test allowance.
+        aliases: [moodle.localhost]
+
+  api:
+    environment:
+      # Honoured only because PUBLIC_URL is *.localhost and NOTIFIER=outbox (app/core/config.py).
+      SSO_TEST_HOSTS: moodle.localhost
+      SSO_TEST_CA_FILE: /moodle-test/ca.pem
+    volumes:
+      - ../test/moodle/runtime/ca.pem:/moodle-test/ca.pem:ro
+
+networks:
+  moodle-test: {}

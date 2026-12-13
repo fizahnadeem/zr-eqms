@@ -29,6 +29,9 @@ export function contentSecurityPolicy(nonce: string, development = false): strin
     "font-src 'self' data:",
     `connect-src 'self'${development ? ' ws: wss:' : ''}`,
     "object-src 'none'",
+    // Named explicitly (ZAP, security review 2026-12) rather than left to fall back to default-src.
+    "worker-src 'self'",
+    "manifest-src 'self'",
     "base-uri 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",

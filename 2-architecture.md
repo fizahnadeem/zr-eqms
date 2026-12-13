@@ -48,6 +48,7 @@ Memory limits are design estimates, to be measured.
 - Retry 429 and 5xx with backoff and jitter; one retry with a larger budget for truncated JSON
 - Record token usage for successful and failed calls
 - Location: me-central1 if the model is there; global endpoint acceptable for synthetic data only
+- Alternative: a GroqProvider (`LLM_PROVIDER=groq`, `GROQ_API_KEY`) on Groq's OpenAI-compatible API, standard library only, strict JSON schema, key rotation on 429. No embeddings there (offline hashed vectors are used). Data leaves to the US, so synthetic data only until legal review
 - Request-response logging off, data caching disabled, no search grounding
 
 ## 2.6 Code structure

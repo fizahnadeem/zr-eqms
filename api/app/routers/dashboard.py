@@ -1,15 +1,17 @@
 """The dashboard's aggregates (phase 11, slice 4) and insights. Anyone signed in; cards outside the plan come back
-empty. The digest is an AI suggestion (plan feature "ai"), rate-limited with the assistant and never stored."""
+empty. The digest is an AI suggestion (plan feature "ai", Edit right like the assistant, since it spends model
+tokens), rate-limited with the assistant and never stored."""
 
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
 from app.core.errors import ApiError
+from app.core.permissions import Right
 from app.core.plans import Feature
 from app.core.ratelimit import RateLimiter
 from app.db.session import tenant_session
-from app.routers.deps import CurrentPrincipal, Now, csrf_protect, get_rate_limiter, require_feature
+from app.routers.deps import CurrentPrincipal, Now, csrf_protect, get_rate_limiter, require, require_feature
 from app.schemas.dashboard import DashboardOut
 from app.schemas.insights import DigestIn, DigestOut, InsightsOut
 from app.services import assistant as assistant_service
@@ -39,7 +41,7 @@ async def insights(principal: CurrentPrincipal, current: Now) -> InsightsOut:
     "/insights/digest",
     response_model=DigestOut,
     response_model_by_alias=True,
-    dependencies=[Depends(csrf_protect), Depends(require_feature(Feature.AI))],
+    dependencies=[Depends(csrf_protect), Depends(require_feature(Feature.AI)), Depends(require(Right.EDIT))],
 )
 async def digest(body: DigestIn, principal: CurrentPrincipal, current: Now, limiter: Limiter) -> DigestOut:
     async with tenant_session(principal.university_id) as session:

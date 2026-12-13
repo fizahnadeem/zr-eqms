@@ -7,7 +7,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 UV_COMPILE_BYTECODE=1 UV_LINK_M
     # One thread per tesseract process: the worker bounds OCR concurrency itself (OCR_CONCURRENCY).
     OMP_THREAD_LIMIT=1
 # OCR for scans (EVD-1, architecture 2.3): Tesseract with Arabic and English models.
+# Security fixes for the base image's packages are applied at every build (trivy scan, security review).
 RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-ara tesseract-ocr-eng \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /srv/worker
@@ -29,6 +31,6 @@ FROM base AS runtime
 COPY --from=deps /opt/venv /opt/venv
 COPY worker ./worker
 # Uploaded files are mounted read-only at /data/files (deploy/vm/docker-compose.yml).
-RUN useradd --system --uid 10001 eqms
+RUN rm -f /usr/local/bin/uv && useradd --system --uid 10001 eqms
 USER eqms
 CMD ["python", "-m", "worker.main"]

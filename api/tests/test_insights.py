@@ -52,7 +52,7 @@ def test_the_digest_facts_carry_every_number_and_code() -> None:
 
 async def test_the_digest_is_an_ai_suggestion_over_the_signals(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     admin, h = await signed_in(world, "a-admin")
-    other, oh = await signed_in(world, "b-admin")
+    other, oh = await signed_in(world, "b-qa")
     assert (await other.post("/v1/dashboard/insights/digest", json={}, headers=oh)).json() == {"error": "no_insights"}
     await ok(await admin.post("/v1/risks", json={**RISK, "ownerName": "QA Office"}, headers=h), 201)
     async with standing_in() as stand_in:
@@ -63,6 +63,16 @@ async def test_the_digest_is_an_ai_suggestion_over_the_signals(world: World, mon
         sent = stand_in.seen[-1]
         assert (sent["kind"], sent["locale"], sent["programs"]) == ("digest", "ar", None)
         assert "R-001" in sent["text"]
+
+        # The External Reviewer has no rights: the digest spends model tokens, so it needs Edit like the assistant.
+        await owner_run(
+            "UPDATE users SET role = 'externalReviewer', access_expires_at = now() + interval '10 days' WHERE id = :id",
+            id=world.users["a-faculty"],
+        )
+        reviewer, rh = await signed_in(world, "a-faculty")
+        assert (await reviewer.post("/v1/dashboard/insights/digest", json={}, headers=rh)).status_code == 403
+        university_admin, uh = await signed_in(world, "b-admin")  # Administer, not Edit
+        assert (await university_admin.post("/v1/dashboard/insights/digest", json={}, headers=uh)).status_code == 403
 
         stand_in.reply = {**DIGEST, "status": "rejected", "text": ""}
         rejected = await ok(await admin.post("/v1/dashboard/insights/digest", json={}, headers=h))

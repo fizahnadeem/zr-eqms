@@ -160,9 +160,23 @@ await dialog.getByLabel('What changes in this version').fill('Adds a capstone pr
 if ((await dialog.getByLabel('Step 3', { exact: true }).inputValue()) !== 'Academic council') fail('default steps missing')
 await dialog.getByRole('button', { name: 'Save' }).click()
 await page.getByText('Version 2026 saved.').waitFor()
+// A second tab opened while the version is still a draft goes stale once the first tab submits it.
+const stale = await page.context().newPage()
+await openAcademics(stale)
+const staleCard = stale.getByRole('article').filter({ has: stale.getByRole('heading', { name: /^Version 2026/ }) })
+await staleCard.getByRole('button', { name: 'Submit for approval' }).waitFor()
 await page.getByRole('button', { name: 'Submit for approval' }).click()
 await page.getByText('Version 2026 submitted.').waitFor()
 step('QA Director drafted version 2026 with the default three steps and submitted it')
+await staleCard.getByRole('button', { name: 'Submit for approval' }).click()
+await stale.getByText('Someone else changed version 2026 a moment ago. The page now shows its latest state.').waitFor()
+await staleCard.getByRole('button', { name: 'Approve: Department board' }).waitFor()
+if (await staleCard.getByRole('button', { name: 'Submit for approval' }).count()) fail('stale tab still offers Submit for approval')
+await stale.close()
+// The second tab took a fresh CSRF token; reload the first so its next write carries a current one (the client would
+// otherwise refresh it after one refused attempt, which the browser logs as a console error).
+await openAcademics(page)
+step('a stale second tab submitting again is told someone else changed it and shows the submitted version')
 for (const name of ['Department board', 'Faculty board']) {
   await page.getByRole('button', { name: `Approve: ${name}` }).click()
   await page.getByText(`${name} approved.`).waitFor()

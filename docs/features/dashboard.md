@@ -22,7 +22,7 @@ Signed in, the dashboard shows:
 Cards outside the plan are left out (trend and comparison need `outcomes`; audits, actions and surveys in deadlines need `quality`). A Programme Coordinator, Dean or Faculty member sees programme figures only for the programmes in their scope.
 
 7. **Insights** (phase 11, 2026-12-12): signals worked out from live records, most urgent first, each with a count, the codes of up to five records it came from and a link: corrective actions past due, open critical risks (score 15 or more), expired evidence, evidence expiring within 30 days, criteria missing or unclear, AI results waiting for review, PLOs below target, KPIs missing target, policies past review, days to the next external visit. Signals follow the plan (PLOs need `outcomes`; actions, risks, KPIs and visits need `quality`; policies need the governance feature) and the caller's scope for PLOs.
-8. **AI digest** (plan feature `ai`): "Write an AI digest" asks the worker (kind `digest`) for a short summary in the screen's language written only from the signals. Like a course-report narrative, a digest that uses any number not in the signals is withheld ("rejected"). It is marked as an AI suggestion, shown once and never stored; rate-limited with the assistant (30 an hour per person).
+8. **AI digest** (plan feature `ai`, Edit right like the assistant, because it spends model tokens; the button is not shown to the External Reviewer or the University Admin): "Write an AI digest" asks the worker (kind `digest`) for a short summary in the screen's language written only from the signals. Like a course-report narrative, a digest that uses any number not in the signals is withheld ("rejected"). It is marked as an AI suggestion, shown once and never stored; rate-limited with the assistant (30 an hour per person).
 
 ## Frontend
 - Route: `app/(app)/dashboard/page.tsx`
@@ -37,7 +37,7 @@ Cards outside the plan are left out (trend and comparison need `outcomes`; audit
 - Tenant isolation: one `tenant_session` (row-level security); scope from `services/scope.py`.
 
 ## Tests
-- Backend: `api/tests/test_reporting.py` (readiness after a review, trend and comparison from marks, deadlines, scope, plan, isolation), `api/tests/test_insights.py` (signals name their records, plan, isolation; digest kind, CSRF, rejected, rate limit, plan); worker `tests/test_assistant.py` (digest number check, demo provider)
+- Backend: `api/tests/test_reporting.py` (readiness after a review, trend and comparison from marks, deadlines, scope, plan, isolation), `api/tests/test_insights.py` (signals name their records, plan, isolation; digest kind, CSRF, Edit right, rejected, rate limit, plan); worker `tests/test_assistant.py` (digest number check, demo provider)
 - End to end: `frontend/tests/e2e/dashboard.spec.ts` (signed out); unit: `frontend/tests/unit/reporting.spec.ts`
 - Live stack: `frontend/scripts/stack-reporting-check.mjs` (cards live, insights, AI digest), `stack-loop-check.mjs` (My KPIs), `stack-crawl-check.mjs` (every role)
 

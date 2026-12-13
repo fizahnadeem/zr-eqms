@@ -44,6 +44,7 @@ export const arAcademics: Dictionary['academics'] = {
     approveStep: 'اعتماد: {step}',
     return: 'إعادة للتعديل',
     submitted: 'أُرسل الإصدار {version}.',
+    changedElsewhere: 'غيّر شخص آخر الإصدار {version} قبل لحظات. تعرض الصفحة الآن حالته الأحدث.',
     stepApproved: 'اعتُمدت خطوة {step}.',
     approved: 'اعتُمد الإصدار {version}.',
     returnedToast: 'أُعيد الإصدار {version} إلى مسودة.',

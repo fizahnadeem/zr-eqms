@@ -46,7 +46,9 @@ The browser warns once about the certificate: Caddy issues its own for `eqms.loc
 | Al Waha University (sample), UAE | `demo-uae` | Basic | plan limits: no AI, outcomes or quality modules |
 | Al Rawdah University (sample), Saudi Arabia | `demo-ksa` | Basic | as above |
 
-**Signing in.** The sign-in page shows a quick sign-in list with one button per account (`DEV_SIGN_IN=true`, local only). To test the real emailed link instead, type the address, press **Email me a sign-in link**, then run `.\deploy\local\eqms.ps1 link -To <address> -Open`. A link works once, for 15 minutes; an address may ask for 5 links per 15 minutes (restart the API with `docker compose restart api` in `deploy\vm` to clear the counter).
+**Signing in.** The sign-in page shows a quick sign-in list with one button per account (`DEV_SIGN_IN=true`, local only). To test the real emailed link instead, type the address, press **Email me a sign-in link**, then run `.\deploy\local\eqms.ps1 link -To <address> -Open`. A link works once, for 15 minutes; an address may ask for 5 links per 15 minutes (restart the API with `docker compose restart api` in `deploy\vm` to clear the counter). Only invited addresses get a link: any other address sees the same "Check your email" message but nothing is sent, so nobody can find out who has an account.
+
+**Real emails from this PC (optional).** With the Spacemail settings in `deploy\vm\.env`, check them first; this connects, starts TLS and logs in, and sends nothing: `docker compose exec -e NOTIFIER=smtp api python -m app.cli mail-test --check` (in `deploy\vm`). To have the app email every link for real, set `NOTIFIER=smtp` and `DEV_SIGN_IN=false` in `.env`, then `docker compose up -d --no-build api`. The quick sign-in list and the `outbox` and `link` commands stop working until you set them back. Links point at `https://eqms.localhost:8443`, so they open only on this PC.
 
 **Super Admin (the zircomium console).**
 1. `.\deploy\local\eqms.ps1 superadmin` creates `superadmin@zircomium.localhost` and prints its authenticator key **once**. Add it to an authenticator app, or keep the key in that window only.
@@ -230,10 +232,14 @@ From the repository folder, in Git Bash (they are the same checks Claude runs be
 | Frontend lint, types, build and Playwright | `cd frontend && pnpm check` |
 | Every screen as every seeded role (en and ar) | `cd frontend && node scripts/stack-crawl-check.mjs --walkthrough demo,demo-ksa` |
 | The closing-the-loop exit test (also risks and the mock review) | `cd frontend && node scripts/stack-loop-check.mjs` |
+| Every button on every screen as nine walkthrough accounts (dialogs opened and sent empty; destructive buttons such as delete, suspend, approve and publish are never pressed) | `cd frontend && node scripts/stack-buttons-check.mjs` |
+| The Moodle connector against a real Moodle 5.0 (test only; steps at the top of `deploy/test/moodle/compose.yaml`; the sync replaces the demo CS101 marks) | `cd frontend && node scripts/stack-moodle-check.mjs` |
+| Attacks as an outsider, the External Reviewer and another university: every route signed out, every write with no rights, ids from one university replayed by another (both ways), CSRF, cookies, sign-out, SQL and script injection, Moodle addresses inside the network, forged hosts, open redirects, leaked errors, rate limits | `cd frontend && node scripts/stack-security-check.mjs` |
+| Screen load times and the API under 10, 25 and 50 simultaneous users (read-only), with container CPU and memory | `cd frontend && node scripts/stack-performance-check.mjs` |
 | Other end-to-end checks | `deploy/vm/README.md`, table "Check" |
 | No personal data or document text in the logs | `cd deploy/vm && bash scripts/check-logs.sh` |
 
-The stack checks use their own `stack.*@example.edu` accounts (`deploy/vm/README.md`) and delete what they create.
+The stack checks use their own `stack.*@example.edu` accounts (`deploy/vm/README.md`) and delete what they create. The buttons check is the exception: it signs in as the walkthrough accounts and saves some forms unchanged, which adds audit entries; run `eqms.ps1 reset` afterwards for pristine data.
 
 ## 8. What cannot be tested locally
 
@@ -258,6 +264,16 @@ Only after the owner has created the project and enabled Vertex AI (`deploy/vm/R
 4. Upload one sample and evaluate one criterion. Token counts and cost per university come from `GET /v1/ai/usage` and the evaluation report (step 5).
 5. Run the evaluation set: `docker compose exec worker python -m worker.evalset.run --provider gemini --parallel 10`, and check the Arabic rows separately (rule 3.5).
 6. To go back: `LLM_PROVIDER=demo`, then `docker compose up -d --no-build worker` without the override.
+
+## 9b. Turning on Groq with an API key
+
+Groq has a free tier; document text goes to Groq in the US, so synthetic data only.
+
+1. In `deploy\vm\.env`: `LLM_PROVIDER=groq` and `GROQ_API_KEY=<key>` (several keys comma-separated). Everything else has defaults; see `.env.example`.
+2. `cd deploy\vm` then `docker compose up -d --no-build worker`.
+3. Upload a sample, run analysis, evaluate a criterion, ask the assistant.
+4. Evaluation set: `docker compose exec worker python -m worker.evalset.run --provider groq --parallel 10`.
+5. To go back: `LLM_PROVIDER=demo`, then restart the worker.
 
 ## 10. Troubleshooting
 

@@ -16,7 +16,7 @@ Email, deletion, backups, monitoring, releases and the acceptance run. This page
 | Create, keep and rotate the encryption key for stored secrets; check that every encrypted value decrypts | `SECRET_ENCRYPTION_KEY` in `.env`; `python -m app.cli rotate-encryption-key`, `check-secrets` (section 11) | before the first deploy of phase 10; yearly or when staff leave |
 | Demo acceptance (phase 6 exit test) | `scripts/acceptance.sh` | before inviting anyone, after each release |
 
-All scripts run from `deploy/vm` and read `deploy/vm/.env`.
+All scripts run from `deploy/vm` and read `deploy/vm/.env`. First deployment on a Google Cloud VM: [docs/DEPLOY_GCP.md](../../docs/DEPLOY_GCP.md).
 
 ## 1. Layout: on its own, or on the shared platform
 
@@ -63,7 +63,7 @@ Sign-in links, invitations, deletion confirmations, evidence expiry reminders an
 2. In `.env`: `NOTIFIER=smtp`, `SMTP_HOST`, `SMTP_PORT=587`, `SMTP_SECURITY=starttls`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` (the same mailbox), `ALERT_EMAIL`. Restart: `docker compose up -d --no-build api` (add `-f platform/compose.yaml --env-file .env` in platform mode).
 3. Test, without printing secrets:
    ```sh
-   docker compose exec api python -m app.cli mail-test --check
+   docker compose exec api python -m app.cli mail-test --check      # connects, TLS, login; sends nothing
    docker compose exec api python -m app.cli mail-test --to <your inbox>
    ```
    The message must reach the inbox, not spam, with SPF, DKIM and DMARC passing (Gmail: "Show original").
@@ -95,7 +95,7 @@ Expected: `backup ok: eqms-<stamp>.tar.enc (…); kept: 1`, then `PASS: eqms-<st
 
 Restore for real: `bash backup/restore.sh /srv/zr/backups/eqms/eqms-<stamp>.tar.enc`. It checks the checksum and asks you to type `RESTORE`. Then it stops web, api and worker, recreates the database, replaces the files and starts everything. Everything after the backup's time is lost. Target: back within 4 hours, at most 24 hours of data lost (NFR).
 
-The demo holds synthetic data only, so backups stay on the VM disk. A copy off the VM (a Cloud Storage bucket with a 3-day lifecycle rule) is a paid resource and needs your approval (rule 3.2.7). Decide before real data (phase 9).
+Copy off the VM (optional, off until you set it): set `BACKUP_GCS_BUCKET` in `.env` to a Cloud Storage bucket with a 3-day lifecycle rule, and each backup is also copied there (`backup.sh` fails if the copy fails; `monitor.sh` warns when the last copy is over a day old; deleting all backups also empties the bucket). Without it a lost VM loses every backup. The bucket is a paid resource (a few cents a month) and needs your approval (rule 3.2.7); set it up before real data. Steps and the full plan for each kind of failure: [docs/RECOVERY_PLAN.md](../../docs/RECOVERY_PLAN.md).
 
 ## 4. Deletion
 - **A person**: Settings, then Privacy and data, then Delete my data. It takes effect at once; see `docs/features/settings.md`. Backups expire within 3 days.
@@ -136,11 +136,15 @@ bash scripts/release.sh v0.6.0                  # on the VM, from deploy/vm
 - refuses a checkout with local changes
 - takes a backup
 - checks out the tag
-- builds `eqms-{web,api,worker}:v0.6.0`
+- builds `eqms-{web,api,worker}:v0.6.0` from the newest base images with the distributions' security fixes, and (standalone layout) `eqms-caddy:local` and `eqms-db:local` the same way
 - sets `EQMS_VERSION` in `.env`
 - starts the stack (migrations run first) and waits until `monitor.sh` passes
 
 Each release is recorded in `.release-history`, with the backup taken just before it. A release took 1 min 49 s on the workstation.
+
+**Security fixes between releases.** A release is also how the operating-system fixes reach the VM: run one at least monthly, even without code changes (`release.sh` with a new tag), and scan the images with `docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy image --severity HIGH,CRITICAL --ignore-unfixed <image>`.
+
+**PostgreSQL's operating system.** `images/db` is pinned to Debian 12 (`pg17-bookworm`). Moving to Debian 13 changes glibc's collation (2.36 to 2.41), so text indexes must be rebuilt: take a backup, change the tag, rebuild, then `docker compose exec db psql -U postgres -d eqms -c 'REINDEX DATABASE eqms' -c 'ALTER DATABASE eqms REFRESH COLLATION VERSION'` (and the same for `postgres` and `template1`). Never let it happen as a side effect of a rebuild.
 
 `bash scripts/rollback.sh` starts the previous images again, which are still on the VM. If the release ran a migration, use `bash scripts/rollback.sh --restore`, which also restores the pre-release backup. Data written since the release is lost. The backup is kept only 3 days, so roll back within 3 days or not at all.
 

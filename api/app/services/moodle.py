@@ -86,6 +86,11 @@ def clean_base_url(raw: str) -> tuple[str, str]:
     return value, host
 
 
+ADDRESS_REFUSALS = frozenset(
+    {"url_invalid", "url_not_https", "host_not_allowed", "port_not_allowed", "address_not_allowed"}
+)
+
+
 async def call(base_url: str, token: str, function: str, params: dict[str, str], settings: Settings) -> Any:
     """One web service call: POST with the token in the form body (never the URL), JSON answer."""
     url, host = clean_base_url(base_url)
@@ -101,7 +106,9 @@ async def call(base_url: str, token: str, function: str, params: dict[str, str],
             max_bytes=MOODLE_MAX_BYTES,
         )
     except OutboundRefused as refused:
-        raise ApiError(502, "moodle_unreachable", [refused.code]) from None
+        # An address that is not allowed (inside the network, not https, another port) is the caller's input: 422.
+        status_code = 422 if refused.code in ADDRESS_REFUSALS else 502
+        raise ApiError(status_code, "moodle_unreachable", [refused.code]) from None
     if status != 200:
         raise ApiError(502, "moodle_unreachable", [f"http_{status}"])
     if isinstance(body, dict) and "exception" in body:
@@ -316,9 +323,11 @@ async def link_course(session: AsyncSession, editor: Principal, course_id: uuid.
 
 
 async def unlink_course(session: AsyncSession, editor: Principal, course_id: uuid.UUID) -> None:
-    link = await session.get(MoodleCourseLink, course_id)
     course = await session.get(Course, course_id)
-    if link is None or course is None:
+    if course is None:  # another university's course is invisible here (RLS): the same 404 as an unknown one
+        raise ApiError(404, "course_not_found")
+    link = await session.get(MoodleCourseLink, course_id)
+    if link is None:
         return
     await session.delete(link)
     await session.execute(delete(LmsActivity).where(LmsActivity.course_id == course_id))

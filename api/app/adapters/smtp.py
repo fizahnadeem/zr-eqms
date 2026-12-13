@@ -6,6 +6,8 @@ Plain-text connections are refused and the server certificate is verified.
 
 import smtplib
 import ssl
+from collections.abc import Iterator
+from contextlib import contextmanager
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 from typing import Literal
@@ -51,13 +53,14 @@ class SmtpNotifier(Notifier):
             email.add_alternative(message.html, subtype="html")
         return email
 
-    def send(self, message: Message) -> None:
+    @contextmanager
+    def _session(self) -> Iterator[smtplib.SMTP]:
+        """A connection with TLS (verified certificate) and a successful login."""
         context = ssl.create_default_context()
-        email = self.build(message)
         if self.security == "ssl":
             with smtplib.SMTP_SSL(self.host, self.port, timeout=self.timeout_seconds, context=context) as smtp:
                 smtp.login(self.user, self._password)
-                smtp.send_message(email)
+                yield smtp
             return
         with smtplib.SMTP(self.host, self.port, timeout=self.timeout_seconds) as smtp:
             smtp.ehlo()
@@ -66,4 +69,14 @@ class SmtpNotifier(Notifier):
             smtp.starttls(context=context)
             smtp.ehlo()
             smtp.login(self.user, self._password)
+            yield smtp
+
+    def verify(self) -> None:
+        """Connects, starts TLS and logs in, then disconnects without sending anything (mail-test --check)."""
+        with self._session():
+            pass
+
+    def send(self, message: Message) -> None:
+        email = self.build(message)
+        with self._session() as smtp:
             smtp.send_message(email)
