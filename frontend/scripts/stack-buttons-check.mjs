@@ -6,7 +6,8 @@
 // its submit button is pressed with the form untouched (validation must catch it or the dialog must stay usable) and
 // the dialog is closed with Escape. Menus close with Escape. A click that leaves the screen comes back.
 //
-// Buttons that destroy, send, sign out, spend AI tokens or change who may sign in are not clicked here: the feature
+// Buttons that destroy, send, submit for approval, sign out, spend AI tokens or change who may sign in are not clicked
+// here (several accounts run at once and would race on the same record): the feature
 // checks (stack-*-check.mjs) carry each of those out end to end with their own assertions.
 //
 // Run from frontend/, stack running and seeded (`app.cli seed-walkthrough`): node scripts/stack-buttons-check.mjs
@@ -36,7 +37,7 @@ const ROUTES = arg('--routes', ALL_ROUTES.join(',')).split(',')
 
 // Not clicked (see the header). English names; the check runs in English.
 const SKIP =
-  /sign out|log ?out|delete|remove|disconnect|unlink|revoke|suspend|reactivate|deactivate|retire|archive|cancel workflow|mark (as )?done|reopen|clear|sync now|send|publish|^approve|accept|reject|rotate|download my data|evaluate|ai digest|ask|check again|^link$|preview|import|upload|^start$|regenerate|withdraw|close (finding|action)|verify|cancel invitation|resend|end access|set access end|switch|make primary/i
+  /sign out|log ?out|delete|remove|disconnect|unlink|revoke|suspend|reactivate|deactivate|retire|archive|cancel workflow|mark (as )?done|reopen|clear|sync now|send|publish|^approve|submit for approval|accept|reject|rotate|download my data|evaluate|ai digest|ask|check again|^link$|preview|import|upload|^start$|regenerate|withdraw|close (finding|action)|verify|cancel invitation|resend|end access|set access end|switch|make primary/i
 // Second safety net, should a screen ever show in Arabic: delete, remove, suspend, stop, cancel, sign out, approve,
 // publish, send, withdraw, reject, accept, disconnect, reactivate.
 const SKIP_AR = /حذف|إزالة|إيقاف|تعليق|إلغاء|تسجيل الخروج|اعتماد|نشر|إرسال|سحب|رفض|قبول|فصل|إعادة تفعيل|تفعيل/
@@ -128,7 +129,9 @@ async function checkUser(browser, user) {
       if (!(await button.isVisible().catch(() => false))) continue
       const name = ((await attr('aria-label')) || (await button.innerText({ timeout: 2000 }).catch(() => '')) || (await attr('title')) || '').replace(/\s+/g, ' ').trim()
       if (!name) {
-        const html = (await button.evaluate((el) => el.outerHTML).catch(() => '')).slice(0, 120)
+        const html = (await button.evaluate((el) => el.outerHTML, undefined, { timeout: 2000 }).catch(() => '')).slice(0, 120)
+        // No markup means the button left the page between the reads (a re-render), not that it has no name.
+        if (!html) continue
         fail(user.label, where, `button without an accessible name: ${html}`)
         continue
       }

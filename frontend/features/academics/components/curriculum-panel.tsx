@@ -17,6 +17,11 @@ import { usePermissions } from '@/lib/hooks/use-permissions'
 import { useScope } from '@/lib/hooks/use-scope'
 import { useI18n } from '@/lib/i18n/i18n-context'
 
+/** The version moved on in another tab or for another person (submitted, approved, returned): the action no longer applies. */
+function changedElsewhere(failure: unknown): boolean {
+  return failure instanceof ApiError && (failure.code === 'curriculum_not_draft' || failure.code === 'curriculum_not_submitted')
+}
+
 interface PanelProps {
   programId: string
   versions: CurriculumVersion[]
@@ -98,8 +103,11 @@ function VersionCard({
       else if (saved.status === 'approved') toast.success(format(copy.approved, { version: version.version }))
       else toast.success(format(copy.stepApproved, { step: next?.name ?? '' }))
       await onChanged()
-    } catch {
-      toast.error(dict.academics.failed)
+    } catch (failure) {
+      if (changedElsewhere(failure)) {
+        toast.error(format(copy.changedElsewhere, { version: version.version }))
+        await onChanged()
+      } else toast.error(dict.academics.failed)
     } finally {
       setBusy(false)
     }
@@ -221,6 +229,12 @@ function CurriculumDialog({
       await onChanged()
       onClose()
     } catch (failure) {
+      if (version && changedElsewhere(failure)) {
+        toast.error(format(copy.changedElsewhere, { version: version.version }))
+        await onChanged()
+        onClose()
+        return
+      }
       setError(failure instanceof ApiError && failure.code === 'curriculum_version_exists' ? form.exists : dict.academics.failed)
     } finally {
       setSubmitting(false)
@@ -235,7 +249,13 @@ function CurriculumDialog({
       toast.success(format(copy.deleted, { version: version.version }))
       await onChanged()
       onClose()
-    } catch {
+    } catch (failure) {
+      if (changedElsewhere(failure)) {
+        toast.error(format(copy.changedElsewhere, { version: version.version }))
+        await onChanged()
+        onClose()
+        return
+      }
       setError(dict.academics.failed)
       setSubmitting(false)
     }
@@ -358,7 +378,13 @@ function ReturnDialog({
       toast.success(format(copy.returnedToast, { version: version.version }))
       await onChanged()
       onClose()
-    } catch {
+    } catch (failure) {
+      if (changedElsewhere(failure)) {
+        toast.error(format(copy.changedElsewhere, { version: version.version }))
+        await onChanged()
+        onClose()
+        return
+      }
       toast.error(dict.academics.failed)
       setSubmitting(false)
     }
