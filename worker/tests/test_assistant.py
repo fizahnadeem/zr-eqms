@@ -258,3 +258,15 @@ async def test_a_typed_question_is_stripped_of_identifiers_before_embedding_and_
     assert len(seen) == 2
     for text in seen:
         assert "4210399887" not in text and "sara.ali@uni.example.edu" not in text and "5512 3456" not in text
+
+
+# --- QA pass (phase 11): bug #7, fixed in phase-11-qa-backend ---
+
+
+async def test_arabic_digits_for_the_given_figures_are_not_invented_numbers() -> None:
+    facts = "CLO1 attained 78% against a target of 70%."
+    arabic = DraftText(text="حققت CLO1 نسبة ٧٨٪ مقابل هدف ٧٠٪.")
+    outcome = await assist.draft_course_report(_fixed(arabic), facts, "ar")
+    assert outcome.status == "drafted"
+    still_invented = await assist.draft_course_report(_fixed(DraftText(text="حققت CLO1 نسبة ٨٠٪.")), facts, "ar")
+    assert still_invented.status == "rejected"

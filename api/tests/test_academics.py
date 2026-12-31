@@ -3,6 +3,7 @@ early warnings from marks, with permissions, plan gate, tenant isolation and del
 
 from typing import Any
 
+import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -285,3 +286,46 @@ async def test_academics_come_with_the_outcomes_plans(world: World) -> None:
         response = await client.get(path)
         assert response.status_code == 402 and response.json() == {"error": "plan_required"}, path
     await client.aclose()
+
+
+# --- QA pass (phase 11): known bugs, each shown by a strict xfail until the product is fixed ---
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="QA bug: fallingMarks compares terms in course import order (services/academics.py _warnings), while the "
+    "outcomes trend orders dated terms by start date since phase 11; with dated terms the flag points the wrong way",
+)
+async def test_falling_marks_follow_the_term_dates(world: World) -> None:
+    program = await program_with_marks(world)
+    admin, h = await signed_in(world, "a-admin")
+    # The Spring offering ran first: S03 went from 43.3 (Spring) to 56.7 (Fall), which is rising, not falling.
+    for name, starts in (("2025-26 Spring", "2025-01-15"), ("2025-26 Fall", "2025-09-01")):
+        await ok(await admin.put(f"/v1/terms/{name}", json={"startsOn": starts}, headers=h))
+    detail = await ok(await admin.get(f"/v1/programs/{program['id']}"))
+    assert [p["term"] for p in detail["trend"]] == ["2025-26 Spring", "2025-26 Fall"]  # the trend follows the dates
+    base = f"/v1/programs/{program['id']}/early-warnings"
+    s03 = await ok(await admin.post(f"{base}/lookup", json={"studentId": "S03"}, headers=h))
+    assert [t["term"] for t in s03["terms"]] == ["2025-26 Spring", "2025-26 Fall"]
+    assert "fallingMarks" not in s03["flags"]
+    await admin.aclose()
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="QA bug: lowAttendance compares the attendance rounded to one decimal with 75 (services/academics.py), so "
+    "500 of 667 sessions (74.96%) shows as 75.0 and is not flagged; every other threshold uses the exact value",
+)
+async def test_attendance_just_below_75_percent_is_flagged(world: World) -> None:
+    program = await program_with_marks(world)
+    admin, h = await signed_in(world, "a-admin")
+    cs101 = course(program, "CS101")["id"]
+    csv = "student_id,sessions,attended\nS01,667,500\n"
+    assert (await ok(await admin.post(f"/v1/courses/{cs101}/attendance", json={"csv": csv}, headers=h), 201)) == {
+        "rows": 1
+    }
+    base = f"/v1/programs/{program['id']}/early-warnings"
+    s01 = await ok(await admin.post(f"{base}/lookup", json={"studentId": "S01"}, headers=h))
+    assert 500 / 667 * 100 < 75
+    assert "lowAttendance" in s01["flags"]
+    await admin.aclose()

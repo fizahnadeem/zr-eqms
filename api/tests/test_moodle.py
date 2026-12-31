@@ -300,3 +300,51 @@ async def test_moodle_connection_sync_attendance_and_early_warnings(world: World
     assert await owner_rows("SELECT 1 FROM lms_activity WHERE course_id = :c", c=cs101) == []
     for client in (admin, faculty):
         await client.aclose()
+
+
+# --- QA pass (phase 11): known bugs, each shown by a strict xfail until the product is fixed ---
+
+
+async def _connected_and_synced(world: World) -> tuple[dict[str, Any], str, httpx.AsyncClient, dict[str, str]]:
+    program = await program_with_marks(world)
+    cs101 = course(program, "CS101")["id"]
+    admin, headers = await signed_in(world, "a-admin")
+    await ok(await admin.put("/v1/integrations/moodle", json={"baseUrl": BASE, "token": TOKEN}, headers=headers))
+    await ok(await admin.put(f"/v1/courses/{cs101}/moodle", json={"shortName": "CS101-F25"}, headers=headers))
+    assert (await ok(await admin.post(f"/v1/courses/{cs101}/moodle/sync", headers=headers)))["status"] == "ok"
+    return program, cs101, admin, headers
+
+
+@needs_database
+@pytest.mark.xfail(
+    strict=True,
+    reason="QA bug: Disconnect removes the course links but keeps lms_activity (services/moodle.py delete_connection), "
+    "unlike Unlink; the 'No Moodle activity' flag then stays on students for good and can no longer be cleared",
+)
+async def test_disconnecting_moodle_clears_its_activity_signals(world: World, fake: FakeMoodle) -> None:
+    program, cs101, admin, headers = await _connected_and_synced(world)
+    base = f"/v1/programs/{program['id']}/early-warnings/lookup"
+    before = await ok(await admin.post(base, json={"studentId": "S02"}, headers=headers))
+    assert "inactive" in before["flags"]
+    assert (await admin.delete("/v1/integrations/moodle", headers=headers)).status_code == 204
+    assert await owner_rows("SELECT 1 FROM lms_activity WHERE course_id = :c", c=cs101) == []
+    after = await ok(await admin.post(base, json={"studentId": "S02"}, headers=headers))
+    assert "inactive" not in after["flags"]
+    await admin.aclose()
+
+
+@needs_database
+@pytest.mark.xfail(
+    strict=True,
+    reason="QA bug: the nightly Moodle sync ignores the plan (services/moodle.py nightly); a university moved to "
+    "Basic, which has no outcomes module, keeps having its marks pulled and replaced every night",
+)
+async def test_nightly_sync_skips_universities_without_the_outcomes_plan(world: World, fake: FakeMoodle) -> None:
+    _, cs101, admin, _ = await _connected_and_synced(world)
+    await world.set_plan("a", "basic")
+    before = len(await owner_rows("SELECT 1 FROM moodle_sync_runs WHERE course_id = :c", c=cs101))
+    fake.calls.clear()
+    await moodle.nightly()
+    after = len(await owner_rows("SELECT 1 FROM moodle_sync_runs WHERE course_id = :c", c=cs101))
+    assert after == before and "gradereport_user_get_grade_items" not in fake.calls
+    await admin.aclose()

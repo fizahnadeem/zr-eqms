@@ -1,5 +1,7 @@
 """Rule 3.6 required test: quote verification. Mirrors frontend/tests/unit/accreditation.spec.ts."""
 
+import pytest
+
 from worker.llm.schemas import CriterionVerdict
 from worker.llm.verify import checked_verdict, verify_quote
 
@@ -34,3 +36,19 @@ def test_verified_verdict_keeps_its_status() -> None:
     verdict = CriterionVerdict(status="partial", quote="It was published in October.", rationale="r", confidence=0.7)
     checked, verified = checked_verdict(verdict, SOURCE)
     assert (checked.status, verified) == ("partial", True)
+
+
+# --- QA pass (phase 11): known bugs, each shown by a strict xfail until the product is fixed ---
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="QA bug: verify_quote is a raw substring test (worker/worker/llm/verify.py), so a one-letter quote or a "
+    "fragment cut mid-word counts as a word-for-word quote and a 'met' verdict keeps its status",
+)
+def test_fragments_and_single_letters_are_not_word_for_word_quotes() -> None:
+    assert not verify_quote("e", SOURCE)
+    assert not verify_quote("oard approved the pl", SOURCE)
+    verdict = CriterionVerdict(status="met", quote="a", rationale="r", confidence=0.9)
+    checked, verified = checked_verdict(verdict, SOURCE)
+    assert (checked.status, verified) == ("unclear", False)
