@@ -44,3 +44,6 @@ Cards outside the plan are left out (trend and comparison need `outcomes`; audit
 ## Known limits and next steps
 - Terms are listed in the order the programmes list them until term dates exist (phase 11, slice 5).
 - Readiness counts every active framework; there is no per-campus or per-cycle filter.
+
+## QA and security review fixes (phase 11, migration 0023)
+- The digest's number check compares against the signals' counts only: numbers inside the signal labels ("score 15 or more", "within 30 days") are refused, record codes must be ones listed, and Eastern Arabic digits are compared as 0-9 (also in course-report narratives). Tests: `worker/tests/test_assistant.py`.

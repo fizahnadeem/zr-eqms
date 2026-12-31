@@ -6,7 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
-from app.core.errors import ApiError
+from app.core.errors import ApiError, rate_limited
 from app.core.permissions import Right
 from app.core.plans import Feature, has_feature
 from app.core.principal import Principal
@@ -31,7 +31,7 @@ Editor = Annotated[Principal, Depends(require(Right.EDIT))]
 
 def _limit(limiter: RateLimiter, principal: Principal) -> None:
     if not limiter.allow(f"assistant:{principal.user_id}", assistant_service.PER_HOUR, 3600):
-        raise ApiError(429, "rate_limited")
+        raise rate_limited(3600)
 
 
 @router.post("/ask", response_model=AssistantReply, response_model_by_alias=True)

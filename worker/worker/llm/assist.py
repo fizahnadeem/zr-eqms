@@ -151,8 +151,36 @@ async def draft_digest(
     facts: str,
     locale: Locale,
 ) -> Outcome:
-    """The dashboard digest: the same number check as a course narrative, over the dashboard's signals."""
-    return await _figures_only(call, DIGEST_INSTRUCTIONS, facts, locale)
+    """The dashboard digest: every number must be one of the signals' counts. Numbers inside the signals' labels
+    (such as "score 15 or more") are not figures the digest may state, and record codes it names must be among
+    those listed (an invented code is refused like an invented number)."""
+    counts, codes = digest_figures(facts)
+    return await _figures_only(call, DIGEST_INSTRUCTIONS, facts, locale, allowed=counts, codes=codes)
+
+
+# One signal line from app/services/insights.py facts(): "<label>: <count>[ (<code>, <code>)]. Severity: <level>."
+_SIGNAL = re.compile(r"^.*?: (?P<count>\d+)(?: \((?P<codes>[^()]*)\))?\.(?: Severity: \w+\.)?$")
+# Eastern Arabic (U+0660-0669) and extended (Persian, U+06F0-06F9) digits, and the Arabic decimal separator.
+_DIGITS = str.maketrans(
+    "".join(chr(c) for c in [*range(0x0660, 0x066A), *range(0x06F0, 0x06FA), 0x066B]), "01234567890123456789."
+)
+
+
+def normalise_digits(text: str) -> str:
+    return text.translate(_DIGITS)
+
+
+def digest_figures(facts: str) -> tuple[set[str], list[str]]:
+    """(the counts, the record codes) of the signal lines; a line not in the expected form gives neither."""
+    counts: set[str] = set()
+    codes: list[str] = []
+    for line in normalise_digits(facts).splitlines():
+        match = _SIGNAL.match(line.strip())
+        if match is None:
+            continue
+        counts.add(match.group("count"))
+        codes += [code.strip() for code in (match.group("codes") or "").split(",") if code.strip()]
+    return counts, codes
 
 
 async def _figures_only(
@@ -160,7 +188,11 @@ async def _figures_only(
     instructions: str,
     facts: str,
     locale: Locale,
+    allowed: set[str] | None = None,
+    codes: Sequence[str] = (),
 ) -> Outcome:
+    """allowed: the numbers the text may use (default: every number in the facts). codes: record codes the text
+    may name; they are taken out before the numbers are compared."""
     request = LlmRequest(
         task="draft",
         instructions=instructions.format(language=LANGUAGE[locale]),
@@ -170,8 +202,12 @@ async def _figures_only(
     )
     result = await call(request)
     tokens = (result.input_tokens, result.output_tokens)
-    given = set(_NUMBER.findall(facts))
-    invented = [n for n in _NUMBER.findall(result.data.text) if n not in given]
+    given = allowed if allowed is not None else set(_NUMBER.findall(normalise_digits(facts)))
+    # Digits written in Arabic script are the same numbers: compared after turning them into 0-9.
+    checked = normalise_digits(result.data.text)
+    for code in sorted(codes, key=len, reverse=True):
+        checked = re.sub(rf"(?<![\w-]){re.escape(code)}(?![\w-])", " ", checked)
+    invented = [n for n in _NUMBER.findall(checked) if n not in given]
     if invented:
         return Outcome("rejected", dropped=len(invented), model=result.model, tokens=tokens)
     return Outcome("drafted", result.data.text.strip(), (), 0, result.model, tokens)

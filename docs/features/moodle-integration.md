@@ -51,3 +51,12 @@ Each graded item in Moodle gets an **ID number** `ASSESSMENT-CLO`, for example `
 - Moodle's attendance plugin is not read; attendance comes from the CSV.
 - Moodle only returns `idnumber` to a token whose user may see it; otherwise choose username as the student number field.
 - Grades are pulled for one course at a time; a very large course (thousands of students) may need the XML export.
+
+## QA and security review fixes (phase 11, migration 0023)
+- Only enrolled users with a student role count: the connector asks Moodle for `roles` and keeps users whose role short name is in `MOODLE_STUDENT_ROLES` (default `student`). Teachers, assistants and managers are never marks or activity.
+- A pull replaces only marks that came from Moodle (`mark_imports.source` `moodle-api`, `moodle-nightly`, `moodle-xml`); CSV marks are never removed by it, and a Moodle mark for the same student, assessment and CLO as a CSV mark is left out (the person's file wins). A CSV import still replaces every mark of the course.
+- After the fetch, a sync takes a per-course advisory lock (`marks.lock_course`, also taken by every marks import and by course-file approval) and checks the approval again: a file approved during the fetch keeps its marks, and the run is failed with `course_file_locked`. Two pulls at once go one after the other; a leftover conflict is `409 sync_in_progress`.
+- Last access is refreshed by every sync, also for an approved file, and disconnecting deletes every `lms_activity` row, so no "inactive" flag outlives its source.
+- Linking a course needs the Review right or a whole-university role (Faculty get 403), and one EQMS course per Moodle course (`409 moodle_course_already_linked`; unique in the database).
+- A stored token that no longer decrypts is `409 moodle_token_unreadable` (save the token again), never a 500.
+- Tests: `api/tests/test_review_fixes.py` (teachers, approval race, two pulls, CSV marks, link rights and uniqueness, unreadable token), `api/tests/test_moodle.py` (teacher in the fake site, CSV marks kept, activity removed on disconnect).

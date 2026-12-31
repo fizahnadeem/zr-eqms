@@ -33,6 +33,7 @@ from worker.llm import assist, vectors
 from worker.llm.pipeline import criterion_text
 from worker.llm.provider import LlmProvider, LlmRequest, LlmResult, OutputT, Passage, ProviderError
 from worker.llm.usage import embed_and_record, generate_and_record
+from worker.parsing.text import redact
 
 logger = logging.getLogger("eqms.worker.assistant")
 
@@ -157,6 +158,9 @@ async def run(ctx: JobContext, message: dict[str, Any]) -> dict[str, Any]:
 
     kind, locale, text = message["kind"], message["locale"], message["text"]
     if kind == "ask":
+        # A typed question is untrusted text like a document: identifiers are stripped before it is embedded or
+        # shown to the model (rule 3.5). The other kinds carry figures and signals built by the API.
+        text, _ = redact(text)
         outcome = await assist.answer(call, text, await _question_passages(ctx, text, message["programs"]), locale)
     elif kind == "selfStudy":
         found = await _criterion_passages(ctx, message["target"], message["programs"])

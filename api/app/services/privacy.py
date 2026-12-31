@@ -54,6 +54,10 @@ async def erase_me(
         "UPDATE mark_imports SET imported_by_label = :label WHERE imported_by = :id",
         "UPDATE course_file_items SET done_by_label = :label WHERE done_by = :id",
         "UPDATE course_files SET approved_by_label = :label WHERE approved_by = :id",
+        # QA review (migration 0023): who reopened a file, and the instructor name copied onto their courses. Both
+        # must run before erase_user(), whose ON DELETE SET NULL clears the account columns they match on.
+        "UPDATE course_files SET reopened_by_label = :label WHERE reopened_by = :id",
+        "UPDATE courses SET instructor = :label WHERE instructor_id = :id",
         # Phase 8 (migration 0008): self-study, KPI values, findings, actions and the closing-the-loop history.
         "UPDATE self_study_sections SET updated_by_label = :label WHERE updated_by = :id",
         "UPDATE self_study_sections SET approved_by_label = :label WHERE approved_by = :id",

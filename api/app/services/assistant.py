@@ -21,14 +21,30 @@ REQUEST_CHANNEL = "assistant_request"
 TIMEOUT_SECONDS = 45.0
 # Per person per hour (each call is a model call): generous for a working session, a brake on loops and scripts.
 PER_HOUR = 30
+# The worker's limits (worker/worker/assistant.py MAX_TEXT) and Postgres's: a NOTIFY payload must be under 8000 bytes.
+MAX_TEXT = 4000
+PAYLOAD_LIMIT = 8000
 
 
 def _libpq(url: str) -> str:
     return url.replace("postgresql+psycopg://", "postgresql://", 1)
 
 
+def request_payload(request_id: str, message: dict[str, Any]) -> str:
+    """The NOTIFY payload, checked before it is sent: the worker refuses text over MAX_TEXT characters (and would
+    never answer), and Postgres refuses a payload of PAYLOAD_LIMIT bytes or more. Either is 422 request_too_large.
+    UTF-8 as is (ensure_ascii=False): Arabic escaped as \\uXXXX would take three times the room."""
+    if len(str(message.get("text", "")).strip()) > MAX_TEXT:
+        raise ApiError(422, "request_too_large", ["text"])
+    payload = json.dumps({"id": request_id, **message}, ensure_ascii=False)
+    if len(payload.encode()) >= PAYLOAD_LIMIT:
+        raise ApiError(422, "request_too_large", ["text"])
+    return payload
+
+
 async def _exchange(message: dict[str, Any]) -> dict[str, Any]:
     request_id = uuid.uuid4().hex
+    payload = request_payload(request_id, message)
     url = _libpq(get_settings().database_url)
     try:
         async with (
@@ -36,7 +52,7 @@ async def _exchange(message: dict[str, Any]) -> dict[str, Any]:
             await psycopg.AsyncConnection.connect(url, autocommit=True) as conn,
         ):
             await conn.execute(f'LISTEN "assistant_{request_id}"')
-            await conn.execute("SELECT pg_notify(%s, %s)", (REQUEST_CHANNEL, json.dumps({"id": request_id, **message})))
+            await conn.execute("SELECT pg_notify(%s, %s)", (REQUEST_CHANNEL, payload))
             got: dict[int, str] = {}
             async for note in conn.notifies():
                 part = json.loads(note.payload)
@@ -45,6 +61,9 @@ async def _exchange(message: dict[str, Any]) -> dict[str, Any]:
                     break
     except TimeoutError:
         raise ApiError(504, "assistant_timeout") from None
+    except psycopg.Error:
+        # The database refused the connection or the NOTIFY: nothing reached the worker. The type only is logged.
+        raise ApiError(502, "assistant_failed") from None
     return dict(json.loads("".join(got[i] for i in sorted(got))))
 
 

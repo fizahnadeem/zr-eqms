@@ -23,6 +23,8 @@ from app.core.principal import Principal
 from app.models import Course, Document, Finding, Policy, Risk, WorkflowRun, WorkflowRunStep, WorkflowTemplate
 from app.schemas.workflows import DecisionIn, RunIn, RunOut, RunStepOut, StepIn, TemplateIn, TemplateOut
 from app.services import audit
+from app.services import scope as scope_service
+from app.services.scope import Scope
 from app.services.sequence import lock_sequence
 
 CODE_COLUMNS: dict[str, Any] = {
@@ -120,7 +122,23 @@ async def save_template(
 # Runs
 
 
-def _run_out(run: WorkflowRun, steps: list[WorkflowRunStep], principal: Principal) -> RunOut:
+def in_scope(scope: Scope, target_type: str, program_id: uuid.UUID | None, course_id: uuid.UUID | None) -> bool:
+    """AUTH-2 for chains: whether the record a chain is about is in the person's scope. A course chain needs the
+    course (or, when the code names several offerings of one programme, the programme); a course chain whose code
+    spans programmes is for whole-university roles only. Evidence follows check_evidence: a programme's evidence
+    needs that programme among those the person sees. Records without a programme are university-wide."""
+    if scope.whole:
+        return True
+    if target_type == "course":
+        if course_id is not None:
+            return scope.changes_course(course_id)
+        return program_id is not None and scope.changes_program(program_id)
+    if target_type == "evidence" and program_id is not None:
+        return scope.sees_program(program_id)
+    return True
+
+
+def _run_out(run: WorkflowRun, steps: list[WorkflowRunStep], principal: Principal, scope: Scope) -> RunOut:
     current = next((s for s in steps if s.position == run.current_step), None)
     can_decide = (
         run.status == "running"
@@ -128,6 +146,7 @@ def _run_out(run: WorkflowRun, steps: list[WorkflowRunStep], principal: Principa
         and current.role == principal.role
         and run.started_by != principal.user_id
         and all(step.decided_by != principal.user_id for step in steps)
+        and in_scope(scope, run.target_type, run.program_id, run.course_id)
     )
     return RunOut(
         id=str(run.id),
@@ -179,13 +198,15 @@ async def list_runs(
         query = query.where(WorkflowRun.status == status)
     runs = list((await session.execute(query)).scalars())
     steps = await _steps(session, [r.id for r in runs])
-    result = [_run_out(r, steps[r.id], principal) for r in runs]
+    scope = await scope_service.load(session, principal)
+    result = [_run_out(r, steps[r.id], principal, scope) for r in runs]
     return [r for r in result if r.can_decide] if waiting else result
 
 
 async def one(session: AsyncSession, principal: Principal, run_id: uuid.UUID) -> RunOut:
     run = await _get_run(session, run_id)
-    return _run_out(run, (await _steps(session, [run.id]))[run.id], principal)
+    scope = await scope_service.load(session, principal)
+    return _run_out(run, (await _steps(session, [run.id]))[run.id], principal, scope)
 
 
 async def _get_run(session: AsyncSession, run_id: uuid.UUID, lock: bool = False) -> WorkflowRun:
@@ -203,6 +224,31 @@ async def _next_code(session: AsyncSession) -> str:
     return f"WF-{highest + 1:03d}"
 
 
+async def _target_scope(
+    session: AsyncSession, editor: Principal, target_type: str, code: str
+) -> tuple[uuid.UUID | None, uuid.UUID | None]:
+    """The programme and course of the record, fixed on the run (AUTH-2). The starter needs the record in scope
+    (404 not_found otherwise). A course code names one course per term: only the starter's own offerings count, and
+    the course is kept only when exactly one matches."""
+    scope = await scope_service.load(session, editor)
+    if target_type == "evidence":
+        document = (await session.execute(select(Document).where(func.upper(Document.code) == code))).scalars().first()
+        if document is None:
+            raise ApiError(404, "target_not_found")
+        scope.check_evidence(document)
+        return document.program_id, None
+    if target_type == "course":
+        rows = (
+            await session.execute(select(Course.id, Course.program_id).where(func.upper(Course.code) == code))
+        ).all()
+        mine = [(cid, pid) for cid, pid in rows if scope.changes_course(cid)]
+        if not mine:
+            raise scope_service.out_of_scope()
+        programs = {pid for _, pid in mine}
+        return (next(iter(programs)) if len(programs) == 1 else None), (mine[0][0] if len(mine) == 1 else None)
+    return None, None
+
+
 async def start(session: AsyncSession, editor: Principal, body: RunIn, now: datetime) -> uuid.UUID:
     template = await session.get(WorkflowTemplate, body.template_id)
     if template is None:
@@ -210,10 +256,13 @@ async def start(session: AsyncSession, editor: Principal, body: RunIn, now: date
     if not template.active:
         raise ApiError(409, "template_inactive")
     code = body.target_code.strip().upper()
+    program_id: uuid.UUID | None = None
+    course_id: uuid.UUID | None = None
     if template.target_type != "other":
         column = CODE_COLUMNS[template.target_type]
         if not code or await session.scalar(select(func.count()).where(func.upper(column) == code)) == 0:
             raise ApiError(404, "target_not_found")
+        program_id, course_id = await _target_scope(session, editor, template.target_type, code)
     run = WorkflowRun(
         university_id=editor.university_id,
         code=await _next_code(session),
@@ -227,6 +276,8 @@ async def start(session: AsyncSession, editor: Principal, body: RunIn, now: date
         started_by=editor.user_id,
         started_by_label=editor.name,
         started_at=now,
+        program_id=program_id,
+        course_id=course_id,
     )
     session.add(run)
     await session.flush()
@@ -261,6 +312,8 @@ async def decide(
         raise ApiError(409, "workflow_finished")
     steps = (await _steps(session, [run.id]))[run.id]
     current = next(s for s in steps if s.position == run.current_step)
+    if not in_scope(await scope_service.load(session, principal), run.target_type, run.program_id, run.course_id):
+        raise scope_service.out_of_scope()  # AUTH-2: as if the chain were not there
     if current.role != principal.role:
         raise ApiError(403, "not_your_step")
     if run.started_by == principal.user_id:

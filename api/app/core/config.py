@@ -77,6 +77,14 @@ class Settings(BaseSettings):
     sso_test_hosts: str = ""
     sso_test_ca_file: Path | None = None
 
+    # Moodle connector: the course role short names whose members count as students (marks and activity). Teachers,
+    # assistants and managers are never counted. Moodle's default student role is "student".
+    moodle_student_roles: str = "student"
+
+    @property
+    def moodle_student_role_set(self) -> frozenset[str]:
+        return frozenset(r.strip().lower() for r in self.moodle_student_roles.split(",") if r.strip())
+
     # Legal gate (requirements 1.6, phase 9). False: this installation holds synthetic data only, and no
     # university can be approved for real data. True only on an installation that passed the legal and residency
     # review; the API then refuses to start unless the settings below are those of a real site.

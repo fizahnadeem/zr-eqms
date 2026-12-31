@@ -55,6 +55,9 @@ class WorkflowRun(IdMixin, TenantMixin, Base):
     started_by_label: Mapped[str] = mapped_column(String(200))
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Migration 0023: the record's programme and course, fixed at start, for the scope check on decisions (AUTH-2).
+    program_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    course_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
 
 
 class WorkflowRunStep(TenantMixin, Base):

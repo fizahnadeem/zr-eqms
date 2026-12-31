@@ -53,3 +53,8 @@ Quality staff spend time finding which document says what. The assistant answers
 - The demo provider matches words, so it cannot answer across languages (English question, Arabic document). Gemini is expected to; measure it with the evaluation set before a pilot.
 - One API process: the rate limit is in memory, like sign-in (O-3).
 - No conversation memory: each question stands alone (nothing is stored).
+
+## QA and security review fixes (phase 11, migration 0023)
+- A typed question is stripped of identifiers (`parsing/text.redact`: emails, phone and ID numbers, titled names) in the worker before it is embedded or sent to the model (rule 3.5).
+- The API sends the request as UTF-8 (`ensure_ascii=False`) and refuses text over 4,000 characters or a payload of 8,000 bytes or more with `422 request_too_large`, instead of a request the worker would drop (a 504). A database failure on the way is `502 assistant_failed`. A 429 carries `Retry-After`.
+- Tests: `worker/tests/test_assistant.py` (redaction before embedding and generation), `api/tests/test_review_fixes.py` (payload, 502).

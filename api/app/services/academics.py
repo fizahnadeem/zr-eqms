@@ -163,8 +163,10 @@ async def list_curriculum(session: AsyncSession, program_id: uuid.UUID, today: d
     return [_curriculum_out(v, steps[v.id], v.id == current_id) for v in versions]
 
 
-async def _version(session: AsyncSession, version_id: uuid.UUID) -> CurriculumVersion:
-    version = await session.get(CurriculumVersion, version_id)
+async def _version(session: AsyncSession, version_id: uuid.UUID, lock: bool = False) -> CurriculumVersion:
+    """lock: every change holds the version's row (like workflows._get_run), so two people acting at once are
+    taken one after the other and the second sees the first's result (for example 409 curriculum_not_submitted)."""
+    version = await session.get(CurriculumVersion, version_id, with_for_update=lock)
     if version is None:
         raise ApiError(404, "curriculum_not_found")
     return version
@@ -214,7 +216,7 @@ async def create_curriculum(
 async def update_curriculum(
     session: AsyncSession, editor: Principal, version_id: uuid.UUID, body: CurriculumIn
 ) -> CurriculumVersion:
-    version = await _version(session, version_id)
+    version = await _version(session, version_id, lock=True)
     if version.status != "draft":
         raise ApiError(409, "curriculum_not_draft")
     if await _version_taken(session, version.program_id, body.version, version.id):
@@ -227,7 +229,7 @@ async def update_curriculum(
 
 
 async def delete_curriculum(session: AsyncSession, editor: Principal, version_id: uuid.UUID) -> None:
-    version = await _version(session, version_id)
+    version = await _version(session, version_id, lock=True)
     if version.status != "draft":
         raise ApiError(409, "curriculum_not_draft")
     await _audit(session, editor, "curriculumDeleted", "curriculum", version.id, {"version": version.version})
@@ -237,7 +239,7 @@ async def delete_curriculum(session: AsyncSession, editor: Principal, version_id
 async def submit_curriculum(
     session: AsyncSession, editor: Principal, version_id: uuid.UUID, now: datetime
 ) -> CurriculumVersion:
-    version = await _version(session, version_id)
+    version = await _version(session, version_id, lock=True)
     if version.status != "draft":
         raise ApiError(409, "curriculum_not_draft")
     version.status, version.submitted_at, version.return_note = "submitted", now, None
@@ -248,10 +250,14 @@ async def submit_curriculum(
 async def approve_step(
     session: AsyncSession, approver: Principal, version_id: uuid.UUID, now: datetime
 ) -> CurriculumVersion:
-    version = await _version(session, version_id)
+    version = await _version(session, version_id, lock=True)
     if version.status != "submitted":
         raise ApiError(409, "curriculum_not_submitted")
+    if version.created_by == approver.user_id:
+        raise ApiError(409, "own_curriculum")  # separation of duties, as with workflows (own_workflow)
     steps = await _steps(session, version.id)
+    if any(step.done_by == approver.user_id for step in steps):
+        raise ApiError(409, "already_decided")  # one person decides one step of a version
     pending = [step for step in steps if step.done_at is None]
     step = pending[0]  # a submitted version always has a step left: the last one approves it
     step.done_by, step.done_by_label, step.done_at = approver.user_id, approver.name, now
@@ -272,7 +278,7 @@ async def approve_step(
 async def return_curriculum(
     session: AsyncSession, approver: Principal, version_id: uuid.UUID, note: str
 ) -> CurriculumVersion:
-    version = await _version(session, version_id)
+    version = await _version(session, version_id, lock=True)
     if version.status != "submitted":
         raise ApiError(409, "curriculum_not_submitted")
     for step in await _steps(session, version.id):

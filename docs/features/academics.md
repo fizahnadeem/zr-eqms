@@ -79,3 +79,8 @@ Curriculum versions, the question bank, rubrics and early warnings follow the pr
 - No curriculum document upload or comparison between versions; the "changes" text describes them. Course lists per version are not tracked.
 - Questions cannot yet be assembled into an exam paper; rubric scores are not recorded per student.
 - Workload uses self-reported teaching hours, not timetables.
+
+## QA and security review fixes (phase 11, migration 0023)
+- Curriculum changes (update, delete, submit, approve a step, return) hold the version's row (`SELECT … FOR UPDATE`), so two people acting at once are taken one after the other.
+- Separation of duties: the version's author cannot approve its steps (`409 own_curriculum`), and one person decides one step of a version (`409 already_decided`). A three-step chain therefore needs three approvers (QA Director or Dean).
+- Tests: `api/tests/test_academics.py` (three approvers, already_decided), `api/tests/test_review_fixes.py` (own version, two approvals of the last step at once).

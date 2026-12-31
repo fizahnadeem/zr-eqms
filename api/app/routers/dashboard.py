@@ -6,7 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
-from app.core.errors import ApiError
+from app.core.errors import ApiError, rate_limited
 from app.core.permissions import Right
 from app.core.plans import Feature
 from app.core.ratelimit import RateLimiter
@@ -50,7 +50,7 @@ async def digest(body: DigestIn, principal: CurrentPrincipal, current: Now, limi
     if not found:
         raise ApiError(409, "no_insights")
     if not limiter.allow(f"assistant:{principal.user_id}", assistant_service.PER_HOUR, 3600):
-        raise ApiError(429, "rate_limited")
+        raise rate_limited(3600)
     reply = await assistant_service.ask(
         principal.university_id, "digest", body.locale, insights_service.facts(found), programs=None
     )

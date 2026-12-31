@@ -202,3 +202,52 @@ async def test_evaluation_set_safety_rows_hold_with_the_demo_provider() -> None:
     assert {r.language for r in results} == {"en", "ar"}
     drafts = await evalset.run_drafts(demo)
     assert all(ok for case_id, _, ok, _ in drafts if "report" in case_id)
+
+
+async def test_digest_numbers_are_the_signal_counts_in_any_script() -> None:
+    """QA review: numbers inside the signals' labels ("score 15 or more", "within 30 days") are not figures the
+    digest may state; Eastern Arabic digits are the same numbers; record codes must be ones listed."""
+    signals = (
+        "Open risks in the critical band (score 15 or more): 2 (R-001, R-004). Severity: high.\n"
+        "Evidence documents expiring within 30 days: 1 (EV-007). Severity: medium."
+    )
+    good = await assist.draft_digest(
+        _fixed(DraftText(text="2 critical risks (R-001, R-004); 1 expiring.")), signals, "en"
+    )
+    assert good.status == "drafted"
+    label = await assist.draft_digest(_fixed(DraftText(text="Risks scoring 15 need attention.")), signals, "en")
+    assert label.status == "rejected"
+    thirty = await assist.draft_digest(_fixed(DraftText(text="30 documents expire.")), signals, "en")
+    assert thirty.status == "rejected"
+    arabic = await assist.draft_digest(_fixed(DraftText(text="٣ مخاطر حرجة.")), signals, "ar")
+    assert arabic.status == "rejected"  # ٣ is 3, which is not a count
+    arabic_ok = await assist.draft_digest(_fixed(DraftText(text="مخاطران حرجتان: ٢ (R-001).")), signals, "ar")
+    assert arabic_ok.status == "drafted"
+    invented_code = await assist.draft_digest(_fixed(DraftText(text="2 risks, R-009 first.")), signals, "en")
+    assert invented_code.status == "rejected"
+    report = await assist.draft_course_report(_fixed(DraftText(text="CLO1 بلغ ٨٠٪.")), "CLO1 attained 78%.", "ar")
+    assert report.status == "rejected"  # Arabic digits no longer slip past the course-report check
+
+
+async def test_a_typed_question_is_stripped_of_identifiers_before_embedding_and_the_model(monkeypatch: Any) -> None:
+    """Security review M2 (rule 3.5): an ID, an email and a phone number in the question never reach the provider."""
+    seen: list[str] = []
+
+    async def passages(ctx: Any, question: str, programs: Any) -> list[Passage]:
+        seen.append(question)  # what is embedded
+        return list(PASSAGES)
+
+    async def generate(conn: Any, provider: Any, request: Any, **_: Any) -> Any:
+        seen.append(request.question)  # what the model sees
+        return LlmResult(
+            data=AssistantAnswer(answer="", citations=[]), model="fixed", input_tokens=1, output_tokens=1, latency_ms=1
+        )
+
+    monkeypatch.setattr(assistant, "_question_passages", passages)
+    monkeypatch.setattr(assistant, "generate_and_record", generate)
+    ctx: Any = type("Ctx", (), {"conn": None, "provider": None, "university_id": uuid.uuid4()})()
+    question = "Is student 4210399887 on the list? Ask sara.ali@uni.example.edu or call +974 5512 3456."
+    await assistant.run(ctx, {"kind": "ask", "locale": "en", "text": question, "programs": None})
+    assert len(seen) == 2
+    for text in seen:
+        assert "4210399887" not in text and "sara.ali@uni.example.edu" not in text and "5512 3456" not in text

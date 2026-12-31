@@ -43,6 +43,9 @@ $Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $Vm = Join-Path $Root 'deploy\vm'
 $EnvFile = Join-Path $Vm '.env'
 $Url = 'https://eqms.localhost:8443'
+# The local layout answers this computer only: Caddy's ports are bound to the loopback address (security review).
+# Docker Compose reads the variable from this environment, ahead of deploy\vm\.env; the VM layout keeps 0.0.0.0.
+$env:CADDY_BIND_ADDRESS = '127.0.0.1'
 
 function Write-Step([string]$Text) { Write-Host "== $Text" -ForegroundColor Cyan }
 

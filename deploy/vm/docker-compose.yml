@@ -34,9 +34,10 @@ services:
     logging: *logging
     mem_limit: 128m
     ports:
-      - "${HTTP_PORT:-80}:80"
-      - "${HTTPS_PORT:-443}:443"
-      - "${HTTPS_PORT:-443}:443/udp"
+      # CADDY_BIND_ADDRESS: 127.0.0.1 in the local layout (deploy/local/eqms.ps1), so only this computer reaches it.
+      - "${CADDY_BIND_ADDRESS:-0.0.0.0}:${HTTP_PORT:-80}:80"
+      - "${CADDY_BIND_ADDRESS:-0.0.0.0}:${HTTPS_PORT:-443}:443"
+      - "${CADDY_BIND_ADDRESS:-0.0.0.0}:${HTTPS_PORT:-443}:443/udp"
     environment:
       EQMS_HOST: ${EQMS_HOST:?set EQMS_HOST in .env}
     volumes:
@@ -220,6 +221,9 @@ services:
       - log_statement=none
       - -c
       - log_min_error_statement=panic
+      # Error reports without DETAIL lines, which quote the values of a refused row (for example a duplicate email).
+      - -c
+      - log_error_verbosity=terse
     volumes:
       - db-data:/var/lib/postgresql/data
       - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-init-roles.sh:ro

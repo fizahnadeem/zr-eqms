@@ -75,3 +75,8 @@
 - **Strategy, beyond goals** (built in phase 11 as goals measured by KPIs, above): objectives and initiatives under goals, a yearly review and plan approval are not built.
 - **Workflows, beyond sign-off chains** (chains built in phase 11, slice 9, above): email reminders and deadlines per step, parallel steps, and chains that lock or change the record they approve are not built.
 - **Regulator-layout reports**: generated documents (self-study, KPIs, attainment, findings, policies) as PDF or Word in each regulator's layout. The report builder (phase 11, [reports.md](reports.md)) covers ad hoc tables and CSV; formatted regulator reports wait until the owner has collected the regulators' official templates, and need a PDF or Word library (a new dependency, owner approval, rule 3.2.7).
+
+## QA and security review fixes (phase 11, migration 0023)
+- Strategy: `PUT /v1/governance/strategy/{id}` takes `updatedAt` (as read) and refuses a goal saved since with `409 goal_changed`; `ownerName: ""` without `ownerId` clears the owner.
+- Workflows (AUTH-2): a run stores the record's `program_id` and `course_id` at start (evidence: its programme; course: the starter's matching offerings). Starting needs the record in the starter's scope; deciding needs it in the decider's (`404 not_found` otherwise), and `canDecide` and the bell item are hidden. Evidence follows the evidence rule (programmes the person sees); a course needs the course (or the programme when the code names several of its offerings); a course code spanning programmes is decided by whole-university roles only. Records without a programme stay open to the step's role.
+- Tests: `api/tests/test_scoping.py` (workflow scope), `api/tests/test_review_fixes.py` (stale goal, empty owner).

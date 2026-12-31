@@ -154,3 +154,10 @@ Rights say *what* a person may do; scope says *where*. The API checks both (`api
 - The rate limiter is in memory, so it resets when the API restarts (security review O-3). That is fine for one API process. Move it to Postgres or Redis before running several.
 - Time-limited access is set in Administration since phase 9 (External Reviewers always have an end date; reminders 7 days before). See [pilot.md](pilot.md).
 - Fixed in phase 11: expired `login_tokens` and `user_sessions` (and the Super Admin ones) are purged daily, a day after they end (`python -m app.cli purge-sign-ins`, in `scripts/reminders.sh`).
+
+## QA and security review fixes (phase 11, migration 0023)
+- Quick sign-in also needs the caller to be this computer: the address Caddy saw must be loopback or a Docker private range (10/8, 172.16/12, 192.168/16, fc00::/7); anything else is 404. The local layout binds Caddy to 127.0.0.1 (`CADDY_BIND_ADDRESS`, set by `deploy/local/eqms.ps1`; the VM keeps 0.0.0.0).
+- Every 429 carries `Retry-After` (seconds, the limit's window).
+- Inviting checks whether the email exists (in any university, through the sign-in role) before inserting, so the address never appears in a database error; the answer stays `409 email_unavailable`.
+- Logs: the API's database engines use `hide_parameters`; uvicorn's loggers go through the JSON handler, which drops tracebacks and exception text (type name only, `error_type`); the worker does the same and replaces asyncio's exception handler. Postgres runs with `log_error_verbosity=terse` (no DETAIL lines with row values).
+- Tests: `api/tests/test_review_fixes.py` (dev sign-in caller, Retry-After, logs, hidden parameters), `worker/tests/test_logging.py`.

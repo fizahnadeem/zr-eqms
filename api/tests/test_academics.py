@@ -77,8 +77,17 @@ async def test_curriculum_versions_go_through_their_steps(world: World) -> None:
     assert not any(s["done"] for s in returned["steps"])
 
     await ok(await coordinator.post(f"{path}/submit", headers=coord_h))
-    for _ in range(3):
-        final = await ok(await admin.post(f"{path}/approve-step", headers=admin_h))
+    # Separation of duties (QA review, phase 11): one person decides one step of a version, so three steps need three
+    # approvers. Two more QA Directors stand in for the department and council chairs.
+    for key in ("a-faculty", "a-suspended"):
+        await owner_exec("UPDATE users SET role = 'qaDirector', status = 'active' WHERE id = :u", u=world.users[key])
+    await ok(await admin.post(f"{path}/approve-step", headers=admin_h))
+    again = await admin.post(f"{path}/approve-step", headers=admin_h)
+    assert again.status_code == 409 and again.json() == {"error": "already_decided"}
+    for key in ("a-faculty", "a-suspended"):
+        other, other_h = await signed_in(world, key)
+        final = await ok(await other.post(f"{path}/approve-step", headers=other_h))
+        await other.aclose()
     assert final["status"] == "approved" and final["current"] and final["approvedAt"]
     assert (await admin.post(f"{path}/approve-step", headers=admin_h)).status_code == 409
     assert (await coordinator.delete(path, headers=coord_h)).status_code == 409

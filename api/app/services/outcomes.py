@@ -335,6 +335,11 @@ async def set_mapping(
     course = await session.get(Course, clo.course_id) if clo else None
     if clo is None or plo is None or course is None or course.program_id != plo.program_id:
         raise ApiError(404, "outcome_not_found")
+    status = (
+        await session.execute(select(CourseFile.report_status).where(CourseFile.course_id == course.id))
+    ).scalar_one_or_none()
+    if status == "approved":
+        raise ApiError(409, "course_file_locked")  # as edit_clo: the mapping is part of the approved figures
     link = (
         await session.execute(select(CloPloLink).where(CloPloLink.clo_id == clo_id, CloPloLink.plo_id == plo_id))
     ).scalar_one_or_none()

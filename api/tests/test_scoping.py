@@ -277,3 +277,37 @@ async def test_scope_does_not_cross_universities(world: World) -> None:
     assert await ok(await other.get("/v1/colleges")) == []
     response = await other.put(f"/v1/courses/{s['p101']['id']}/instructor", json={"userId": None}, headers=h)
     assert response.status_code == 404
+
+
+async def test_workflow_steps_are_decided_and_started_only_in_scope(world: World) -> None:
+    """QA and security review (AUTH-2): a chain on programme P's evidence is invisible to the bell of a coordinator
+    of programme Q, cannot be decided by them (404) and cannot be started by them (404); in scope it works."""
+    s = await setting(world)
+    admin, ah = await signed_in(world, "a-admin")
+    template = {
+        "name": "Programme sign-off",
+        "targetType": "evidence",
+        "steps": [{"name": "PC", "role": "programCoordinator"}],
+    }
+    created = await ok(await admin.post("/v1/governance/workflows/templates", json=template, headers=ah), 201)
+    start = {"templateId": created[0]["id"], "targetCode": s["evidence"], "title": "P minutes"}
+    run = await ok(await admin.post("/v1/governance/workflows/runs", json=start, headers=ah), 201)
+    q_evidence = (await upload(admin, ah, s["q"]["id"])).json()["id"]
+    q_run = await ok(
+        await admin.post("/v1/governance/workflows/runs", json={**start, "targetCode": q_evidence}, headers=ah), 201
+    )
+
+    coordinator, h = await signed_in(world, "a-coordinator")
+    listed = {r["code"]: r["canDecide"] for r in await ok(await coordinator.get("/v1/governance/workflows/runs"))}
+    assert listed == {run["code"]: False, q_run["code"]: True}
+    bell = [n["code"] for n in await ok(await coordinator.get("/v1/notifications")) if n["kind"] == "workflowWaiting"]
+    assert bell == [q_run["code"]]
+    url = "/v1/governance/workflows/runs/{}/decision"
+    decided = await coordinator.post(url.format(run["id"]), json={"decision": "approved"}, headers=h)
+    assert (decided.status_code, decided.json()) == (404, NOT_FOUND)
+    started = await coordinator.post("/v1/governance/workflows/runs", json=start, headers=h)
+    assert (started.status_code, started.json()) == (404, NOT_FOUND)
+    done = await ok(await coordinator.post(url.format(q_run["id"]), json={"decision": "approved"}, headers=h))
+    assert done["status"] == "approved"
+    stored = await owner_rows("SELECT program_id FROM workflow_runs WHERE id = :r", r=run["id"])
+    assert str(stored[0][0]) == s["p"]["id"]

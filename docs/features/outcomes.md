@@ -114,3 +114,6 @@ Step 1 runs in SQL as an exact sum and count per student and CLO. The rest is `a
 - Codes, Bloom levels and courses cannot be edited in the app. Re-import under a new programme code, or ask the operator.
 - Term dates are matched to courses by the exact term name.
 - Terms are ordered by import order, not by date.
+
+## QA and security review fixes (phase 11, migration 0023)
+- Mapping changes are refused with `409 course_file_locked` while the course's file is approved, like CLO edits. Tests: `api/tests/test_review_fixes.py`.

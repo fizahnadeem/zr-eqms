@@ -19,6 +19,7 @@ from app.models import Course, CourseFile, Document, Program
 from app.schemas.course_files import ChecklistItemOut, CourseFileDetail, CourseFileSummary, ReportDraft
 from app.schemas.outcomes import CourseOut
 from app.services import audit
+from app.services.marks import lock_course
 
 # (key, required). Keys are translated on screen (courseFiles.items.<key>); the order is the order shown.
 CHECKLIST: tuple[tuple[str, bool], ...] = (
@@ -177,6 +178,9 @@ async def save_report(
 
 
 async def approve(session: AsyncSession, approver: Principal, course_id: uuid.UUID, now: datetime) -> None:
+    # The same per-course lock as every marks change (marks.lock_course): a Moodle pull that fetched before this
+    # approval either finishes first or sees the approval and leaves the marks alone.
+    await lock_course(session, course_id, check=False)
     course, course_file = await _file(session, course_id)
     _unlocked(course_file)
     if any(item.required and not item.done for item in course_file.items):
@@ -210,7 +214,8 @@ async def reopen(session: AsyncSession, approver: Principal, course_id: uuid.UUI
         raise ApiError(409, "course_file_not_approved")
     course_file.report_status = "drafted" if course_file.narrative else "empty"
     course_file.approved_by = course_file.approved_by_label = course_file.approved_at = None
-    course_file.reopened_by_label, course_file.reopened_at, course_file.reopen_note = approver.name, now, note.strip()
+    course_file.reopened_by, course_file.reopened_by_label = approver.user_id, approver.name
+    course_file.reopened_at, course_file.reopen_note = now, note.strip()
     course_file.updated_at = now
     await session.flush()
     await audit.record(

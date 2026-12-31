@@ -128,6 +128,8 @@ class MarkImport(IdMixin, TenantMixin, CreatedAtMixin, Base):
     student_count: Mapped[int] = mapped_column(Integer)
     imported_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     imported_by_label: Mapped[str] = mapped_column(String(200))
+    # Migration 0023: csv, moodle-api, moodle-nightly or moodle-xml. A Moodle pull replaces only Moodle marks.
+    source: Mapped[str] = mapped_column(String(20), default="csv")
 
 
 class Mark(IdMixin, TenantMixin, Base):
@@ -162,6 +164,7 @@ class CourseFile(IdMixin, TenantMixin, Base):
     approved_by_label: Mapped[str | None] = mapped_column(String(200))
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Phase 11: the last reopening of an approved file, by an approver, with their note.
+    reopened_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))  # migration 0023
     reopened_by_label: Mapped[str | None] = mapped_column(String(200))
     reopened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reopen_note: Mapped[str | None] = mapped_column(String(1000))

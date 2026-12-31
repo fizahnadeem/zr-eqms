@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ApiError
-from app.core.permissions import Right
+from app.core.permissions import Right, has_right
 from app.core.plans import Feature
 from app.core.principal import Principal
 from app.db.session import tenant_session
@@ -74,8 +74,13 @@ async def course_status(course_id: uuid.UUID, editor: Editor) -> MoodleCourseOut
 
 @router.put("/courses/{course_id}/moodle", response_model=MoodleCourseOut, response_model_by_alias=True)
 async def link_course(course_id: uuid.UUID, body: MoodleCourseLinkIn, editor: Editor) -> MoodleCourseOut:
-    """Finds the Moodle course by its short name (404 moodle_course_not_found)."""
+    """Finds the Moodle course by its short name (404 moodle_course_not_found). Linking decides where a course's
+    marks come from, so it needs the Review right or a whole-university role, not only the course's Edit right
+    (security review): Faculty are refused with 403."""
     async with tenant_session(editor.university_id) as session:
+        scope = await scope_service.load(session, editor)
+        if not (scope.whole or has_right(editor.role, Right.REVIEW)):
+            raise ApiError(403, "forbidden")
         await _check(session, editor, course_id)
         await moodle_service.link_course(session, editor, course_id, body.short_name)
         return await moodle_service.course_status(session, editor.university_id, course_id)

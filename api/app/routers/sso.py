@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import RedirectResponse
 
 from app.core.config import Settings, get_settings
-from app.core.errors import ApiError
+from app.core.errors import rate_limited
 from app.core.ratelimit import RateLimiter
 from app.core.security import normalize_email
 from app.db.session import auth_session, tenant_session
@@ -63,7 +63,7 @@ def _forget_login(response: Response, settings: Settings) -> None:
 async def discover(body: DiscoverRequest, request: Request, limiter: Limiter) -> DiscoverResult:
     settings = get_settings()
     if not _allowed(limiter, f"sso:discover:ip:{client_ip(request)}", settings.rate_limit_per_ip * 3):
-        raise ApiError(429, "rate_limited")
+        raise rate_limited(settings.rate_limit_window_seconds)
     email = normalize_email(body.email)
     if email is None:
         return DiscoverResult(sso=None)

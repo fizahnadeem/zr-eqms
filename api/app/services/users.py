@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
-from sqlalchemy import Select, select, tuple_
+from sqlalchemy import Select, func, select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,6 +16,7 @@ from app.core.errors import ApiError
 from app.core.permissions import Role
 from app.core.principal import Principal
 from app.core.security import normalize_email
+from app.db.session import auth_session
 from app.models import AuditLog, User, UserStatus
 from app.schemas.users import AuditEntryOut, InviteUser, UpdateUser, UserOut
 from app.services import access, audit, billing, scoping
@@ -57,6 +58,13 @@ async def invite(session: AsyncSession, actor: Principal, body: InviteUser, now:
     else:
         expires_at = access.checked_end(body.role, body.access_expires_on, today, settings)
     await billing.check_seat(session, actor.university_id)
+    # Checked first (security review): a refused insert would put the address in a database error report. The
+    # sign-in role looks across universities; the IntegrityError below stays for two invitations at once.
+    async with auth_session() as lookup:
+        taken = await lookup.scalar(select(func.count()).select_from(User).where(User.email == email))
+    if taken:
+        # Same answer whether the address is in this university or another: no cross-university hints.
+        raise ApiError(409, "email_unavailable")
     user = User(
         university_id=actor.university_id,
         email=email,
