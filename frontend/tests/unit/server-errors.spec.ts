@@ -4,7 +4,7 @@ import { assistantErrorKey } from '@/features/assistant/api'
 import { assistantErrorText } from '@/features/assistant/error-text'
 import { digestErrorText } from '@/features/dashboard/digest-error'
 import { goalChanged } from '@/features/governance/strategy'
-import { workflowProblem } from '@/features/governance/workflows'
+import { offeringsFor, workflowProblem, type CourseChoice } from '@/features/governance/workflows'
 import { moodleErrorText, runErrorText } from '@/features/moodle/error-text'
 import { MOODLE_ERRORS } from '@/features/moodle/types'
 import { ApiError, parseRetryAfter } from '@/lib/api/browser-client'
@@ -126,5 +126,26 @@ test.describe('phase 11 QA: the API’s newer error codes', () => {
       for (const key of ['digestRateLimited', 'digestLater', 'digestTooLarge'] as const) expect(dict.dashboard.insights[key]).toBeTruthy()
       expect(dict.moodle.course.linkByReviewer).toBeTruthy()
     }
+  })
+
+  test('course chains: offerings of the typed code, and the API asking for one', () => {
+    expect(workflowProblem(new ApiError(422, 'course_offering_required', ['courseId']))).toBe('offeringRequired')
+    const list: CourseChoice[] = [
+      { id: 'c-fall', code: 'CS101', term: 'Fall 2026', program: 'Computer Science' },
+      { id: 'c-spring', code: 'cs101', term: 'Spring 2027', program: 'Computer Science' },
+      { id: 'c-other', code: 'CS101', term: 'Fall 2026', program: 'Data Science' },
+      { id: 'm-1', code: 'MATH1', term: 'Fall 2026', program: 'Computer Science' },
+    ]
+    const mine = (id: string) => id !== 'c-other'
+    expect(offeringsFor(list, ' cs101 ', mine).map((o) => o.id)).toEqual(['c-fall', 'c-spring'])
+    expect(offeringsFor(list, 'CS101', mine, true).map((o) => o.id)).toEqual(['c-fall', 'c-spring', 'c-other'])
+    expect(offeringsFor(list, 'MATH1', mine)).toHaveLength(1)
+    expect(offeringsFor(list, '', mine)).toEqual([])
+    for (const dict of [en, ar]) {
+      for (const key of ['offering', 'offeringHint', 'chooseOffering', 'offeringsLoading', 'offeringRequired'] as const) {
+        expect(dict.governance.workflows.start[key], key).toBeTruthy()
+      }
+    }
+    expect(en.governance.workflows.start.offeringRequired).toBe('This course has several offerings; choose one.')
   })
 })

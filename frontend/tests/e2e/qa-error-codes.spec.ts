@@ -299,4 +299,75 @@ test.describe('phase 11 QA: newer API refusals read as plain words', () => {
     await expect(page.getByTestId('moodle-run')).toContainText(words)
     await expect(page.getByTestId('moodle-run')).not.toContainText('course_file_locked')
   })
+
+  const COURSE_CHAIN = { id: 'tpl-course', name: 'Course review', targetType: 'course', steps: [{ name: 'Dean sign-off', role: 'dean' }], active: true, runs: 0, createdBy: 'Test Director', updatedAt: NOW }
+  const OFFERINGS = [
+    { id: 'course-1', code: 'CS101', title: 'Programming', term: 'Fall 2026', program: 'Computer Science', instructor: 'Test Faculty', itemsDone: 0, itemsTotal: 8, requiredRemaining: 5, reportStatus: 'none' },
+    { id: 'course-2', code: 'CS101', title: 'Programming', term: 'Spring 2027', program: 'Computer Science', instructor: 'Other Faculty', itemsDone: 0, itemsTotal: 8, requiredRemaining: 5, reportStatus: 'none' },
+  ]
+
+  async function startCourseChain(page: Page, role: Role, answer: (body: Record<string, unknown>) => { status: number; json: unknown }) {
+    const sent: Record<string, unknown>[] = []
+    await stand(page, role, async (route, method, apiPath) => {
+      if (apiPath === '/governance/workflows/templates') return route.fulfill({ json: [COURSE_CHAIN] }).then(() => true)
+      if (apiPath === '/governance/workflows/runs' && method === 'GET') return route.fulfill({ json: [] }).then(() => true)
+      if (apiPath === '/course-files') return route.fulfill({ json: OFFERINGS }).then(() => true)
+      if (apiPath === '/governance/workflows/runs' && method === 'POST') {
+        const body = route.request().postDataJSON() as Record<string, unknown>
+        sent.push(body)
+        return route.fulfill(answer(body)).then(() => true)
+      }
+      return false
+    })
+    await page.goto(`${BASE}/governance?tab=workflows`)
+    await page.getByRole('button', { name: 'Start a workflow' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Record code').fill('cs101')
+    await dialog.getByLabel('What is being approved').fill('Course report review')
+    return { dialog, sent }
+  }
+
+  test('a course code with several offerings shows a picker and sends courseId', async ({ page }) => {
+    const { dialog, sent } = await startCourseChain(page, 'qaDirector', () => ({ status: 201, json: { ...RUN, code: 'WF-002' } }))
+    const picker = dialog.getByLabel('Offering')
+    await expect(picker).toBeVisible()
+    await dialog.getByRole('button', { name: 'Start', exact: true }).click()
+    await expect(dialog.getByRole('alert')).toHaveText('This course has several offerings; choose one.')
+    expect(sent).toHaveLength(0)
+    await picker.selectOption({ label: 'Spring 2027 · Computer Science' })
+    await dialog.getByRole('button', { name: 'Start', exact: true }).click()
+    await expect(page.getByText('WF-002 started.')).toBeVisible()
+    expect(sent[0]).toMatchObject({ templateId: 'tpl-course', targetCode: 'cs101', courseId: 'course-2' })
+  })
+
+  test('when the API still asks for an offering (422), the picker appears with the message', async ({ page }) => {
+    // Faculty change only course-1, so the screen sees one offering; the API counts more and asks for a choice.
+    const { dialog, sent } = await startCourseChain(page, 'faculty', (body) =>
+      body.courseId ? { status: 201, json: { ...RUN, code: 'WF-003' } } : { status: 422, json: { error: 'course_offering_required', fields: ['courseId'] } },
+    )
+    await expect(dialog.getByLabel('Offering')).toHaveCount(0)
+    await dialog.getByRole('button', { name: 'Start', exact: true }).click()
+    await expect(dialog.getByRole('alert')).toHaveText('This course has several offerings; choose one.')
+    await dialog.getByLabel('Offering').selectOption({ label: 'Fall 2026 · Computer Science' })
+    await dialog.getByRole('button', { name: 'Start', exact: true }).click()
+    await expect(page.getByText('WF-003 started.')).toBeVisible()
+    expect(sent.map((body) => body.courseId)).toEqual([undefined, 'course-1'])
+  })
+
+  test('in Arabic the offering message is translated', async ({ page }) => {
+    await page.context().addCookies([{ name: 'eqms-locale', value: 'ar', url: BASE }])
+    await stand(page, 'qaDirector', async (route, method, apiPath) => {
+      if (apiPath === '/governance/workflows/templates') return route.fulfill({ json: [COURSE_CHAIN] }).then(() => true)
+      if (apiPath === '/governance/workflows/runs' && method === 'GET') return route.fulfill({ json: [] }).then(() => true)
+      if (apiPath === '/course-files') return route.fulfill({ json: OFFERINGS }).then(() => true)
+      return false
+    })
+    await page.goto(`${BASE}/governance?tab=workflows`)
+    await page.getByRole('button', { name: 'بدء سير عمل' }).click()
+    await page.locator('#run-code').fill('CS101')
+    await page.locator('#run-title').fill('مراجعة تقرير المقرر')
+    await expect(page.locator('#run-offering')).toBeVisible()
+    await page.getByRole('dialog').locator('button[type=submit]').click()
+    await expect(page.getByRole('dialog').getByRole('alert')).toHaveText('لهذا المقرر عدة شُعب؛ اختر واحدة.')
+  })
 })

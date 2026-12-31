@@ -13,7 +13,8 @@ import { useWorkflows } from '@/features/governance/use-workflows'
 import { formatDate } from '@/lib/format'
 import { usePermissions } from '@/lib/hooks/use-permissions'
 import { useI18n } from '@/lib/i18n/i18n-context'
-import { DecisionDialog, StartDialog, TemplateDialog } from './workflow-dialogs'
+import { DecisionDialog, TemplateDialog } from './workflow-dialogs'
+import { StartDialog } from './workflow-start-dialog'
 
 type Filter = 'waiting' | 'running' | 'finished'
 

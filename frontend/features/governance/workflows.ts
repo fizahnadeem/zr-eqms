@@ -92,7 +92,7 @@ export function templateProblems(input: TemplateInput): 'name' | 'steps' | null 
   return null
 }
 
-export type WorkflowProblem = 'outOfScope' | 'alreadyDecided' | 'finished' | 'targetNotFound' | 'failed'
+export type WorkflowProblem = 'outOfScope' | 'alreadyDecided' | 'finished' | 'targetNotFound' | 'offeringRequired' | 'failed'
 
 /**
  * Why starting or deciding a run was refused. 404 not_found: the template or run is not in the person's scope (or
@@ -104,5 +104,37 @@ export function workflowProblem(failure: unknown): WorkflowProblem {
   if (code === 'already_decided') return 'alreadyDecided'
   if (code === 'workflow_finished') return 'finished'
   if (code === 'target_not_found') return 'targetNotFound'
+  if (code === 'course_offering_required') return 'offeringRequired'
   return 'failed'
+}
+
+/** POST /governance/workflows/runs. courseId pins a course chain to one offering when its code names several. */
+export interface RunStart {
+  templateId: string
+  targetCode: string
+  title: string
+  courseId?: string
+}
+
+/** One offering of a course (a course per term), as GET /course-files lists them. */
+export interface CourseChoice {
+  id: string
+  code: string
+  term: string
+  program: string
+}
+
+/**
+ * The offerings a course chain could start on: those with the typed code (any case, trimmed). `changes` keeps the
+ * ones the starter may change, as the API counts them; `all` ignores it (used once the API asked for a choice).
+ */
+export function offeringsFor(
+  offerings: CourseChoice[],
+  code: string,
+  changes: (courseId: string) => boolean,
+  all = false,
+): CourseChoice[] {
+  const wanted = code.trim().toUpperCase()
+  if (!wanted) return []
+  return offerings.filter((offering) => offering.code.toUpperCase() === wanted && (all || changes(offering.id)))
 }
