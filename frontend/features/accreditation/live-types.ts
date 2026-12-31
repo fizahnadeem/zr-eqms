@@ -32,6 +32,11 @@ export interface LiveVerdict {
   passages: number
   provider: string
   model: string
+  /** Why the server's quote check held the verdict back, e.g. instruction_like (AI review M2). */
+  flags?: string[]
+  /** Evidence chunks with and without vectors when the verdict was made (AI review M5). */
+  chunksEmbedded?: number
+  chunksPending?: number
   createdAt: string
 }
 

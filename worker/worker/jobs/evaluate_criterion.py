@@ -4,6 +4,10 @@ person to review (AI-3). Payload: {"criterion_id": "<uuid>"}. Queued by the API.
 Retrieve -> evaluate -> verify (architecture 2.5). The stored status is the one after the quote check: a quote that
 is not word for word in the passage it came from turns the verdict into "unclear". Nothing counts towards
 readiness until a reviewer accepts or changes it.
+
+The verdict also records how many chunks of the evidence had vectors when it was made (AI review M5): chunks still
+waiting for an embedding cannot be retrieved, so the reviewer is told the verdict may have missed evidence. The
+quote check's flags (quote_too_short, instruction_like, ...) are stored too (M2).
 """
 
 import uuid
@@ -18,10 +22,14 @@ from worker.llm.provider import LlmRequest, LlmResult, Passage
 from worker.llm.schemas import CriterionVerdict
 from worker.llm.usage import generate_and_record
 
+# Chunks embedded on demand per evaluation; the rest stay pending and are counted on the verdict.
+EMBED_LIMIT = 2000
+
 INSERT_VERDICT = """
 INSERT INTO verdicts (university_id, criterion_id, status, suggested_status, verified, quote, rationale, confidence,
-                      document_id, chunk_id, page, passages, provider, model, job_id)
-VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                      document_id, chunk_id, page, passages, provider, model, job_id, flags, chunks_embedded,
+                      chunks_pending)
+VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
 RETURNING id
 """
 
@@ -44,7 +52,9 @@ async def run(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
         return {"skipped": "criterion_not_found"}
 
     await vectors.ensure_criteria(ctx, [criterion_id])
-    await vectors.ensure_chunks(ctx, await vectors.latest_ready_versions(ctx))
+    versions = await vectors.latest_ready_versions(ctx)
+    await vectors.ensure_chunks(ctx, versions, limit=EMBED_LIMIT)
+    embedded, pending = await vectors.chunk_counts(ctx, versions)
     hits = vectors.select_passages(
         await vectors.passages_for(ctx, criterion_id),
         ctx.ai.retrieve_top_k,
@@ -92,6 +102,9 @@ async def run(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
                 ctx.provider.name,
                 model,
                 ctx.job_id,
+                list(checked.flags),
+                embedded,
+                pending,
             ),
         )
         verdict_row = await insert.fetchone()
@@ -104,4 +117,7 @@ async def run(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
         "verified": checked.verified,
         "passages": len(passages),
         "model": model,
+        "flags": list(checked.flags),
+        "chunks_embedded": embedded,
+        "chunks_pending": pending,
     }

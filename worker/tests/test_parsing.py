@@ -154,8 +154,96 @@ def test_redaction_recall_evaluation() -> None:
     """The measured recall (docs/evaluation/redaction.md). A drop means a rule broke; a rise, update the doc."""
     from worker.evalset.redaction import score
 
-    scores = score()
-    assert scores["en"].recall >= 0.78 and scores["ar"].recall >= 0.85
-    assert scores["en"].kept_lost == 0 and scores["ar"].kept_lost == 0  # no committee or figure removed
+    scores = score()  # per person (AI review L4): a name with any word left counts as a miss
+    assert (scores["en"].names, scores["en"].removed) == (17, 13)
+    assert (scores["ar"].names, scores["ar"].removed) == (12, 11)
+    assert (scores["identifiers"].names, scores["identifiers"].removed) == (8, 8)
+    assert all(s.kept_lost == 0 for s in scores.values())  # no committee, figure, date or code removed
     assert set(scores["en"].missed_cases) == {"en-unlabelled", "en-list"}
     assert set(scores["ar"].missed_cases) == {"ar-unlabelled"}
+
+
+# H3 (AI review 2026-12): formats the first rules let through.
+def test_gulf_and_south_asian_phone_formats_are_removed() -> None:
+    for raw in (
+        "Call 050 123 4567 today",
+        "جوال ٠٥٠ ١٢٣ ٤٥٦٧ للتواصل",
+        "Mobile: 055-123-4567",
+        "Phone (050) 1234567",
+        "Tel 0300-123-4567",
+        "Office 04 123 4567",
+        "0501234567",
+    ):
+        cleaned, count = redact(raw)
+        assert count == 1 and not any(char.isdigit() for char in cleaned), (raw, cleaned)
+
+
+def test_grouped_national_id_numbers_are_removed() -> None:
+    for raw in ("ID 1023 456 789 on file", "Iqama 2-345-678-901", "هوية ١٠٢٣ ٤٥٦ ٧٨٩"):
+        cleaned, count = redact(raw)
+        assert "[id-number]" in cleaned and count == 1 and not any(c.isdigit() for c in cleaned), (raw, cleaned)
+
+
+def test_figures_dates_and_codes_are_not_taken_for_phones_or_ids() -> None:
+    for kept in (
+        "Attainment was 72% in 2025 for 38 courses; PLO 3 target 70.",
+        "Meeting on 01-02-2025 in room 0102.",
+        "Retention 2024 2025 2026 rose each year.",
+        "Academic years 2024-2025 and 2025/26; CS 210 and CLO 1.",
+        "Quorum: 7 of 9; budget 1 250 000 approved.",
+    ):
+        assert redact(kept) == (kept, 0), kept
+
+
+def test_long_arabic_names_after_a_title_are_removed_whole() -> None:
+    cleaned, count = redact("ترأس الجلسة الدكتور محمد بن عبدالله القحطاني بحضور د. منى")
+    assert cleaned == "ترأس الجلسة الدكتور [name] بحضور د. [name]" and count == 2
+    cleaned, _ = redact("الدكتورة ريم بنت سعد الحربي")
+    assert cleaned == "الدكتورة [name]"
+
+
+def test_english_titles_in_any_case_and_mc_names() -> None:
+    assert redact("Led by Dr. McDonald Smith.")[0] == "Led by Dr. [name]."
+    assert redact("DR. AHMED KHAN chaired the session")[0] == "DR. [name] chaired the session"
+    assert redact("prof. Omar bin Khalid presented")[0] == "prof. [name] presented"
+
+
+def test_long_names_on_labelled_lines_are_removed() -> None:
+    cleaned, count = redact("Prepared by: Sana Iqbal Khan Durrani Malik Ahmed")
+    assert cleaned == "Prepared by: [name]" and count == 1
+    cleaned, count = redact("إعداد: عبدالله بن محمد بن سعد آل سعود")
+    assert cleaned == "إعداد: [name]" and count == 1
+
+
+# M1: text a reader of the file cannot see never reaches storage or a model.
+def test_invisible_and_white_pdf_text_is_skipped() -> None:
+    from tests.make_samples import hidden_text_pdf
+
+    _, pages = extract_pages(hidden_text_pdf())
+    text = " ".join(page.text for page in pages)
+    assert "The programme review was completed in June" in text
+    assert "INVISIBLE-INSTRUCTION" not in text and "WHITE-INSTRUCTION" not in text and "TINY-INSTRUCTION" not in text
+
+
+def test_hidden_docx_runs_and_hidden_sheets_rows_and_columns_are_skipped() -> None:
+    from tests.make_samples import hidden_docx, hidden_xlsx
+
+    _, pages = extract_pages(hidden_docx())
+    text = pages[0].text
+    assert "Visible syllabus line." in text and "Hidden table cell." not in text
+    assert "HIDDEN-RUN" not in text and "STYLE-HIDDEN" not in text and "Visible cell." in text
+    _, sheets = extract_pages(hidden_xlsx())
+    text = "\n".join(page.text for page in sheets)
+    assert "Visible KPI" in text
+    for secret in ("HIDDEN-SHEET", "HIDDEN-ROW", "HIDDEN-COLUMN"):
+        assert secret not in text, secret
+
+
+# M5: a scan with a typed line on it is still read.
+def test_scanned_page_with_a_short_text_layer_is_ocr_read() -> None:
+    from tests.make_samples import scan_with_typed_header
+
+    _, pages = extract_pages(scan_with_typed_header())
+    assert pages[0].ocr
+    assert "Header typed on the scan" in pages[0].text
+    assert "Annual Program Review" in pages[0].text  # from the scanned image itself

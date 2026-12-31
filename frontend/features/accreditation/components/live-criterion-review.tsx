@@ -79,6 +79,17 @@ export function LiveCriterionReview({ criterionId }: { criterionId: string }) {
               <p className="text-xs text-muted-foreground">
                 {format(live.modelInfo, { passages: verdict.passages, model: verdict.model })}
               </p>
+              {verdict.flags?.includes('instruction_like') && (
+                <p role="status" className="rounded-md border border-border bg-muted/40 p-2 text-sm">{live.instructionLike}</p>
+              )}
+              {(verdict.chunksPending ?? 0) > 0 && (
+                <p role="status" className="rounded-md border border-border bg-muted/40 p-2 text-sm">
+                  {format(live.pendingChunks, {
+                    pending: verdict.chunksPending ?? 0,
+                    total: (verdict.chunksPending ?? 0) + (verdict.chunksEmbedded ?? 0),
+                  })}
+                </p>
+              )}
             </>
           ) : (
             <p className="rounded-lg border border-dashed border-border p-6 text-sm text-muted-foreground">{live.manualOnly}</p>

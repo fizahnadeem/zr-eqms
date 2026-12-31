@@ -47,6 +47,8 @@ export const enAccreditation = {
     historyEntry: '{decision} by {reviewer} ({role}) on {date}',
     aiWas: 'AI verdict at the time: {status}',
     modelInfo: 'Read {passages} passages · {model}',
+    pendingChunks: '{pending} of {total} evidence passages were still being indexed, so this verdict may have missed evidence. Evaluate again later.',
+    instructionLike: 'The quoted passage contains instructions addressed to an AI, so it gets no verified badge. Read the evidence yourself.',
     outdated: 'A newer AI verdict arrived. Read it, then decide again.',
     saveFailed: 'The decision was not saved. Try again.',
     noVerdict: 'There is no AI verdict to accept or reject yet.',

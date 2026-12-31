@@ -91,5 +91,6 @@ async def run(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
         "embedded_chunks": embedded,
         "candidates": len(candidates),
         "suggested": len(analysis.matches),
+        "flags": list(analysis.flags),
         "model": analysis.result.model,
     }

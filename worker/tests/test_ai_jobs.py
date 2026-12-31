@@ -121,6 +121,14 @@ async def test_upload_to_verified_verdict(owner: AsyncConnection[Any], tmp_path:
         )
         result = await _run(evaluate_criterion, university, tmp_path, {"criterion_id": str(criteria["HEC-1.1"])})
         assert result["status"] == "met" and result["verified"] is True and result["passages"] >= 1
+        # AI review M5: every chunk was embedded before retrieval, and the verdict says so.
+        assert result["chunks_pending"] == 0 and result["chunks_embedded"] >= 1 and result["flags"] == []
+        stored = await (
+            await owner.execute(
+                "SELECT flags, chunks_embedded, chunks_pending FROM verdicts WHERE id = %s", (result["verdict_id"],)
+            )
+        ).fetchone()
+        assert stored == ([], result["chunks_embedded"], 0)
         verdict = await (
             await owner.execute(
                 "SELECT v.status, v.verified, v.quote, ch.text, v.provider FROM verdicts v "
@@ -130,6 +138,18 @@ async def test_upload_to_verified_verdict(owner: AsyncConnection[Any], tmp_path:
         ).fetchone()
         assert verdict is not None and verdict[0] == "met" and verdict[1] is True and verdict[4] == "demo"
         assert verdict[2] in verdict[3] and "Board of Governors approved" in verdict[2]
+
+        # Chunks not embedded yet are counted on the verdict (AI review M5).
+        await owner.execute(
+            "INSERT INTO chunks (university_id, version_id, ordinal, page, text) VALUES (%s, %s, 999, 9, %s)",
+            (university, version_id, "A late chunk that has no vector yet."),
+        )
+        evaluate_criterion.EMBED_LIMIT = 0
+        try:
+            partial = await _run(evaluate_criterion, university, tmp_path, {"criterion_id": str(criteria["HEC-1.1"])})
+        finally:
+            evaluate_criterion.EMBED_LIMIT = 2000
+        assert partial["chunks_pending"] == 1 and partial["chunks_embedded"] == result["chunks_embedded"]
 
         # Rejected evidence is never offered again: with no other document the verdict is "missing", no model call.
         await owner.execute(
@@ -142,7 +162,7 @@ async def test_upload_to_verified_verdict(owner: AsyncConnection[Any], tmp_path:
             "SELECT task, count(*) FROM llm_usage WHERE university_id = %s GROUP BY task ORDER BY task", (university,)
         )
         counts = dict(await usage.fetchall())
-        assert counts["embed"] >= 2 and counts["extract"] == 1 and counts["evaluate"] == 1
+        assert counts["embed"] >= 2 and counts["extract"] == 1 and counts["evaluate"] == 2  # with the M5 rerun
     finally:
         await owner.execute("DELETE FROM universities WHERE id = %s", (university,))
 

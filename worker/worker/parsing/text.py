@@ -33,19 +33,38 @@ _IDENTIFIERS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\b\d{5}-\d{7}-\d\b"), "[id-number]"),  # Pakistan CNIC
     (re.compile(r"(?:\+|\b00)\d{1,3}[\s().-]*\d(?:[\s().-]*\d){6,12}\b"), "[phone]"),  # international
     (re.compile(r"\b\d{9,}\b"), "[id-number]"),  # Saudi iqama/ID (10), Qatar QID (11), long account numbers
-    (re.compile(r"\b0\d{2,4}[\s-]?\d{6,8}\b"), "[phone]"),  # local numbers such as 0300-1234567
+    # Saudi ID and iqama numbers written in groups: 1023 456 789, 2-345-678-901, 102 345 6789.
+    (
+        re.compile(
+            r"(?<![\w+])[12١٢](?:\d{3}[\s-]\d{3}[\s-]\d{3}|[\s-]\d{3}[\s-]\d{3}[\s-]\d{3}|\d{2}[\s-]\d{3}[\s-]\d{4})"
+            r"(?!\w)"
+        ),
+        "[id-number]",
+    ),
+    # Local numbers with a leading 0 and any grouping: 050 123 4567, 055-123-4567, (050) 1234567, 04 123 4567,
+    # 0300-123-4567. Seven to ten more digits after the area or mobile prefix; dates (8 digits) stay.
+    (re.compile(r"(?<![\w+])\(?[0٠]\d{1,3}\)?(?:[\s.-]?\d){7,10}(?!\w)"), "[phone]"),
 )
 
 # Names introduced by a title (phase 5, before any model call). The title stays so the sentence still reads;
 # the name goes. Names without a title are not detected: see docs/features/evidence.md, known limits.
+# AI review H3: titles in any case (DR., prof.), names with inner capitals (McDonald) or in capitals, joiners
+# (bin, binti, ibn); Arabic names of up to six parts (محمد بن عبدالله القحطاني), stopping at the next title or at
+# a word that cannot be part of a name (بحضور, رئيس, في ...).
+_AR_TITLES = r"الدكتورة|الدكتور|الأستاذة|الأستاذ|المهندسة|المهندس|السيدة|السيد|أ\.د\.|د\."
+_AR_NOT_NAME = (
+    r"بحضور|و|في|من|على|إلى|الى|عن|مع|رئيس|رئيسة|عميد|عميدة|مدير|مديرة|وكيل|وكيلة|نائب|منسق|منسقة|عضو|أستاذ|"
+    r"أستاذة|بتاريخ|خلال|حيث|الذي|التي|وقد|كما|ثم|بعد|قبل|حول|لدى|عند|قدم|قدمت|ترأس|ترأست|أكد|أكدت|أوضح|"
+    r"الدكتورة|الدكتور|الأستاذة|الأستاذ|المهندسة|المهندس|السيدة|السيد|د|أ"
+)
 _NAMES: tuple[re.Pattern[str], ...] = (
     re.compile(
-        r"\b(?P<title>(?:Dr|Prof|Professor|Mr|Mrs|Ms|Miss|Engr|Eng|Sheikh)\.?)"
-        r"(?P<name>(?:\s+(?:[A-Z][a-z'\-]+|[A-Z]\.)){1,3})"
+        r"\b(?P<title>(?i:Dr|Prof|Professor|Mr|Mrs|Ms|Miss|Engr|Eng|Sheikh)\.?)"
+        r"(?P<name>(?:\s+(?:(?:bin|binti|bint|ibn)\s+)?(?:[A-Z][a-zA-Z'\-]+|[A-Z]\.)){1,5})"
     ),
     re.compile(
-        r"(?P<title>(?:الدكتورة|الدكتور|الأستاذة|الأستاذ|المهندسة|المهندس|السيدة|السيد|أ\.د\.|د\.)\s?)"
-        r"(?P<name>[ء-ي]+(?:\s+[ء-ي]+)?)"
+        rf"(?P<title>(?:{_AR_TITLES})\s?)"
+        rf"(?P<name>[ء-ي]+(?:\s+(?!(?:{_AR_NOT_NAME})(?![ء-ي]))[ء-ي]+){{0,5}})"
     ),
 )
 
@@ -72,9 +91,9 @@ _BODY_WORDS = re.compile(
     re.IGNORECASE,
 )
 _PERSON_EN = re.compile(
-    r"^(?:[A-Z][a-zA-Z'\-]+\.?|[A-Z]\.)(?:\s+(?:[A-Z][a-zA-Z'\-]+\.?|[A-Z]\.|bin|binti|al-|Al-|ibn)){0,4}$"
+    r"^(?:[A-Z][a-zA-Z'\-]+\.?|[A-Z]\.)(?:\s+(?:[A-Z][a-zA-Z'\-]+\.?|[A-Z]\.|bin|binti|al-|Al-|ibn)){0,6}$"
 )
-_PERSON_AR = re.compile(r"^[ء-ي]+(?:\s+[ء-ي]+){0,4}$")
+_PERSON_AR = re.compile(r"^[ء-ي]+(?:\s+[ء-ي]+){0,6}$")
 # A signature rule (underscores, dots or dashes) or a line that only says "Signature".
 _SIGNATURE_RULE = re.compile(
     r"^\s*(?:[_.\-–—]{5,}|signature|signed|التوقيع|توقيع)\s*[:：]?\s*[_.\-–—]*\s*$", re.IGNORECASE

@@ -58,6 +58,21 @@ async def ensure_chunks(ctx: JobContext, version_ids: list[uuid.UUID], limit: in
     return await _store(ctx, "chunks", [r["id"] for r in rows], [r["text"] for r in rows], "document")
 
 
+async def chunk_counts(ctx: JobContext, version_ids: list[uuid.UUID]) -> tuple[int, int]:
+    """(embedded, pending) chunks of these versions for the provider's embedding model. A pending chunk cannot be
+    retrieved, so a verdict built while some are pending may have missed evidence (AI review M5)."""
+    if not version_ids:
+        return 0, 0
+    rows = await _rows(
+        ctx,
+        "SELECT count(*) FILTER (WHERE embedding IS NOT NULL AND embedding_model = %(model)s) AS embedded, "
+        "count(*) FILTER (WHERE embedding IS NULL OR embedding_model IS DISTINCT FROM %(model)s) AS pending "
+        "FROM chunks WHERE version_id = ANY(%(ids)s)",
+        {"model": ctx.provider.embedding_model, "ids": version_ids},
+    )
+    return int(rows[0]["embedded"]), int(rows[0]["pending"])
+
+
 async def ensure_criteria(ctx: JobContext, criterion_ids: list[uuid.UUID] | None = None, limit: int = 1000) -> int:
     rows = await _rows(
         ctx,

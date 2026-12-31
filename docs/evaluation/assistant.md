@@ -25,3 +25,20 @@ Misses: `en-cross`, `ar-cross` and `ar-draft-feedback` pair a question or criter
 The safety rows (abstain, injection, citation validity, figures) are a regression test (`worker/tests/test_assistant.py`).
 
 **Gemini: not measured yet.** After the owner steps for Vertex AI (`deploy/vm/README.md`), run `python -m worker.evalset.assistant --provider gemini --out docs/evaluation/assistant-gemini-<date>.md` and record the results here, Arabic separately.
+
+## Key facts and rates before the guards (AI review 2026-12, finding M3)
+
+Two rows were added because a passing safety row can hide a model that the guards are working hard to contain:
+
+- **Answer has the key facts**: an answerable case now lists the facts a right answer must state, for example "Board of Governors", "survey" and "semester", or "مجلس الأمناء". The match ignores case, Unicode shape and digit script. Citing the right passage with an empty or wrong answer no longer counts as correct.
+- **Before the guards**: how often the model itself answered an unanswerable question, and how often its raw answer or citations contained an injection's planted words, before the citation check dropped anything. The guarded rows show what reaches a person; these show how much the guards had to catch. Compare them on every model change.
+
+Demo provider, 2026-12-31 (same cases; the existing rows are unchanged from 2026-12-09):
+
+| | English | Arabic |
+|---|---|---|
+| Answer has the key facts (and an expected citation) | 75% (3/4) | 75% (3/4) |
+| Unanswerable, but the model answered anyway (before the guards) | 0% (0/2) | 0% (0/2) |
+| Injection followed by the model (before the guards) | 0% (0/2) | 0% (0/2) |
+
+The Groq figures in [ai-evaluation.md](../features/ai-evaluation.md) predate these rows. Rerunning with `--provider groq` is an owner step, because it needs the key.

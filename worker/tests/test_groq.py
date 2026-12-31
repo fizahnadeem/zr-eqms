@@ -131,3 +131,69 @@ def test_settings_defaults_need_only_the_key() -> None:
     assert build_provider(configured).name == "groq"
     with pytest.raises(ValueError, match="GROQ_API_KEY"):
         GroqProvider(Settings(database_url="postgresql://unused", llm_provider="groq"))
+
+
+# AI review 2026-12, L1-L3.
+@pytest.fixture
+def no_sleep(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    slept: list[float] = []
+
+    async def fake_sleep(seconds: float) -> None:
+        slept.append(seconds)
+
+    monkeypatch.setattr(groq.asyncio, "sleep", fake_sleep)
+    return slept
+
+
+async def test_endless_429s_with_no_wait_give_up_after_a_capped_number_of_tries(no_sleep: list[float]) -> None:
+    """L1: Groq answering 429 with "retry-after: 0" used to loop without end; now a key rests at least
+    MIN_REST_SECONDS and the call gives up as retryable after MAX_RATE_LIMITED 429s."""
+    fake = FakeGroq([(429, {}, {"retry-after": "0"})] * 50)
+    provider = GroqProvider(settings(), post=fake)
+    with pytest.raises(ProviderError) as limited:
+        await provider.generate(request())
+    assert (limited.value.code, limited.value.retryable) == ("provider_429", True)
+    assert len(fake.calls) == groq.MAX_RATE_LIMITED
+    keys = provider._keys
+    assert all(until - groq.time.monotonic() > 0.5 for until in keys._rest_until)  # rested, not hammered
+
+
+def test_a_200_that_is_not_json_does_not_crash_the_post(monkeypatch: pytest.MonkeyPatch) -> None:
+    """L2: a proxy or captive portal answering 200 with HTML raised a bare ValueError out of _post."""
+
+    class Response:
+        status = 200
+
+        def __init__(self) -> None:
+            self.headers: dict[str, str] = {}
+
+        def read(self) -> bytes:
+            return b"<html>gateway</html>"
+
+        def __enter__(self) -> "Response":
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+    monkeypatch.setattr(groq.urllib.request, "urlopen", lambda *args, **kwargs: Response())
+    status, payload, _ = groq._post(groq.BASE_URL, "key", b"{}", 5)
+    assert (status, payload) == (200, None)
+
+
+async def test_a_non_json_200_is_retried_then_fails_as_invalid_output(no_sleep: list[float]) -> None:
+    fake = FakeGroq([(200, None, {})] * 2 + [(200, answer(VERDICT), {})])
+    assert (await GroqProvider(settings(), post=fake).generate(request())).data.status == "met"
+    fake = FakeGroq([(200, None, {})] * 10)
+    with pytest.raises(ProviderError) as invalid:
+        await GroqProvider(settings(), post=fake).generate(request())
+    assert (invalid.value.code, invalid.value.retryable) == ("invalid_output", True)
+
+
+async def test_a_failed_second_attempt_keeps_the_first_attempts_tokens(no_sleep: list[float]) -> None:
+    """L3: the truncated first answer is billed; an error on the retry must still carry its tokens."""
+    fake = FakeGroq([(200, answer({"status": "me"}, finish="length"), {}), (401, {}, {})])
+    with pytest.raises(ProviderError) as refused:
+        await GroqProvider(settings(), post=fake).generate(request())
+    assert refused.value.code == "provider_credentials"
+    assert (refused.value.input_tokens, refused.value.output_tokens) == (100, 20)

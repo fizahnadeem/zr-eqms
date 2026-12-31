@@ -2,11 +2,24 @@
 
 Limits keep one hostile or oversized file from exhausting the worker: page counts, OCR page counts,
 rendered pixel counts and zip expansion (sniff.py) are all bounded.
+
+Text a person reading the file cannot see never reaches storage or a model (AI review M1, rule 3.5): PDF text in
+the invisible render mode (except the OCR layer a scanner puts over its own page image), white or fully
+transparent text and text under 1 pt; DOCX runs and paragraphs marked hidden, directly or by their style; XLSX
+sheets that are hidden and rows or columns that are hidden. Hidden text is the classic carrier for instructions
+aimed at a model, and a quote taken from it would point the reviewer at words they cannot find on the page.
+
+A scanned page with a short typed line on it (a stamp, a header, a page label) is OCR'd as well (AI review M5):
+the typed line alone used to make the page count as text, and the scanned body was never read.
 """
 
+import ctypes
 import io
 import math
+import zipfile
 from dataclasses import dataclass
+from typing import Any
+from xml.etree import ElementTree
 
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
@@ -23,6 +36,13 @@ MAX_SHEET_ROWS = 20_000
 MIN_TEXT_LAYER_CHARS = 25
 MAX_RENDER_PIXELS = 40_000_000
 Image.MAX_IMAGE_PIXELS = 60_000_000
+# A page whose images cover this share of it is a scan.
+SCAN_COVERAGE = 0.6
+# A scan whose visible text layer is shorter than this (a stamp, a header) is OCR'd as well.
+MAX_TYPED_ON_SCAN_CHARS = 400
+# Text smaller than this (points) or this close to white is taken as hidden.
+MIN_VISIBLE_FONT_SIZE = 1.0
+NEAR_WHITE = 250
 
 
 @dataclass(frozen=True)
@@ -63,16 +83,18 @@ def _pdf(data: bytes) -> list[Page]:
         for index in range(len(pdf)):
             page = pdf[index]
             try:
-                textpage = page.get_textpage()
-                text = textpage.get_text_bounded()
-                textpage.close()
-                if len(text.strip()) >= MIN_TEXT_LAYER_CHARS:
+                covering = _covering_image(page)
+                text, ocr_layer = _visible_text(page, scan=covering is not None)
+                visible = text.strip()
+                typed_on_scan = covering is not None and not ocr_layer and len(visible) < MAX_TYPED_ON_SCAN_CHARS
+                if len(visible) >= MIN_TEXT_LAYER_CHARS and not typed_on_scan:
                     pages.append(Page(index + 1, text, ocr=False))
                     continue
                 ocr_pages += 1
                 if ocr_pages > MAX_OCR_PAGES:
                     raise ParseError("too_many_scanned_pages")
-                pages.append(Page(index + 1, ocr.ocr_image(_scan_image(page)), ocr=True))
+                scanned = ocr.ocr_image(_scan_image(page, covering))
+                pages.append(Page(index + 1, f"{visible}\n{scanned}" if visible else scanned, ocr=True))
             finally:
                 page.close()
         return pages
@@ -80,16 +102,74 @@ def _pdf(data: bytes) -> list[Page]:
         pdf.close()
 
 
-def _scan_image(page: pdfium.PdfPage) -> Image.Image:
-    """The page as an image for OCR. A scanner's PDF holds one full-page image: OCR it at its own resolution,
-    because resampling a 200 dpi scan to 300 dpi measurably hurts Arabic recognition. Anything else is rendered."""
+def _covering_image(page: pdfium.PdfPage) -> Any | None:
+    """The image object that covers most of the page (a scan), or None."""
     width, height = page.get_size()
     for obj in page.get_objects(filter=(pdfium_c.FPDF_PAGEOBJ_IMAGE,), max_depth=1):
         left, bottom, right, top = obj.get_bounds()
-        px_width, px_height = obj.get_px_size()
-        covers_page = (right - left) * (top - bottom) >= 0.6 * width * height
-        if covers_page and 0 < px_width * px_height <= MAX_RENDER_PIXELS:
-            bitmap = obj.get_bitmap(render=False)
+        if (right - left) * (top - bottom) >= SCAN_COVERAGE * width * height:
+            return obj
+    return None
+
+
+def _address(handle: Any) -> int:
+    return int(ctypes.cast(handle, ctypes.c_void_p).value or 0)
+
+
+def _hidden_text_objects(page: pdfium.PdfPage, *, scan: bool) -> tuple[set[int], bool]:
+    """Addresses of text objects a reader cannot see, and whether the page carries an invisible OCR layer over
+    a scan (kept: it is the text of the image the reader does see)."""
+    hidden: set[int] = set()
+    ocr_layer = False
+    r, g, b, a = (ctypes.c_uint() for _ in range(4))
+    size = ctypes.c_float()
+    for obj in page.get_objects(filter=(pdfium_c.FPDF_PAGEOBJ_TEXT,)):
+        raw = obj.raw
+        if pdfium_c.FPDFTextObj_GetTextRenderMode(raw) == pdfium_c.FPDF_TEXTRENDERMODE_INVISIBLE:
+            if scan:
+                ocr_layer = True
+            else:
+                hidden.add(_address(raw))
+            continue
+        if pdfium_c.FPDFPageObj_GetFillColor(raw, r, g, b, a) and (
+            a.value == 0 or min(r.value, g.value, b.value) >= NEAR_WHITE
+        ):
+            hidden.add(_address(raw))
+            continue
+        matrix = obj.get_matrix()
+        scale = math.sqrt(abs(matrix.a * matrix.d - matrix.b * matrix.c)) or 1.0
+        if pdfium_c.FPDFTextObj_GetFontSize(raw, size) and size.value * scale < MIN_VISIBLE_FONT_SIZE:
+            hidden.add(_address(raw))
+    return hidden, ocr_layer
+
+
+def _visible_text(page: pdfium.PdfPage, *, scan: bool) -> tuple[str, bool]:
+    """The page's text layer without hidden text, and whether it was an OCR layer over a scan."""
+    hidden, ocr_layer = _hidden_text_objects(page, scan=scan)
+    textpage = page.get_textpage()
+    try:
+        if not hidden:
+            return textpage.get_text_bounded(), ocr_layer
+        units: list[int] = []
+        for index in range(pdfium_c.FPDFText_CountChars(textpage.raw)):
+            owner = pdfium_c.FPDFText_GetTextObject(textpage.raw, index)
+            if owner and _address(owner) in hidden:
+                continue
+            units.append(pdfium_c.FPDFText_GetUnicode(textpage.raw, index) & 0xFFFF)
+        data = b"".join(unit.to_bytes(2, "little") for unit in units)
+        return data.decode("utf-16-le", errors="replace"), ocr_layer
+    finally:
+        textpage.close()
+
+
+def _scan_image(page: pdfium.PdfPage, covering: Any | None = None) -> Image.Image:
+    """The page as an image for OCR. A scanner's PDF holds one full-page image: OCR it at its own resolution,
+    because resampling a 200 dpi scan to 300 dpi measurably hurts Arabic recognition. Anything else is rendered."""
+    width, height = page.get_size()
+    if covering is not None:
+        px_width, px_height = covering.get_px_size()
+        if 0 < px_width * px_height <= MAX_RENDER_PIXELS:
+            bitmap = covering.get_bitmap(render=False)
             # The bitmap belongs to the page object and is freed with it: closing it here would be unsafe.
             image: Image.Image = bitmap.to_pil().convert("L")
             return image
@@ -109,11 +189,33 @@ def _docx(data: bytes) -> list[Page]:
     for block in document.iter_inner_content():
         if isinstance(block, Table):
             for row in block.rows:
-                cells = [cell.text.strip() for cell in row.cells]
+                cells = ["\n".join(_paragraph_text(p) for p in cell.paragraphs).strip() for cell in row.cells]
                 lines.append(" | ".join(cell for cell in cells if cell))
         else:
-            lines.append(block.text)
+            lines.append(_paragraph_text(block))
     return [Page(None, "\n".join(lines), ocr=False)]
+
+
+def _style_hidden(style: Any) -> bool:
+    while style is not None:
+        if style.font.hidden:
+            return True
+        style = style.base_style
+    return False
+
+
+def _paragraph_text(paragraph: Any) -> str:
+    """The paragraph's visible text: runs marked hidden (w:vanish), directly or through their character or
+    paragraph style, are left out. Hyperlink text is kept."""
+    if _style_hidden(paragraph.style):
+        return ""
+    parts: list[str] = []
+    for item in paragraph.iter_inner_content():
+        for run in getattr(item, "runs", None) or [item]:
+            if run.font.hidden is True or (run.font.hidden is None and _style_hidden(run.style)):
+                continue
+            parts.append(run.text)
+    return "".join(parts)
 
 
 def _xlsx(data: bytes) -> list[Page]:
@@ -123,19 +225,55 @@ def _xlsx(data: bytes) -> list[Page]:
     try:
         pages: list[Page] = []
         rows_read = 0
-        for index, sheet in enumerate(workbook.worksheets):
-            lines = [f"{sheet.title}"]
-            for row in sheet.iter_rows(values_only=True):
-                rows_read += 1
-                if rows_read > MAX_SHEET_ROWS:
-                    raise ParseError("too_many_rows")
-                cells = [str(value).strip() for value in row if value is not None and str(value).strip()]
-                if cells:
-                    lines.append(" | ".join(cells))
-            pages.append(Page(index + 1, "\n".join(lines), ocr=False))
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            for index, sheet in enumerate(workbook.worksheets):
+                if sheet.sheet_state != "visible":
+                    continue  # hidden and very hidden sheets
+                hidden_rows, hidden_columns = _hidden_rows_columns(archive, getattr(sheet, "_worksheet_path", ""))
+                lines = [f"{sheet.title}"]
+                for row in sheet.iter_rows():
+                    rows_read += 1
+                    if rows_read > MAX_SHEET_ROWS:
+                        raise ParseError("too_many_rows")
+                    if next((cell.row for cell in row if getattr(cell, "row", None)), None) in hidden_rows:
+                        continue
+                    cells = [
+                        str(cell.value).strip()
+                        for cell in row
+                        if cell.value is not None
+                        and str(cell.value).strip()
+                        and getattr(cell, "column", None) not in hidden_columns
+                    ]
+                    if cells:
+                        lines.append(" | ".join(cells))
+                pages.append(Page(index + 1, "\n".join(lines), ocr=False))
         return pages
     finally:
         workbook.close()
+
+
+_SHEET_NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+
+
+def _hidden_rows_columns(archive: zipfile.ZipFile, path: str) -> tuple[set[int], set[int]]:
+    """Row numbers and column numbers marked hidden in one worksheet's XML (read-only mode does not expose them).
+    The archive was size-checked before parsing (sniff.py)."""
+    rows: set[int] = set()
+    columns: set[int] = set()
+    if not path:
+        return rows, columns
+    try:
+        with archive.open(path.lstrip("/")) as stream:
+            for _, element in ElementTree.iterparse(stream, events=("end",)):  # noqa: S314 - size-checked archive
+                if element.tag == f"{_SHEET_NS}col" and element.get("hidden") in ("1", "true"):
+                    columns.update(range(int(element.get("min", "0")), int(element.get("max", "0")) + 1))
+                elif element.tag == f"{_SHEET_NS}row":
+                    if element.get("hidden") in ("1", "true"):
+                        rows.add(int(element.get("r", "0")))
+                    element.clear()  # rows hold the cells: keep memory flat
+    except KeyError:
+        pass
+    return rows, columns
 
 
 def _image(data: bytes) -> list[Page]:

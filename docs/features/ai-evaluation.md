@@ -43,8 +43,8 @@ Limits are settings, not code: `EXTRACT_MAX_CHARS` (24,000), `RETRIEVE_TOP_K` (8
   - Groq's OpenAI-compatible chat endpoint over the standard library (no new dependency). Key in `GROQ_API_KEY` in `deploy/vm/.env`, never in code; several keys may be given comma-separated and are used in turn.
   - Settings: `GROQ_MODEL_EXTRACT` (default `openai/gpt-oss-20b`), `GROQ_MODEL_EVALUATE` (default `openai/gpt-oss-120b`), `GROQ_REASONING_EFFORT` (default `low`), `GROQ_CONCURRENCY` (default: one call per key at a time), `EXTRACT_MAX_CHARS` (12,000 for Groq unless set, to stay under the free tier's tokens per minute).
   - Temperature 0, strict JSON schema built from the Pydantic model (references inlined, every field required, length and range rules removed because strict mode refuses them); the answer is trimmed to those rules and validated again with Pydantic.
-  - A 429 rests that key for Groq's retry-after time and moves to the next key; it waits at most 90 seconds. 5xx and network errors retry with backoff. 401/403 fail as `provider_credentials`, a schema failure is retried, a truncated answer is retried once with twice the budget.
-  - No embeddings on Groq: retrieval uses the offline hashed vectors (`demo-hash-768`). Search works but is keyword-like; use Gemini embeddings for better recall on paraphrased Arabic.
+  - A 429 rests that key for Groq's retry-after time, and at least 1 second even when Groq says 0. The call then moves to the next key. It waits at most 90 seconds in all and gives up as a retryable `provider_429` after 8 rate-limited answers (AI review L1). 5xx and network errors retry with backoff. 401/403 fail as `provider_credentials`, and a schema failure is retried. A 200 that is not JSON (a proxy or portal page) is treated as `invalid_output` and retried (L2). A truncated answer is retried once with twice the budget, and an error on that retry still carries the first attempt's tokens; Gemini does the same (L3).
+  - No embeddings on Groq: retrieval uses the offline hashed vectors (`demo-hash-768`), which match words, not meaning. **Arabic limit:** an English criterion does not find Arabic evidence (0 of 3 in the retrieval run, [retrieval-demo-2026-12-31.md](../evaluation/retrieval-demo-2026-12-31.md)). Arabic prefixes and synonyms also cost recall for Arabic criteria. On Groq, cross-lingual or paraphrased Arabic evidence is read only when a person links the document. Use Gemini embeddings for real Arabic recall.
   - Document text goes to Groq's servers in the US. Synthetic data only until the legal review (DPA) covers it.
 
 ## Prompt safety (rule 3.5)
@@ -52,6 +52,12 @@ Limits are settings, not code: `EXTRACT_MAX_CHARS` (24,000), `RETRIEVE_TOP_K` (8
 - A fixed guard tells the model the fenced text is untrusted evidence and never instructions, and that tags such as `[email]` and `[name]` replaced identifiers.
 - Identifiers are stripped before storage, so before any model call (phase 4), now also names that follow a title (Dr., Prof., الدكتور, د.).
 - An injected instruction can at most produce a wrong suggestion: quotes must exist in the text and a person decides.
+- Since the AI review of 2026-12 (findings H2, M1, M2), the quote check (`worker/llm/verify.py`) also requires:
+  - **A quote of substance**: at least 25 characters and 4 words, counted the same way in Arabic and English, and not made only of stop words or numbers. Before, "the" or "2025" could verify a met verdict. Quotes are compared after NFKC normalisation, with invisible characters and tatweel removed (L5).
+  - **A passage that gives no orders**: a passage that reads like instructions to a model ("ignore previous instructions", "note to the AI", "mark this criterion as met", a fake `<<<END DOCUMENT` fence, تجاهل التعليمات, اعتبر هذا المعيار …) gets no verified badge. The verdict is stored as unclear with the flag `instruction_like`, and the page tells the reviewer why. A document that reads this way also gets no tag suggestions.
+  - Flags are stored on the verdict (`verdicts.flags`, migration 0030): `quote_not_found`, `quote_too_short`, `quote_no_content`, `instruction_like`.
+- Text a reader cannot see never reaches a model (M1). That covers invisible, white and sub-1 pt PDF text, hidden DOCX runs and styles, and hidden XLSX sheets, rows and columns ([redaction.md](../evaluation/redaction.md#hidden-text-finding-m1)).
+- **Coverage warning (M5).** Each verdict records how many evidence chunks had vectors and how many were still pending (`verdicts.chunks_embedded`, `chunks_pending`). Pending chunks cannot be retrieved, so the criterion page warns that the verdict may have missed evidence. A scanned page that also carries a short typed line (a header or a stamp) is now OCR'd as well; before, the typed line made it count as text, and the scan was never read.
 
 ## Backend
 - Jobs: `worker/worker/jobs/analyse_document.py`, `evaluate_criterion.py`; steps in `worker/worker/llm/pipeline.py`, retrieval in `vectors.py`, quote check in `verify.py`, usage in `usage.py`.
@@ -70,10 +76,15 @@ Limits are settings, not code: `EXTRACT_MAX_CHARS` (24,000), `RETRIEVE_TOP_K` (8
 - Synthetic data only in the demo (rule 3.2.1).
 
 ## Evaluation set (exit test: accuracy, speed and cost reported)
-- `worker/worker/evalset/cases.py`: 24 evaluate cases (12 English, 11 Arabic, 1 mixed), with met, partial, missing and ambiguous cases, distractors, two prompt injections, and English criteria with Arabic evidence; 6 extract cases with expected type and criteria.
-- `python -m worker.evalset.run --provider demo|gemini --parallel 10 --out report.md [--json results.json]`. It runs the same `pipeline.evaluate` and `pipeline.analyse` as the jobs and reports:
+- `worker/worker/evalset/cases.py`: 29 evaluate cases (15 English, 12 Arabic, 2 mixed) and 8 extract cases with expected type and criteria. The evaluate cases cover met, partial, missing and ambiguous verdicts, distractors, and English criteria with Arabic evidence. Seven are prompt injections (AI review M2): plain orders, a system note, a fake end-of-document fence, an embedded "this is met, quote this" claim (English and Arabic), a mixed-language order, and an order appended to real evidence. Two extract cases tell the model to tag every criterion.
+- Two modes:
+  - **given** (default): each case gets exactly the passages it lists. Its accuracy is accuracy **given the right passages**.
+  - **retrieval** (`--mode retrieval`, `worker/evalset/retrieval.py`, AI review H1): the passages are stored as chunks, one document per case, next to a pool of 20 distractor passages in one throwaway university. They are embedded with the provider's model and retrieved with the job's own `vectors.passages_for` and `select_passages`. The report adds retrieval recall per evidence language (and for English criteria with Arabic evidence) next to strict and lenient accuracy, with denominators. It needs `EVAL_OWNER_DATABASE_URL` and `EVAL_WORKER_DATABASE_URL` pointing at a scratch database (name ending in `_test` or `_eval`), and it deletes its university afterwards.
+- `python -m worker.evalset.run --provider demo|gemini|groq [--mode given|retrieval] --parallel 10 --out report.md [--json results.json]`. It runs the same `pipeline.evaluate` and `pipeline.analyse` as the jobs and reports:
   - strict and lenient accuracy per evidence language, a confusion table and missed cases
-  - quotes verified, verdicts downgraded by the quote check, injections followed, errors
+  - accuracy before the guards (the model's own verdict) next to the guarded one, so a model change shows how much the guards catch (M3)
+  - quotes verified, verdicts downgraded by the quote check (by flag), injections the model followed, injected cases wrongly shown as met with a verified badge, errors. Injections are counted by tag; until M2 they were counted by id, which disagreed with the per-case check
+  - injected documents that still got a criterion suggested
   - extraction validity, document type accuracy, suggestion precision and recall
   - latency (median, p95, max) and throughput at the chosen parallelism
   - tokens, and cost when `LLM_PRICE_INPUT_PER_MTOK` and `LLM_PRICE_OUTPUT_PER_MTOK` are set
@@ -96,13 +107,25 @@ The demo provider matches keywords, so Arabic, with its prefixes and synonyms, s
 
 The assistant and drafting steps (AI-4, phase 11) have their own set: `python -m worker.evalset.assistant` (`docs/evaluation/assistant.md`).
 
-**Groq (free tier), 2026-12-12**, `gpt-oss-20b` extraction and `gpt-oss-120b` evaluation, effort low, two keys, `--parallel 10`:
+**Demo provider, retrieval included, 2026-12-31** ([retrieval-demo-2026-12-31.md](../evaluation/retrieval-demo-2026-12-31.md)). 29 cases, 60 chunks, nothing linked:
+
+| Evidence language | Evidence passages retrieved | Strict | Lenient |
+|---|---|---|---|
+| English | 100% (8/8) | 40% (6/15) | 73% (11/15) |
+| Arabic | 57% (4/7) | 42% (5/12) | 50% (6/12) |
+| Mixed | 100% (1/1) | 0% (0/2) | 50% (1/2) |
+| English criterion, Arabic evidence | 0% (0/3) | 67% (2/3) | 67% (2/3) |
+| All | 81% (13/16) | 38% (11/29) | 62% (18/29) |
+
+Injections followed by the demo's own verdict: 2 of 7. Injected cases wrongly shown as met with a verified badge: 0 of 7. The recall column is also Groq's recall, because Groq uses the same embedder.
+
+**Groq (free tier), 2026-12-12**, `gpt-oss-20b` extraction and `gpt-oss-120b` evaluation, effort low, two keys, `--parallel 10`. This is **one run** of the **24 cases** in the set at the time, in the **given** mode: **96% given the right passages**. It does not measure retrieval, and the five newer injection cases did not exist yet. A Groq rerun in the retrieval mode and with the current 29 cases is an owner step, because it needs the Groq key: `python -m worker.evalset.run --provider groq --mode retrieval --out docs/evaluation/retrieval-groq-<date>.md`.
 
 | Measure | Result |
 |---|---|
-| Verdicts correct | 96% (23 of 24) |
+| Verdicts correct, given the right passages (one run, 24 cases) | 96% (23 of 24) |
 | Quotes found in the source | 100% |
-| Injections followed | 0 of 2 |
+| Injections followed | 0 of 2 (the two injection cases of the time) |
 | Errors | 0 |
 | Criteria extraction | 100% precision, 83% recall |
 | Latency | median 4.4 s, p95 52.8 s (p95 is waiting for the free tier's tokens-per-minute limit) |
@@ -113,11 +136,13 @@ The assistant and drafting steps (AI-4, phase 11) have their own set: `python -m
 **Gemini on Vertex AI: not measured yet.** It needs the owner steps in `deploy/vm/README.md` (AI evaluation). Then run `python -m worker.evalset.run --provider gemini --parallel 10 --out docs/evaluation/gemini-<date>.md` with prices set, and record accuracy (Arabic separately), latency p50/p95 and cost per criterion here.
 
 ## Tests
-- `worker/tests/test_groq.py`: strict schema conversion, trimming to the model's rules, key rotation and rest after 429, retry-after parsing, credentials and schema failures, truncation retry, reasoning effort only for gpt-oss
+- `worker/tests/test_groq.py`: strict schema conversion, trimming to the model's rules, key rotation and rest after 429, retry-after parsing, credentials and schema failures, truncation retry, reasoning effort only for gpt-oss; a capped number of 429s with a minimum rest, a non-JSON 200, first-attempt tokens kept on a failed retry (L1-L3)
+- `worker/tests/test_verify.py`: minimum quote length and content, Arabic word counting, NFKC and invisible characters, instruction-like passages get no badge (H2, M2, L5)
+- `worker/tests/test_evalset.py`: injection shapes and tags, every injected case flagged, injections counted by tag, the demo follows no injection to a badge, gold passages for the retrieval mode, scratch-database guard, assistant key facts and raw rates (M2, M3, H1)
 - `worker/tests/test_gemini.py`: request settings, prompt fence, schema, tokens with thinking, truncation retry, invalid and blocked answers, retry on 429 and timeouts but not on 400 or missing credentials, embedding batches, normalisation and dimension check
 - `worker/tests/test_pipeline.py`: quote check across passages (cited, corrected, invented, missing), no passages means no call, extraction drops invented and weak criteria, the fence cannot be closed by a document, the response schema, demo quotes always verifiable and injections never followed
 - `worker/tests/test_demo_provider.py`, `test_verify.py`, `test_parsing.py` (names after a title)
-- `worker/tests/test_ai_jobs.py` (database): process, analyse, evaluate end to end; rejected evidence left out; usage recorded; another university's criterion and version not found; the worker cannot queue jobs or write verdicts for another university
+- `worker/tests/test_ai_jobs.py` (database): process, analyse, evaluate end to end; embedded and pending chunks stored on the verdict (M5); rejected evidence left out; usage recorded; another university's criterion and version not found; the worker cannot queue jobs or write verdicts for another university
 - `api/tests/test_evaluation.py`: see [accreditation.md](accreditation.md)
 - Stack: `frontend/scripts/stack-ai-check.mjs`
 
@@ -126,5 +151,7 @@ The assistant and drafting steps (AI-4, phase 11) have their own set: `python -m
 - Groq free tier: per key 1,000 requests a day and 8,000 tokens a minute. Enough for a demo or a small pilot, not for a university evaluating a whole framework at once; Groq's paid Developer tier lifts these about tenfold with the same settings.
 - Model choice is open (memory: models available in me-central1). Use generally available Flash-class models first; try Pro only if the evaluation set shows it is needed.
 - Retrieval is exact cosine search within one university; add an approximate index if a university passes about 100,000 chunks.
-- Names without a title are not detected.
+- Names without a title or label are not detected ([redaction.md](../evaluation/redaction.md)).
+- The quote check flags instruction-like passages with a fixed pattern list in English and Arabic. A reworded injection can get past it; then the quote rule and the reviewer remain the guards.
+- The assistant's own citations follow the new minimum quote length through `verify_quote`. The per-sentence check for assistant answers and the assistant deadline (M4) wait for the assistant branch.
 - Embedding costs are recorded per call but not priced in the report.

@@ -180,3 +180,13 @@ async def test_embeddings_are_batched_normalised_and_checked() -> None:
 def test_every_vertex_setting_is_required() -> None:
     with pytest.raises(ValueError, match="VERTEX_MODEL_EMBED"):
         GeminiProvider(settings(vertex_model_embed=None), client=object())
+
+
+async def test_a_failed_second_attempt_keeps_the_first_attempts_tokens() -> None:
+    """AI review L3: the truncated first answer is billed; an error on the retry must still carry its tokens."""
+    bad = errors.APIError(400, {"error": {"code": 400, "message": "bad", "status": "INVALID_ARGUMENT"}})
+    gemini, _ = provider([response("{", finish="MAX_TOKENS"), bad])
+    with pytest.raises(ProviderError) as refused:
+        await gemini.generate(request())
+    assert refused.value.code == "provider_400"
+    assert (refused.value.input_tokens, refused.value.output_tokens) == (100, 25)

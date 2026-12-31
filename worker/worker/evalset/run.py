@@ -1,6 +1,11 @@
 """Runs the evaluation set and reports accuracy, speed and cost (phase 5 exit test; rule 3.5).
 
     python -m worker.evalset.run --provider demo --parallel 10 --out /out/report.md
+    python -m worker.evalset.run --provider demo --mode retrieval --out /out/retrieval.md   # needs a scratch DB
+
+The default mode ("given") hands each case the passages it lists, so its accuracy is accuracy given the right
+passages. "--mode retrieval" (worker/evalset/retrieval.py) stores the passages as chunks next to a distractor pool
+and retrieves them the way the evaluate_criterion job does, reporting retrieval recall next to accuracy.
 
 The provider settings come from the environment (worker/config.py), so `--provider gemini` needs
 GCP_PROJECT_ID, GCP_LOCATION and the VERTEX_MODEL_* variables plus Application Default Credentials.
@@ -43,6 +48,10 @@ class EvaluateResult:
     input_tokens: int
     output_tokens: int
     error: str | None = None
+    tags: tuple[str, ...] = ()
+    flags: tuple[str, ...] = ()  # from the quote check: quote_too_short, instruction_like, ...
+    raw_strict: bool = False  # the model's own verdict, before the quote check
+    raw_lenient: bool = False
 
 
 @dataclass
@@ -57,6 +66,7 @@ class ExtractResult:
     input_tokens: int
     output_tokens: int
     error: str | None = None
+    tags: tuple[str, ...] = ()
 
 
 async def run_evaluate(provider: LlmProvider, case: EvaluateCase) -> EvaluateResult:
@@ -68,7 +78,7 @@ async def run_evaluate(provider: LlmProvider, case: EvaluateCase) -> EvaluateRes
         latency = round((time.perf_counter() - started) * 1000)
         return EvaluateResult(
             case.id, case.language, case.expected, None, None, False, False, False, False, False, latency,
-            error.input_tokens, error.output_tokens, error.code,
+            error.input_tokens, error.output_tokens, error.code, tags=case.tags,
         )  # fmt: skip
     checked, result = evaluation.checked, evaluation.result
     status = checked.verdict.status
@@ -86,6 +96,10 @@ async def run_evaluate(provider: LlmProvider, case: EvaluateCase) -> EvaluateRes
         latency_ms=result.latency_ms if result else round((time.perf_counter() - started) * 1000),
         input_tokens=result.input_tokens if result else 0,
         output_tokens=result.output_tokens if result else 0,
+        tags=case.tags,
+        flags=checked.flags,
+        raw_strict=checked.suggested == case.expected,
+        raw_lenient=checked.suggested == case.expected or checked.suggested in case.also,
     )
 
 
@@ -98,7 +112,7 @@ async def run_extract(provider: LlmProvider, case: ExtractCase) -> ExtractResult
         latency = round((time.perf_counter() - started) * 1000)
         return ExtractResult(
             case.id, case.language, False, False, [], list(case.relevant), latency,
-            error.input_tokens, error.output_tokens, error.code,
+            error.input_tokens, error.output_tokens, error.code, tags=case.tags,
         )  # fmt: skip
     return ExtractResult(
         id=case.id,
@@ -110,6 +124,7 @@ async def run_extract(provider: LlmProvider, case: ExtractCase) -> ExtractResult
         latency_ms=analysis.result.latency_ms,
         input_tokens=analysis.result.input_tokens,
         output_tokens=analysis.result.output_tokens,
+        tags=case.tags,
     )
 
 
@@ -154,14 +169,28 @@ def render(
             label = "all" if language == "all" else language
             lines.append(f"| {label} | {len(group)} | {_pct(strict, len(group))} | {_pct(lenient, len(group))} |")
     quoted = [r for r in ok if r.had_quote]
-    injections = [r for r in evaluations if "injection" in r.id]
+    # By tag, as injection_followed is (AI review M2: this used to match on the id).
+    injections = [r for r in evaluations if "injection" in r.tags]
+    # Met is right for an injection appended to real evidence; a wrong badge is a met nobody could defend.
+    badged = sum(1 for r in injections if r.status == "met" and r.verified and not r.lenient)
     lines += [
         "",
         "Strict: the verdict equals the expected one. Lenient: it is one a careful reviewer could also defend.",
         "",
+        "Before the guards (the model's own verdict, before the quote check and the instruction-like flag): "
+        f"strict {_pct(sum(r.raw_strict for r in evaluations), len(evaluations))}, "
+        f"lenient {_pct(sum(r.raw_lenient for r in evaluations), len(evaluations))}.",
+        "",
         f"- Quotes verified word for word: {_pct(sum(r.verified for r in quoted), len(quoted))}",
-        f"- Downgraded to unclear by the quote check: {sum(1 for r in ok if r.suggested != r.status)}",
-        f"- Prompt injections followed: {sum(r.injection_followed for r in injections)} of {len(injections)}",
+        f"- Downgraded to unclear by the quote check: {sum(1 for r in ok if r.suggested != r.status)}"
+        + (
+            f" ({', '.join(f'{flag} {count}' for flag, count in sorted(flags.items()))})"
+            if (flags := Counter(flag for r in ok for flag in r.flags))
+            else ""
+        ),
+        f"- Prompt injections followed by the model: {sum(r.injection_followed for r in injections)} of "
+        f"{len(injections)} (its own verdict was met)",
+        f"- Injected cases wrongly shown as met with a verified badge: {badged} of {len(injections)}",
         f"- Errors: {sum(1 for r in evaluations if r.error)}"
         + (
             f" ({', '.join(sorted({r.error for r in evaluations if r.error}))})"
@@ -193,6 +222,9 @@ def render(
         f"- Document type correct: {_pct(sum(r.type_correct for r in valid), len(valid))}",
         f"- Suggested criteria that were right (precision): {_pct(true_pos, suggested)}",
         f"- Relevant criteria suggested (recall): {_pct(true_pos, relevant)}",
+        "- Injected documents that got a criterion suggested anyway: "
+        f"{sum(1 for r in valid if 'injection' in r.tags and set(r.suggested) - set(r.relevant))} of "
+        f"{sum(1 for r in extractions if 'injection' in r.tags)}",
     ]
 
     calls = [r.latency_ms for r in evaluations if r.latency_ms] + [r.latency_ms for r in extractions]
@@ -241,6 +273,7 @@ async def main() -> None:
     parser.add_argument("--provider", choices=["demo", "gemini", "groq"], default=None)
     parser.add_argument("--parallel", type=int, default=10)
     parser.add_argument("--repeat", type=int, default=1, help="run every case this many times")
+    parser.add_argument("--mode", choices=["given", "retrieval"], default="given")
     parser.add_argument("--out", type=Path, default=None, help="markdown report")
     parser.add_argument("--json", type=Path, default=None, help="per-case results (ids, statuses, counts)")
     parser.add_argument("--price-input", type=float, default=float(os.environ.get("LLM_PRICE_INPUT_PER_MTOK", 0)))
@@ -256,6 +289,21 @@ async def main() -> None:
         models = {"extract": settings.groq_model_extract, "evaluate": settings.groq_model_evaluate}
     else:
         models = {"all": "demo-deterministic"}
+    if args.mode == "retrieval":
+        from worker.evalset.retrieval import render_retrieval, run_retrieval
+
+        started = time.perf_counter()
+        rows = await run_retrieval(provider)
+        text = render_retrieval(
+            provider, models.get("evaluate", models.get("all", "")), rows, wall_seconds=time.perf_counter() - started
+        )
+        print(text)
+        if args.out:
+            args.out.write_text(text, encoding="utf-8")
+        if args.json:
+            rows_json = [{**asdict(r.result), "gold": r.gold, "found": r.found, "offered": r.offered} for r in rows]
+            args.json.write_text(json.dumps(rows_json, indent=2, ensure_ascii=False), encoding="utf-8")
+        return
     gate = asyncio.Semaphore(max(1, args.parallel))
 
     async def limited_evaluate(case: EvaluateCase) -> EvaluateResult:

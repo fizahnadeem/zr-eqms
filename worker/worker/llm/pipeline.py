@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 from worker.llm.provider import Candidate, LlmRequest, LlmResult, Passage
 from worker.llm.schemas import CriterionVerdict, DocumentExtraction
-from worker.llm.verify import Checked, check
+from worker.llm.verify import Checked, check, instruction_like
 
 EVALUATE_INSTRUCTIONS = """\
 You review evidence for a university accreditation self-assessment. Decide whether the evidence passages show \
@@ -84,6 +84,7 @@ class Analysis:
     # (candidate ref, confidence) for refs that were really offered and pass the threshold.
     matches: list[tuple[str, float]]
     result: LlmResult[DocumentExtraction]
+    flags: tuple[str, ...] = ()
 
 
 async def analyse(
@@ -106,4 +107,8 @@ async def analyse(
         # A reference the model invented, or one below the threshold, is dropped.
         if match.ref in offered and match.confidence >= min_confidence:
             best[match.ref] = max(best.get(match.ref, 0.0), match.confidence)
+    if instruction_like(document):
+        # A document that gives orders to a model gets no tag suggestions (AI review M2): the suggestions could be
+        # the order being followed. Tagging it by hand still works; the extraction itself is kept.
+        return Analysis(result.data, [], result, flags=("instruction_like",))
     return Analysis(result.data, sorted(best.items(), key=lambda item: -item[1]), result)
