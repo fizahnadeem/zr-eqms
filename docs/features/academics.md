@@ -45,6 +45,7 @@ The screen has a programme selector and five tabs.
 - Helpers: `features/academics/utils.ts` (Bloom counts, higher-order share, weight totals, workload state, hour validation)
 - States: signed out, no programmes, loading, error with retry, read-only notice; empty states per tab
 - Changed elsewhere (2026-12-13): when a curriculum version was submitted, approved or returned in another tab or by another person, `409 curriculum_not_draft` / `curriculum_not_submitted` on edit, delete, submit, approve or return shows "Someone else changed version … a moment ago" and reloads the list, so stale buttons disappear (open dialogs close)
+- Phase 11 QA (2027-01-01): approving a curriculum step answers `409 own_curriculum` (you prepared this version: another approver must approve it) or `409 already_decided` (the step was decided first: treated as changed elsewhere, so the list reloads). In the question bank, `409 question_not_draft` on "Mark reviewed" (and `question_not_reviewed` on approve) says "Someone else changed this question a moment ago" and reloads the list instead of the generic toast. Mapping: `features/academics/errors.ts`
 - i18n: `lib/i18n/{en,ar}/academics.ts`
 
 ## Backend
@@ -66,7 +67,7 @@ The screen has a programme selector and five tabs.
 
 ## Tests
 - Backend: `api/tests/test_academics.py`: curriculum steps in order, return clears them, approved is final and in force, duplicate names refused; question CLO must be the course's, the author cannot review, approval needs review, edits return to draft, External Reviewers get 403, no question text in the audit log; rubric weights and CLOs; profiles per account, courses by linked instructor account, workload limit by administrators, isolation, deletion with the account; early warnings matching the hand-checked sample (6 students, 5 flagged), lookup by ID in any case, Review right needed; Basic plan gets 402. Route security covers the new routes automatically.
-- Unit: `frontend/tests/unit/academics.spec.ts`
+- Unit: `frontend/tests/unit/academics.spec.ts`, `frontend/tests/unit/server-errors.spec.ts` (own_curriculum, already_decided, question_not_draft)
 - End to end: `/academics` in the route, accessibility and mobile runs (signed-out state)
 - Stack: `frontend/scripts/stack-academics-check.mjs`: faculty draft, submit, add a question and a profile; the QA Director approves the steps, reviews and approves the question, writes a rubric (refused at 90%), sees 5 of 6 students flagged by code, finds S03 by ID and raises a workload limit; faculty cannot see warnings; the audit log has all ten actions without question text. A stale second tab that submits the same version again gets the "changed elsewhere" message and then shows the submitted version.
 

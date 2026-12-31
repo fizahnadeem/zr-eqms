@@ -30,6 +30,14 @@ export function canReview(role: RoleId): boolean {
   return REVIEWER_ROLES.includes(role)
 }
 
+/**
+ * Link a course to its Moodle course: it decides where the course's marks come from, so the Edit right is not
+ * enough (security review). Every whole-university editor (QA Director) also has the Review right.
+ */
+export function canLinkMoodle(role: RoleId): boolean {
+  return canEdit(role) && canReview(role)
+}
+
 /** Users, roles and settings for the university. */
 export function canAdminister(role: RoleId): boolean {
   return ADMIN_ROLES.includes(role)

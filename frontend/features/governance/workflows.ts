@@ -1,5 +1,6 @@
 // Configurable workflows (GOV-1, phase 11, slice 9): api/app/schemas/workflows.py.
 import type { StatusTone } from '@/components/shared/status-badge'
+import { errorCode, isOutOfScope } from '@/lib/api/server-errors'
 
 export const TARGET_TYPES = ['evidence', 'policy', 'risk', 'finding', 'course', 'other'] as const
 export type TargetType = (typeof TARGET_TYPES)[number]
@@ -89,4 +90,19 @@ export function templateProblems(input: TemplateInput): 'name' | 'steps' | null 
   if (!input.name.trim()) return 'name'
   if (input.steps.length === 0 || input.steps.length > MAX_STEPS || input.steps.some((s) => !s.name.trim())) return 'steps'
   return null
+}
+
+export type WorkflowProblem = 'outOfScope' | 'alreadyDecided' | 'finished' | 'targetNotFound' | 'failed'
+
+/**
+ * Why starting or deciding a run was refused. 404 not_found: the template or run is not in the person's scope (or
+ * is gone), so the screen reloads. already_decided / workflow_finished: someone acted first.
+ */
+export function workflowProblem(failure: unknown): WorkflowProblem {
+  if (isOutOfScope(failure)) return 'outOfScope'
+  const code = errorCode(failure)
+  if (code === 'already_decided') return 'alreadyDecided'
+  if (code === 'workflow_finished') return 'finished'
+  if (code === 'target_not_found') return 'targetNotFound'
+  return 'failed'
 }

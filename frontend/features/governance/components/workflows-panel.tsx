@@ -109,9 +109,9 @@ export function WorkflowsPanel() {
       </section>
 
       {editing && <TemplateDialog template={editing === 'new' ? null : editing} onSave={data.saveTemplate} onOpenChange={(open) => !open && setEditing(null)} />}
-      {starting && <StartDialog templates={data.templates} onStart={data.start} onOpenChange={setStarting} />}
+      {starting && <StartDialog templates={data.templates} onStart={data.start} onStale={data.reload} onOpenChange={setStarting} />}
       {deciding && (
-        <DecisionDialog run={deciding.run} decision={deciding.decision} onDecide={data.decide} onOpenChange={(open) => !open && setDeciding(null)} />
+        <DecisionDialog run={deciding.run} decision={deciding.decision} onDecide={data.decide} onStale={data.reload} onOpenChange={(open) => !open && setDeciding(null)} />
       )}
     </div>
   )

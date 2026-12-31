@@ -9,7 +9,8 @@ import { StatusBadge } from '@/components/shared/status-badge'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { draftWithAi, assistantErrorKey } from '@/features/assistant/api'
+import { draftWithAi } from '@/features/assistant/api'
+import { assistantErrorText } from '@/features/assistant/error-text'
 import { AiSuggestion } from '@/features/assistant/components/ai-suggestion'
 import type { AssistantReply } from '@/features/assistant/types'
 import { usePlan } from '@/features/auth/use-plan'
@@ -50,8 +51,7 @@ export function SelfStudyEditor({ frameworkId, criteria }: { frameworkId: string
       const reply = await draftWithAi({ kind: 'selfStudy', criterionId: selectedId, locale: locale === 'ar' ? 'ar' : 'en' })
       setSuggestion({ criterionId: selectedId, reply })
     } catch (failure) {
-      const key = assistantErrorKey(failure)
-      toast.error(key === 'rateLimited' ? dict.shell.assistant.rateLimited : key === 'timeout' ? dict.shell.assistant.timeout : dict.shell.assistant.failed)
+      toast.error(assistantErrorText(failure, dict, locale, format, true))
     } finally {
       setSuggesting(false)
     }

@@ -144,6 +144,7 @@ export const enGovernance = {
       incomplete: 'Fill in the goal and its owner.',
       period: 'The end date must be after the start date.',
       failed: 'This could not be saved. Try again.',
+      changedElsewhere: 'Someone else changed {code} after you opened it, so your edit was not saved. The list now shows their change; open the goal again to edit it.',
     },
   },
   committees: {

@@ -75,6 +75,7 @@ Step 1 runs in SQL as an exact sum and count per student and CLO. The rest is `a
 - Logic: `features/outcomes/utils.ts`:
   - `parseMarksCsv` and `computeCloAttainment` for the local preview
   - `parseRowErrors` reads the server's refused rows
+- Phase 11 QA (2027-01-01): a mapping change on a course whose course file is approved is refused with `409 course_file_locked`; the matrix says "The CS101 course file is approved, and this mapping is part of its figures… Reopen the course file first" instead of the generic failure (`outcomes.mapping.locked`). The Moodle tab hides the course-link form from Faculty (`docs/features/moodle-integration.md`).
 
 ## Backend
 - Routes:
@@ -89,6 +90,7 @@ Step 1 runs in SQL as an exact sum and count per student and CLO. The rest is `a
 - Delete my data: the person's name in `mark_imports` is replaced by "Deleted user".
 
 ## Tests
+- Phase 11 QA: `frontend/tests/e2e/qa-error-codes.spec.ts` (stand-in API) changes a mapping on a locked course file and checks the words.
 - Calculation, no database: `api/tests/test_attainment.py`. It covers the worked example, the threshold boundary, weighting, pooling, the trend, rounding half up and exact comparison with targets.
 - API and database: `api/tests/test_outcomes.py`. It covers:
   - the worked example end to end

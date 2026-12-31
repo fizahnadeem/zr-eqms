@@ -14,6 +14,7 @@ import {
   STEP_ROLES,
   TARGET_TYPES,
   templateProblems,
+  workflowProblem,
   type StepRole,
   type TargetType,
   type TemplateInput,
@@ -141,10 +142,13 @@ export function TemplateDialog({
 export function StartDialog({
   templates,
   onStart,
+  onStale,
   onOpenChange,
 }: {
   templates: WorkflowTemplate[]
   onStart: (body: { templateId: string; targetCode: string; title: string }) => Promise<WorkflowRun>
+  /** Reloads templates and runs after a refusal that means the list is out of date. */
+  onStale: () => Promise<void>
   onOpenChange: (open: boolean) => void
 }) {
   const { dict, format } = useI18n()
@@ -167,7 +171,13 @@ export function StartDialog({
       toast.success(format(copy.start.started, { code: run.code }))
       onOpenChange(false)
     } catch (failure) {
-      setError(failure instanceof ApiError && failure.code === 'target_not_found' ? copy.start.notFound : copy.failed)
+      const problem = workflowProblem(failure)
+      if (problem === 'outOfScope') {
+        toast.error(dict.common.serverErrors.outOfScope)
+        onOpenChange(false)
+        return void (await onStale())
+      }
+      setError(problem === 'targetNotFound' ? copy.start.notFound : copy.failed)
       setBusy(false)
     }
   }
@@ -210,11 +220,13 @@ export function DecisionDialog({
   run,
   decision,
   onDecide,
+  onStale,
   onOpenChange,
 }: {
   run: WorkflowRun
   decision: 'approved' | 'returned'
   onDecide: (id: string, body: { decision: 'approved' | 'returned'; note: string }) => Promise<WorkflowRun>
+  onStale: () => Promise<void>
   onOpenChange: (open: boolean) => void
 }) {
   const { dict, format } = useI18n()
@@ -233,8 +245,13 @@ export function DecisionDialog({
       toast.success(format(decision === 'approved' ? copy.decide.approvedToast : copy.decide.returnedToast, { code: run.code }))
       onOpenChange(false)
     } catch (failure) {
-      const code = failure instanceof ApiError ? failure.code : ''
-      setError(code === 'already_decided' ? copy.decide.alreadyDecided : code === 'workflow_finished' ? copy.decide.finished : copy.failed)
+      const problem = workflowProblem(failure)
+      if (problem === 'outOfScope') {
+        toast.error(dict.common.serverErrors.outOfScope)
+        onOpenChange(false)
+        return void (await onStale())
+      }
+      setError(problem === 'alreadyDecided' ? copy.decide.alreadyDecided : problem === 'finished' ? copy.decide.finished : copy.failed)
       setBusy(false)
     }
   }

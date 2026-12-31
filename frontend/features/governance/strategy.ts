@@ -1,5 +1,6 @@
 // Strategy (GOV-1, phase 11): shapes of the API in api/app/schemas/strategy.py.
 import type { StatusTone } from '@/components/shared/status-badge'
+import { errorCode } from '@/lib/api/server-errors'
 
 export type GoalStatus = 'active' | 'achieved' | 'dropped'
 export const GOAL_STATUSES: GoalStatus[] = ['active', 'achieved', 'dropped']
@@ -47,6 +48,13 @@ export interface GoalInput {
 
 export interface GoalUpdate extends GoalInput {
   status: GoalStatus
+  /** The goal's updatedAt as it was read, sent back unchanged: a goal saved since is refused (409 goal_changed). */
+  updatedAt: string
+}
+
+/** The save lost a race: someone else saved the goal after this person opened it. */
+export function goalChanged(failure: unknown): boolean {
+  return errorCode(failure) === 'goal_changed'
 }
 
 export const GOAL_STATUS_TONE: Record<GoalStatus, StatusTone> = {

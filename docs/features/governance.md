@@ -65,6 +65,11 @@
 - `frontend/tests/unit/governance.spec.ts`; `frontend/tests/unit/strategy.spec.ts` (progress share, words in both languages); `frontend/tests/unit/report-builder.spec.ts` (chain checks, record links); `frontend/scripts/stack-governance-check.mjs` step 6c (a chain decided through the bell, not decidable by its starter, cancelled; a saved report); e2e route, accessibility and mobile coverage; `routes.spec.ts` checks the `/transparency` redirect and the 404 for an unknown university; `public-rate-limit.spec.ts` checks the visitor's address reaches the API and the 429 busy state in English and Arabic
 - `frontend/scripts/stack-governance-check.mjs`: the whole flow on the running stack, including the dashboard, the bell, the owner marking done, the public page on and off, and (phase 11) a goal owned by an account, measured by a sample KPI and achieved
 
+## Refusals worded (phase 11 QA, 2027-01-01)
+- **Strategy:** saving a goal sends its `updatedAt` back unchanged, exactly as it was read (`GoalUpdate.updatedAt`). A goal saved by someone else in the meantime is refused with `409 goal_changed`: the dialog closes, the list reloads with the other change and the toast says "Someone else changed G-1 after you opened it, so your edit was not saved". Reopening shows the latest goal; nothing is overwritten unseen.
+- **Workflows:** starting or deciding returns `404 not_found` when the chain or run is not in the person's scope (or is gone). The dialog closes, the list reloads and the toast says "This record is not in your scope, or it no longer exists" (`workflowProblem` in `features/governance/workflows.ts`; `already_decided` and `workflow_finished` keep their own words).
+- Tests: `frontend/tests/unit/server-errors.spec.ts`; `frontend/tests/e2e/qa-error-codes.spec.ts` (stand-in API: the PUT body carries `updatedAt`, `goal_changed` reloads; a 404 decision reloads).
+
 ## Known limits
 - **Names typed into minutes text are not removed by "Delete my data".** Only the structured name fields are. The minutes editor warns against entering personal data beyond attendee names; the question is listed for the lawyers in `docs/pilot/legal-questions.md`. Owner decision, phase 10: acceptable for now.
 - Approved minutes cannot be corrected in the app (by design); the operator can reopen them in the database.

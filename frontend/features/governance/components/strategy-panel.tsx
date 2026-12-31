@@ -44,7 +44,7 @@ export function StrategyPanel() {
         </ul>
       )}
       {editing && (
-        <GoalFormDialog goal={editing === 'new' ? null : editing} onAdd={data.add} onUpdate={data.update} onOpenChange={(open) => !open && setEditing(null)} />
+        <GoalFormDialog goal={editing === 'new' ? null : editing} onAdd={data.add} onUpdate={data.update} onStale={data.reload} onOpenChange={(open) => !open && setEditing(null)} />
       )}
     </div>
   )

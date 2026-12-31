@@ -146,6 +146,7 @@ export const arGovernance: typeof enGovernance = {
       incomplete: 'اكتب الهدف وحدد مسؤوله.',
       period: 'يجب أن يكون تاريخ الانتهاء بعد تاريخ البدء.',
       failed: 'تعذّر الحفظ. حاول مرة أخرى.',
+      changedElsewhere: 'غيّر شخص آخر {code} بعد أن فتحته، لذا لم يُحفظ تعديلك. تعرض القائمة الآن تغييره؛ افتح الهدف مرة أخرى لتعديله.',
     },
   },
   committees: {
