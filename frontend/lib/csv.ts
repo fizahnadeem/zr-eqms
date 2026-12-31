@@ -9,7 +9,8 @@ function escapeCell(value: string | number | null): string {
   if (value === null) return ''
   const raw = String(value)
   const text = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+  // RFC 4180: a comma, quote or line break (\n or a lone \r, which spreadsheets also split on) needs quoting.
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 
 export function toCsv<T>(rows: T[], columns: CsvColumn<T>[]): string {

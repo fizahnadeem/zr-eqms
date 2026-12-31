@@ -61,6 +61,11 @@ export const enCommon = {
     title: 'Page not found',
     body: 'The page you asked for does not exist or was moved.',
   },
+  rateLimited: {
+    title: 'Too many requests',
+    body: 'Too many requests came from your network in a short time. Please try again in a few minutes.',
+    retry: 'Try again',
+  },
   statuses: {
     met: 'Met',
     partial: 'Partly met',

@@ -2,6 +2,8 @@
 // recruitment-screening agent. Adds the proxy secret and the caller's address; anything a caller sends in
 // those headers is dropped first, so they can only come from here.
 
+import { CLIENT_IP_HEADER, PROXY_SECRET_HEADER, clientAddressFrom } from '@/lib/api/forwarding'
+
 const DROP_REQUEST = new Set([
   'connection',
   'content-length',
@@ -23,11 +25,6 @@ const DROP_REQUEST = new Set([
 ])
 const DROP_RESPONSE = new Set(['connection', 'content-encoding', 'content-length', 'keep-alive', 'transfer-encoding', 'set-cookie'])
 
-/** The caller as Caddy saw it: the last X-Forwarded-For entry, which our own proxy appended. */
-function clientAddress(request: Request): string {
-  return (request.headers.get('x-forwarded-for') ?? '').split(',').at(-1)?.trim() ?? ''
-}
-
 async function forward(request: Request, { params }: { params: Promise<{ path: string[] }> }): Promise<Response> {
   const baseUrl = process.env.API_URL
   const secret = process.env.PROXY_SECRET
@@ -41,9 +38,10 @@ async function forward(request: Request, { params }: { params: Promise<{ path: s
   request.headers.forEach((value, name) => {
     if (!DROP_REQUEST.has(name)) headers.set(name, value)
   })
-  headers.set('x-proxy-secret', secret)
-  const client = clientAddress(request)
-  if (client) headers.set('x-proxy-client-ip', client)
+  headers.set(PROXY_SECRET_HEADER, secret)
+  // The caller as Caddy saw it (lib/api/forwarding.ts), the same address server pages forward.
+  const client = clientAddressFrom(request.headers)
+  if (client) headers.set(CLIENT_IP_HEADER, client)
 
   const hasBody = request.method !== 'GET' && request.method !== 'HEAD'
   let upstream: Response
