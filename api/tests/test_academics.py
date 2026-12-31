@@ -3,7 +3,6 @@ early warnings from marks, with permissions, plan gate, tenant isolation and del
 
 from typing import Any
 
-import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -288,14 +287,9 @@ async def test_academics_come_with_the_outcomes_plans(world: World) -> None:
     await client.aclose()
 
 
-# --- QA pass (phase 11): known bugs, each shown by a strict xfail until the product is fixed ---
+# --- QA pass (phase 11): regression tests for the bugs it found (strict xfails until fixed; all fixed now) ---
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="QA bug: fallingMarks compares terms in course import order (services/academics.py _warnings), while the "
-    "outcomes trend orders dated terms by start date since phase 11; with dated terms the flag points the wrong way",
-)
 async def test_falling_marks_follow_the_term_dates(world: World) -> None:
     program = await program_with_marks(world)
     admin, h = await signed_in(world, "a-admin")
@@ -311,11 +305,6 @@ async def test_falling_marks_follow_the_term_dates(world: World) -> None:
     await admin.aclose()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="QA bug: lowAttendance compares the attendance rounded to one decimal with 75 (services/academics.py), so "
-    "500 of 667 sessions (74.96%) shows as 75.0 and is not flagged; every other threshold uses the exact value",
-)
 async def test_attendance_just_below_75_percent_is_flagged(world: World) -> None:
     program = await program_with_marks(world)
     admin, h = await signed_in(world, "a-admin")

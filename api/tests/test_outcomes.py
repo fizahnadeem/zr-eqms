@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -356,14 +355,9 @@ async def test_deleting_a_user_removes_their_name_from_outcome_records(world: Wo
     assert course(detail, "CS101")["ploAttainment"] == {"PLO1": 65.0, "PLO2": 80.0}
 
 
-# --- QA pass (phase 11): known bugs, each shown by a strict xfail until the product is fixed ---
+# --- QA pass (phase 11): regression tests for the bugs it found (strict xfails until fixed; all fixed now) ---
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="QA bug: the CLO-to-PLO mapping can still be changed while the course file is approved "
-    "(services/outcomes.py set_mapping has no course_file_locked check), so an approved course's PLO figures move",
-)
 async def test_an_approved_course_file_locks_its_clo_to_plo_mapping(world: World) -> None:
     admin, h = await signed_in(world, "a-admin")
     program = await import_program(admin, h)
@@ -388,11 +382,6 @@ async def test_an_approved_course_file_locks_its_clo_to_plo_mapping(world: World
     await admin.aclose()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="QA bug: 'Delete my data' leaves the instructor's name on their courses (courses.instructor is not in the "
-    "relabel list in services/privacy.py; only instructor_id is cleared), so the deleted person stays named",
-)
 async def test_deleting_my_data_removes_my_name_from_the_courses_i_taught(world: World) -> None:
     admin, h = await signed_in(world, "a-admin")
     program = await import_program(admin, h)
@@ -410,11 +399,6 @@ async def test_deleting_my_data_removes_my_name_from_the_courses_i_taught(world:
     await admin.aclose()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="QA bug: 'Delete my data' leaves the name of whoever reopened an approved course file "
-    "(course_files.reopened_by_label, phase 11 migration 0018, has no account id and is not relabelled)",
-)
 async def test_deleting_my_data_removes_my_name_from_reopened_course_files(world: World) -> None:
     await owner_run(
         "INSERT INTO users (university_id, email, name, role, status) VALUES (:u, :e, 'a-qa2', 'qaDirector', 'active')",

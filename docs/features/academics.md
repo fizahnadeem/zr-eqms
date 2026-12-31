@@ -33,10 +33,10 @@ The screen has a programme selector and five tabs.
    1. Computed from imported marks each time; nothing is stored. Flags:
       - **Below the pass mark in a course**: the student's average of all their marks in the course is under the programme's pass threshold.
       - **Missed an assessment**: the course has an assessment the student has no mark for.
-      - **Average fell 10 points or more since last term**: average over the student's courses in their latest term against the term before (terms in course import order, as in the outcomes trend).
+      - **Average fell 10 points or more since last term**: average over the student's courses in their latest term against the term before (as in the outcomes trend: dated terms by start date, then undated ones in course import order; QA bug #5).
    2. Level: one flag low, two medium, three high. Highest first.
    3. Students appear only as **S-** and 8 characters of the pseudonymous reference made at marks import. **Check a student**: an adviser types a student ID; it is turned into the same reference, the student's row is shown, and the ID is not stored, logged or kept on screen.
-   4. Attendance (CSV) and Moodle activity add the flags "Attendance below 75% in a course" and "No Moodle activity for more than 14 days" ([moodle-integration.md](moodle-integration.md)).
+   4. Attendance (CSV) and Moodle activity add the flags "Attendance below 75% in a course" (the exact share: 500 of 667 sessions is 74.96% and is flagged, though shown as 75.0; QA bug #11) and "No Moodle activity for more than 14 days" ([moodle-integration.md](moodle-integration.md)).
 
 ## Frontend
 - Route: `app/(app)/academics/page.tsx`, inside `PlanGate feature="outcomes"`

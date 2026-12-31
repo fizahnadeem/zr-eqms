@@ -306,7 +306,8 @@ async def test_workflow_steps_are_decided_and_started_only_in_scope(world: World
     decided = await coordinator.post(url.format(run["id"]), json={"decision": "approved"}, headers=h)
     assert (decided.status_code, decided.json()) == (404, NOT_FOUND)
     started = await coordinator.post("/v1/governance/workflows/runs", json=start, headers=h)
-    assert (started.status_code, started.json()) == (404, NOT_FOUND)
+    # One 404: as for a code that does not exist (QA bug #9), so out-of-scope codes cannot be probed.
+    assert (started.status_code, started.json()) == (404, {"error": "target_not_found"})
     done = await ok(await coordinator.post(url.format(q_run["id"]), json={"decision": "approved"}, headers=h))
     assert done["status"] == "approved"
     stored = await owner_rows("SELECT program_id FROM workflow_runs WHERE id = :r", r=run["id"])
@@ -360,7 +361,7 @@ async def test_finding_chains_follow_the_findings_programme(world: World) -> Non
     decided = await coordinator.post(url.format(run["id"]), json={"decision": "approved"}, headers=h)
     assert (decided.status_code, decided.json()) == (404, NOT_FOUND)
     started = await coordinator.post("/v1/governance/workflows/runs", json=start, headers=h)
-    assert (started.status_code, started.json()) == (404, NOT_FOUND)
+    assert (started.status_code, started.json()) == (404, {"error": "target_not_found"})  # as an unknown code
     done = await ok(await coordinator.post(url.format(q_run["id"]), json={"decision": "approved"}, headers=h))
     assert done["status"] == "approved"
 

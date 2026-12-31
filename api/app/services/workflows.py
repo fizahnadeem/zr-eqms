@@ -259,9 +259,10 @@ async def _course_target(
 async def _target_scope(
     session: AsyncSession, editor: Principal, target_type: str, code: str, course_id: uuid.UUID | None
 ) -> tuple[uuid.UUID | None, uuid.UUID | None]:
-    """The programme and course of the record, fixed on the run (AUTH-2). The starter needs the record in scope
-    (404 not_found otherwise): evidence by the evidence rule, a finding by its audit's programme (as for changing
-    the finding), a course by its one offering (_course_target). Policies, risks and "other" are university-wide."""
+    """The programme and course of the record, fixed on the run (AUTH-2). The starter needs the record in their
+    change scope (404, which start() answers as target_not_found): evidence by the evidence rule, a finding by its
+    audit's programme (as for changing the finding), a course by its one offering (_course_target). Policies,
+    risks and "other" are university-wide."""
     scope = await scope_service.load(session, editor)
     if target_type == "evidence":
         document = (await session.execute(select(Document).where(func.upper(Document.code) == code))).scalars().first()
@@ -294,7 +295,14 @@ async def start(session: AsyncSession, editor: Principal, body: RunIn, now: date
         column = CODE_COLUMNS[template.target_type]
         if not code or await session.scalar(select(func.count()).where(func.upper(column) == code)) == 0:
             raise ApiError(404, "target_not_found")
-        program_id, course_id = await _target_scope(session, editor, template.target_type, code, body.course_id)
+        try:
+            program_id, course_id = await _target_scope(session, editor, template.target_type, code, body.course_id)
+        except ApiError as refused:
+            if refused.status_code != 404:
+                raise
+            # One 404 (services/scope.py): a record outside the starter's scope answers exactly as a code that
+            # does not exist, so codes cannot be probed (QA bug #9).
+            raise ApiError(404, "target_not_found") from None
     run = WorkflowRun(
         university_id=editor.university_id,
         code=await _next_code(session),

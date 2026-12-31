@@ -1,7 +1,5 @@
 """Phase 11, slice 7: the risk register (RSK-1) and the mock reviewer (ACC-4)."""
 
-import pytest
-
 from tests.test_evaluation import _verdict
 from tests.test_outcomes import owner_rows, owner_run, signed_in
 from tests.test_quality import FRAMEWORK, KPI, ok, upload
@@ -138,14 +136,9 @@ async def test_mock_review_asks_about_actual_weaknesses(world: World) -> None:
     assert (await other.get(url)).status_code == 404
 
 
-# --- QA pass (phase 11): known bugs, each shown by a strict xfail until the product is fixed ---
+# --- QA pass (phase 11): regression tests for the bugs it found (strict xfails until fixed; all fixed now) ---
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="QA bug: a risk title of only spaces passes min_length and is stored empty after strip() "
-    "(schemas/risks.py, services/risks.py); the same holds for workflow titles and template names",
-)
 async def test_a_blank_risk_title_is_refused(world: World) -> None:
     admin, h = await signed_in(world, "a-admin")
     body = {"title": "   ", "category": "compliance", "likelihood": 2, "impact": 2, "ownerName": "QA Office"}

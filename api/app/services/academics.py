@@ -24,6 +24,7 @@ from app.core.errors import ApiError
 from app.core.permissions import Right, Role, has_right
 from app.core.principal import Principal
 from app.models import (
+    AcademicTerm,
     AttendanceRecord,
     BankQuestion,
     Clo,
@@ -659,7 +660,11 @@ async def _warnings(session: AsyncSession, program: Program) -> tuple[int, dict[
     for access in await session.scalars(select(LmsActivity).where(LmsActivity.course_id.in_(list(by_id)))):
         activity[access.student_ref][access.course_id] = access
 
-    terms = list(dict.fromkeys(course.term for course in courses))  # in import order, as the outcomes trend
+    # As the outcomes trend (QA bug #5): dated terms by start date, then undated ones in import order, so "the term
+    # before" is the one that ran before.
+    dates = {name: starts for name, starts in await session.execute(select(AcademicTerm.name, AcademicTerm.starts_on))}
+    imported = list(dict.fromkeys(course.term for course in courses))
+    terms = sorted(imported, key=lambda name: (name not in dates, dates.get(name, date.min)))
     threshold = program.pass_threshold
     result: dict[str, EarlyWarningOut] = {}
     # A student is known from marks, attendance or Moodle activity: low attendance can show before any mark.
@@ -706,7 +711,8 @@ async def _warnings(session: AsyncSession, program: Program) -> tuple[int, dict[
             flags.append("missedAssessment")
         if len(term_averages) >= 2 and term_averages[-2][1] - term_averages[-1][1] >= FALLING_POINTS:
             flags.append("fallingMarks")
-        if any(row.attendance is not None and row.attendance < LOW_ATTENDANCE_PERCENT for row in course_rows):
+        # The exact share, not the one-decimal figure shown (QA bug #11): 500 of 667 is 74.96%, shown as 75.0.
+        if any(share < LOW_ATTENDANCE_PERCENT for share in attendance.get(ref, {}).values()):
             flags.append("lowAttendance")
         if any(row.inactive for row in course_rows):
             flags.append("inactive")

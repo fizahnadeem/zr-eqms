@@ -32,7 +32,7 @@ The status follows from the facts and cannot be set by hand: **open** (no action
 - **Dashboard**: open findings and overdue actions ([dashboard.md](dashboard.md)).
 
 ## Risk register (RSK-1, phase 11)
-- A risk has a code (R-001, R-002, …), a title, a description, a category (academic, compliance, operational, financial, reputational, strategic), a **likelihood** and an **impact** (each 1 to 5), an owner, a mitigation plan, a status (open, mitigating, accepted, closed) and an optional review date.
+- A risk has a code (R-001, R-002, …), a title (not blank: a title of only spaces is refused with 422, QA bug #12), a description, a category (academic, compliance, operational, financial, reputational, strategic), a **likelihood** and an **impact** (each 1 to 5), an owner, a mitigation plan, a status (open, mitigating, accepted, closed) and an optional review date.
 - **Score** = likelihood × impact (1 to 25). The **level** has fixed bands: low 1-4, medium 5-9, high 10-14, critical 15-25. The API computes both; the screen shows the same bands as a live preview while rating.
 - **Owner**: an account from the same list as corrective actions (`GET /v1/action-owners`), or a typed name for someone without an account.
 - **Heatmap**: a 5 × 5 grid of the risks that are not closed, likelihood up the side and impact along the bottom, each cell tinted by its level and showing its count. Every cell is a button with an accessible name ("Likelihood 4, impact 5: Critical, 1 risks") that filters the list to its risks; **Show all risks** clears it. A legend names the levels, so colour is never the only cue, and the list is the text alternative. In Arabic the grid mirrors, so impact grows to the left.

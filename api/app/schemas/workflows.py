@@ -5,9 +5,10 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from app.schemas.auth import CamelModel
+from app.schemas.text import Name80, Name120, Title200
 
 TargetType = Literal["evidence", "policy", "risk", "finding", "course", "other"]
 StepRole = Literal["qaDirector", "dean", "programCoordinator", "faculty", "universityAdmin"]
@@ -15,12 +16,12 @@ RunStatus = Literal["running", "approved", "returned", "cancelled"]
 
 
 class StepIn(CamelModel):
-    name: str = Field(min_length=1, max_length=80)
+    name: Name80
     role: StepRole
 
 
 class TemplateIn(CamelModel):
-    name: str = Field(min_length=1, max_length=120)
+    name: Name120
     target_type: TargetType
     steps: list[StepIn] = Field(min_length=1, max_length=6)
     active: bool = True
@@ -42,12 +43,20 @@ class RunIn(CamelModel):
     target_code: str = Field(default="", max_length=40)  # required unless the template's record type is "other"
     # Course chains: the offering, when the code names several (one course per term). Emma, re-review.
     course_id: uuid.UUID | None = None
-    title: str = Field(min_length=1, max_length=200)
+    title: Title200
 
 
 class DecisionIn(CamelModel):
+    """Returning a step needs a reason (QA bug #10): the screen asked for one, now the API does too."""
+
     decision: Literal["approved", "returned"]
     note: str = Field(default="", max_length=1000)
+
+    @model_validator(mode="after")
+    def _a_reason_to_return(self) -> "DecisionIn":
+        if self.decision == "returned" and not self.note.strip():
+            raise ValueError("a reason is required to return a step")
+        return self
 
 
 class RunStepOut(CamelModel):

@@ -126,12 +126,26 @@ async def get_document(session: AsyncSession, code: str) -> Document:
 
 
 async def _next_code(session: AsyncSession, university_id: uuid.UUID) -> str:
+    """A code is never given twice (QA bug #1): one more than the higher of the highest number ever given
+    (evidence_code_counters, migration 0024) and the highest code still in use. A deleted record's code stays
+    unused, so an old citation of it keeps reporting the record as missing instead of pointing at a new one."""
     # Serialises code allocation per university for the length of this transaction.
     await session.execute(text("SELECT pg_advisory_xact_lock(hashtext(:key))"), {"key": f"documents:{university_id}"})
     highest = await session.scalar(
         text("SELECT COALESCE(MAX(substring(code FROM '^EV-([0-9]+)$')::int), 0) FROM documents")
     )
-    return f"EV-{int(highest or 0) + 1:03d}"
+    given = await session.scalar(
+        text("SELECT last_number FROM evidence_code_counters WHERE university_id = :u"), {"u": university_id}
+    )
+    number = max(int(highest or 0), int(given or 0)) + 1
+    await session.execute(
+        text(
+            "INSERT INTO evidence_code_counters (university_id, last_number) VALUES (:u, :n) "
+            "ON CONFLICT (university_id) DO UPDATE SET last_number = EXCLUDED.last_number"
+        ),
+        {"u": university_id, "n": number},
+    )
+    return f"EV-{number:03d}"
 
 
 def _version(document_id: uuid.UUID, number: int, actor: Principal, stored: StoredFile, note: str) -> DocumentVersion:

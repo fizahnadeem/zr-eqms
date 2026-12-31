@@ -654,3 +654,32 @@ async def test_assistant_database_failure_logs_its_type(
         await assistant_service.ask(uuid.uuid4(), "ask", "en", "Who approved the plan?", programs=None)
     logged = [r for r in caplog.records if r.getMessage() == "assistant_database_error"]
     assert logged and logged[0].error_type == "OperationalError"  # type: ignore[attr-defined]
+
+
+# --- QA pass, bug #12: blank names are refused everywhere the bug report names, not only risk titles ---
+
+
+@needs_database
+async def test_blank_workflow_names_titles_and_risk_edits_are_refused(world: World) -> None:
+    admin, h = await signed_in(world, "a-admin")
+    base = "/v1/governance/workflows"
+    step = {"name": "QA", "role": "qaDirector"}
+    for template in (
+        {"name": "  ", "targetType": "other", "steps": [step]},
+        {"name": "Sign-off", "targetType": "other", "steps": [{**step, "name": "\t "}]},
+    ):
+        assert (await admin.post(f"{base}/templates", json=template, headers=h)).status_code == 422
+    created = await ok(
+        await admin.post(
+            f"{base}/templates", json={"name": "  Sign-off ", "targetType": "other", "steps": [step]}, headers=h
+        ),
+        201,
+    )
+    assert created[0]["name"] == "Sign-off"  # stripped, as before
+    run = await admin.post(f"{base}/runs", json={"templateId": created[0]["id"], "title": "   "}, headers=h)
+    assert run.status_code == 422
+    body = {"title": "Late returns", "category": "compliance", "likelihood": 2, "impact": 2, "ownerName": "QA Office"}
+    risk = await ok(await admin.post("/v1/risks", json=body, headers=h), 201)
+    risk_id = risk["id"] if isinstance(risk, dict) else risk[0]["id"]
+    assert (await admin.patch(f"/v1/risks/{risk_id}", json={"title": "  "}, headers=h)).status_code == 422
+    await admin.aclose()

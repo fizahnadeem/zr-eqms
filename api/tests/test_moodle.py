@@ -302,7 +302,7 @@ async def test_moodle_connection_sync_attendance_and_early_warnings(world: World
         await client.aclose()
 
 
-# --- QA pass (phase 11): known bugs, each shown by a strict xfail until the product is fixed ---
+# --- QA pass (phase 11): regression tests for the bugs it found (strict xfails until fixed; all fixed now) ---
 
 
 async def _connected_and_synced(world: World) -> tuple[dict[str, Any], str, httpx.AsyncClient, dict[str, str]]:
@@ -316,11 +316,6 @@ async def _connected_and_synced(world: World) -> tuple[dict[str, Any], str, http
 
 
 @needs_database
-@pytest.mark.xfail(
-    strict=True,
-    reason="QA bug: Disconnect removes the course links but keeps lms_activity (services/moodle.py delete_connection), "
-    "unlike Unlink; the 'No Moodle activity' flag then stays on students for good and can no longer be cleared",
-)
 async def test_disconnecting_moodle_clears_its_activity_signals(world: World, fake: FakeMoodle) -> None:
     program, cs101, admin, headers = await _connected_and_synced(world)
     base = f"/v1/programs/{program['id']}/early-warnings/lookup"
@@ -334,11 +329,6 @@ async def test_disconnecting_moodle_clears_its_activity_signals(world: World, fa
 
 
 @needs_database
-@pytest.mark.xfail(
-    strict=True,
-    reason="QA bug: the nightly Moodle sync ignores the plan (services/moodle.py nightly); a university moved to "
-    "Basic, which has no outcomes module, keeps having its marks pulled and replaced every night",
-)
 async def test_nightly_sync_skips_universities_without_the_outcomes_plan(world: World, fake: FakeMoodle) -> None:
     _, cs101, admin, _ = await _connected_and_synced(world)
     await world.set_plan("a", "basic")

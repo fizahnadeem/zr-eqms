@@ -14,7 +14,7 @@ One place for every document that proves a criterion. Each file is uploaded once
 1. **Browse**: a table with code, title, type, processing status, version, expiry state and pending tag count.
    - Filters cover search, type, program, expiry and pending suggestions.
    - The table pages after 10 rows.
-2. **Deep link**: `/evidence?id=EV-001` opens a record directly. Every citation in the app uses this.
+2. **Deep link**: `/evidence?id=EV-001` opens a record directly. Every citation in the app uses this. A code is never given twice: after a deletion the next upload takes a new number, so an old citation of the deleted record keeps showing as missing (QA bug #1; `evidence_code_counters`, migration 0024).
 3. **Upload** (EVD-1):
    1. Accepted files are PDF, DOCX, XLSX and scans (JPG, PNG, TIFF), up to 20 MB. The browser checks first.
    2. The server checks again from the file's bytes, not its name. A renamed executable or an HTML page called `.pdf` is refused with "The file content does not match its type".

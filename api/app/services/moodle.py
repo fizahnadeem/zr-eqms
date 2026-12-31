@@ -31,6 +31,7 @@ from app.core import encryption
 from app.core.config import Settings, get_settings
 from app.core.errors import ApiError
 from app.core.outbound import MOODLE_MAX_BYTES, OutboundRefused, fetch_any_json
+from app.core.plans import Feature, has_feature
 from app.core.principal import Principal
 from app.db.session import system_session, tenant_session
 from app.models import AttendanceRecord, Clo, Course, LmsActivity, MoodleConnection, MoodleCourseLink, MoodleSyncRun
@@ -785,10 +786,13 @@ class NightlyRun:
 
 
 async def nightly() -> NightlyRun:
-    """Every linked course of every connected university; one course failing never stops the others."""
+    """Every linked course of every connected university whose plan has the outcomes module (QA bug #8: a
+    university moved to a plan without it keeps its link and marks, but nothing is pulled); one course failing
+    never stops the others."""
     run = NightlyRun()
     async with system_session() as session:
-        universities = [row[0] for row in await session.execute(text("SELECT id FROM universities"))]
+        rows = await session.execute(text("SELECT id, plan FROM universities"))
+        universities = [uid for uid, plan in rows if has_feature(plan, Feature.OUTCOMES)]
     for university_id in universities:
         async with tenant_session(university_id) as session:
             if await session.get(MoodleConnection, university_id) is None:

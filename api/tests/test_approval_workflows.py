@@ -4,8 +4,6 @@ bell shows steps waiting for the person's role; tenant isolation and the governa
 
 from typing import Any
 
-import pytest
-
 from tests.test_outcomes import PROGRAM, import_program, owner_run, signed_in
 from tests.test_quality import PDF, ok, upload
 from tests.world import World, needs_database, world
@@ -134,14 +132,9 @@ async def test_one_person_decides_one_step_and_codes_never_collide(world: World)
         await client.aclose()
 
 
-# --- QA pass (phase 11): known bugs, each shown by a strict xfail until the product is fixed ---
+# --- QA pass (phase 11): regression tests for the bugs it found (strict xfails until fixed; all fixed now) ---
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="QA bug: returning a step needs a reason (governance.md 'Return (with a reason)'), but the API takes an "
-    "empty note; only the screen asks for one",
-)
 async def test_returning_a_step_needs_a_reason(world: World) -> None:
     admin, h = await signed_in(world, "a-admin")
     coordinator, ch = await signed_in(world, "a-coordinator")
@@ -158,11 +151,6 @@ async def test_returning_a_step_needs_a_reason(world: World) -> None:
         await client.aclose()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="QA bug: a chain can be started on evidence outside the starter's scope; the existence check ignores "
-    "role scoping, so the one-404 rule (services/scope.py) is broken and out-of-scope codes can be probed",
-)
 async def test_a_chain_cannot_be_started_on_evidence_outside_the_starters_scope(world: World) -> None:
 
     admin, h = await signed_in(world, "a-admin")
