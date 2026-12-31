@@ -25,6 +25,8 @@ All scripts run from `deploy/vm` and read `deploy/vm/.env`. First deployment on 
 | `standalone` (default) | `docker-compose.yml`: EQMS's own Caddy and Postgres plus web, api and worker | a laptop, or a VM with no other agent |
 | `platform` | `platform/compose.yaml`: web, api and worker only, behind the shared `zr-platform` Caddy and Postgres from the recruitment-screening agent (architecture 2.10) | the `zr-demo` VM, next to the HR agent, which already holds ports 80 and 443 |
 
+**Where Caddy listens (standalone).** `docker-compose.yml` binds Caddy's ports to `CADDY_BIND_ADDRESS`, default `127.0.0.1`: on a laptop only that computer reaches the stack, even with plain `docker compose up` (`deploy/local/eqms.ps1` also writes it into `.env`). The VM must set `CADDY_BIND_ADDRESS=0.0.0.0` in its `.env`; `release.sh` and `rollback.sh` stop if it is unset (`scripts/require-bind.sh`). One-click sign-in (`DEV_SIGN_IN`) works only with a loopback bind, and the API refuses to start with `DEV_SIGN_IN=true` on any other bind (security review, L2).
+
 **Owner decision: VM size.** Container limits add up to about 4.7 GB with both agents on one VM: the platform's Caddy and Postgres 0.9, HR 1.9, EQMS 1.9. Measured use is far lower: EQMS's web, api and worker used under 200 MB through the whole acceptance run. Architecture 2.10 says to move to 8 GB before a second agent. Decide before the second agent goes on the VM, and check the price in the console. Resizing needs a VM stop.
 
 Both layouts passed the full acceptance run on a workstation (section 8). Platform mode was tested against a stand-in of `zr-platform` built the same way.
@@ -36,6 +38,7 @@ Both layouts passed the full acceptance run on a workstation (section 8). Platfo
    - new random passwords for the four `EQMS_*_PASSWORD` values (24+ letters and digits) and for `PROXY_SECRET`
    - `POSTGRES_PASSWORD` is not used in this mode
 3. Create the database and roles on the shared Postgres: `bash platform/add-eqms-db.sh`.
+   The shared Postgres must also keep row values out of its log, as the standalone one does: `log_error_verbosity=terse` (with `log_statement=none` and `log_min_error_statement=panic`) in the zr-platform Postgres command or `postgresql.conf`. It is a platform change for every agent: add it in `/srv/zr/platform/compose.yaml` and the recruitment-screening repository, then restart that Postgres. Check with `docker exec zr-platform-postgres-1 psql -U zr_admin -Atc "SHOW log_error_verbosity"` (expect `terse`).
 4. Shared Caddy. These are platform changes, so apply them to the platform's files under `/srv/zr/platform`:
    - copy `platform/eqms.caddy` to `/srv/zr/platform/sites/`
    - add `EQMS_HOST=<host>` to `/srv/zr/platform/.env`
@@ -125,7 +128,7 @@ It emails `ALERT_EMAIL` when the set of failing checks changes: one alert when s
 It runs on the VM, so it cannot report the VM itself being down. For that, add a Cloud Monitoring uptime check on `https://<EQMS_HOST>/api/health` every 5 minutes, with an email alert policy. It is a new cloud service, so it needs your approval (rule 3.2.7); its free allowance covers one check (verify on the pricing page).
 
 ## 6. Logs
-Containers use Docker's `json-file` driver, 10 MB × 3 files each. The app never logs document text, prompts, answers, quotes, email addresses or tokens. Postgres never logs statement text (`log_statement=none`, `log_min_error_statement=panic`). Keep it that way: the AI assistant (phase 11) sends questions and answers through `pg_notify`, which is not stored but would appear in a statement log. `bash scripts/check-logs.sh` scans every container log for sample-document text, the planted identifiers, email addresses and sign-in tokens.
+Containers use Docker's `json-file` driver, 10 MB × 3 files each. The app never logs document text, prompts, answers, quotes, email addresses or tokens. Postgres never logs statement text (`log_statement=none`, `log_min_error_statement=panic`) and never DETAIL lines with row values (`log_error_verbosity=terse`; on the shared platform Postgres too, section 1). Keep it that way: the AI assistant (phase 11) sends questions and answers through `pg_notify`, which is not stored but would appear in a statement log. `bash scripts/check-logs.sh` scans every container log for sample-document text, the planted identifiers, email addresses and sign-in tokens.
 
 ## 7. Releases and rollback (rule 3.6)
 ```sh
@@ -134,6 +137,7 @@ bash scripts/release.sh v0.6.0                  # on the VM, from deploy/vm
 ```
 `release.sh`:
 - refuses a checkout with local changes
+- stops if `.env` does not set `CADDY_BIND_ADDRESS` (standalone layout; `0.0.0.0` on the VM), as `rollback.sh` does
 - takes a backup
 - checks out the tag
 - builds `eqms-{web,api,worker}:v0.6.0` from the newest base images with the distributions' security fixes, and (standalone layout) `eqms-caddy:local` and `eqms-db:local` the same way

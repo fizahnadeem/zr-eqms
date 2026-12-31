@@ -118,23 +118,26 @@ def set_session_cookie(response: Response, issued: auth_service.IssuedSession, h
     )
 
 
-# Loopback, and the private ranges Docker gives its networks (RFC 1918, IPv6 unique local).
-LOCAL_NETWORKS = tuple(ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"))
+# Docker's bridge networks (the default address pools are in 172.16/12). A port published on 127.0.0.1 reaches Caddy
+# from the network's gateway: 172.27.0.1 measured on Docker Desktop for Windows (security re-review, 2026-12).
+DOCKER_BRIDGES = (ipaddress.ip_network("172.16.0.0/12"),)
 
 
 def local_client(address: str) -> bool:
-    """The caller as Caddy saw it is this computer: a loopback address, or the private address Docker's port
-    publishing gives a connection from the host (the local layout binds Caddy to 127.0.0.1, so nothing else
-    arrives). Anything public, or unreadable, is refused."""
+    """Defence in depth only. The caller as Caddy saw it: a loopback address or a Docker bridge gateway. Docker
+    Desktop delivers LAN connections from the same gateway, so this cannot tell this computer from the LAN; the
+    real protection is the loopback bind (CADDY_BIND_ADDRESS=127.0.0.1, required by dev_sign_in_enabled). Home and
+    office ranges (10/8, 192.168/16) and anything public or unreadable are refused."""
     try:
         ip = ipaddress.ip_address(address)
     except ValueError:
         return False
-    return ip.is_loopback or any(ip in network for network in LOCAL_NETWORKS)
+    return ip.is_loopback or any(ip in network for network in DOCKER_BRIDGES)
 
 
 def _dev_only(request: Request) -> None:
-    # Two guards (security review): the configuration (flag, *.localhost address, outbox email) and the caller.
+    # Two guards (security review): the configuration (flag, *.localhost address, outbox email, loopback bind) and,
+    # as defence in depth, the caller.
     if not get_settings().dev_sign_in_enabled or not local_client(client_ip(request)):
         raise ApiError(404, "not_found")
 

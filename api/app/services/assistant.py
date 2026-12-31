@@ -8,6 +8,7 @@ connection is left listening.
 
 import asyncio
 import json
+import logging
 import uuid
 from typing import Any
 
@@ -16,6 +17,8 @@ import psycopg
 from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.schemas.assistant import AssistantReply
+
+logger = logging.getLogger("eqms.api.assistant")
 
 REQUEST_CHANNEL = "assistant_request"
 TIMEOUT_SECONDS = 45.0
@@ -61,8 +64,9 @@ async def _exchange(message: dict[str, Any]) -> dict[str, Any]:
                     break
     except TimeoutError:
         raise ApiError(504, "assistant_timeout") from None
-    except psycopg.Error:
+    except psycopg.Error as error:
         # The database refused the connection or the NOTIFY: nothing reached the worker. The type only is logged.
+        logger.warning("assistant_database_error", extra={"error_type": type(error).__name__})
         raise ApiError(502, "assistant_failed") from None
     return dict(json.loads("".join(got[i] for i in sorted(got))))
 

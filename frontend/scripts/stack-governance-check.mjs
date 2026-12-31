@@ -6,7 +6,8 @@
 // decision is recorded; a vendor with old due diligence shows as expired. The administrator turns the public page
 // on: an anonymous visitor sees the published policy and committee with the chair's title and no names; turned off,
 // the page is not found, like an unknown one. Phase 11: a strategic goal measured by a sample KPI, an approval chain
-// decided step by step, and a saved report. Run from frontend/: node scripts/stack-governance-check.mjs.
+// decided step by step, a course chain that only someone with the course in scope may decide, and a saved report.
+// Run from frontend/: node scripts/stack-governance-check.mjs.
 // Everything the check created is deleted at the end and the public page setting is restored.
 import './localhost-dns.mjs'
 import { chromium } from '@playwright/test'
@@ -41,8 +42,8 @@ function cleanup() {
   psql(`DELETE FROM policies WHERE title = '${POLICY}'`)
   psql(`DELETE FROM vendors WHERE name = '${VENDOR}'`)
   psql(`DELETE FROM strategic_goals WHERE title = '${GOAL}'`)
-  psql(`DELETE FROM workflow_runs WHERE template_id IN (SELECT id FROM workflow_templates WHERE name = '${CHAIN}')`)
-  psql(`DELETE FROM workflow_templates WHERE name = '${CHAIN}'`)
+  psql(`DELETE FROM workflow_runs WHERE template_id IN (SELECT id FROM workflow_templates WHERE name LIKE '${CHAIN}%')`)
+  psql(`DELETE FROM workflow_templates WHERE name LIKE '${CHAIN}%'`)
   psql(`DELETE FROM saved_reports WHERE name = '${REPORT}'`)
   if (before) {
     const [enabled, contact] = before.split('|')
@@ -239,6 +240,14 @@ await page.getByRole('dialog').getByRole('button', { name: 'Save goal' }).click(
 await goalCard.getByText('Achieved', { exact: true }).waitFor()
 const goalAudit = psql(`SELECT string_agg(action, ',' ORDER BY created_at) FROM audit_log WHERE target_type = 'strategicGoal' AND target_id = '${goalCode}' AND created_at >= '${goalSince}'`)
 if (goalAudit !== 'goalAdded,goalKpiLinked,goalUpdated') fail(`strategy audit: ${goalAudit}`)
+// A save based on an old read is refused instead of overwriting (409 goal_changed); a time without a zone is 422.
+// Neither changes the goal, so the audit above stays as it is.
+const goalRow = (await api(page, '/governance/strategy')).data.find((g) => g.code === goalCode)
+const goalBody = { title: GOAL, ownerId: goalRow.ownerId, startsOn: goalRow.startsOn, endsOn: goalRow.endsOn, status: 'achieved' }
+const staleGoal = await api(page, `/governance/strategy/${goalRow.id}`, 'PUT', { ...goalBody, title: `${GOAL} (stale)`, updatedAt: '2020-01-01T00:00:00Z' })
+if (staleGoal.status !== 409 || staleGoal.data.error !== 'goal_changed') fail(`stale goal save: ${staleGoal.status}`)
+const naiveGoal = await api(page, `/governance/strategy/${goalRow.id}`, 'PUT', { ...goalBody, updatedAt: '2020-01-01T00:00:00' })
+if (naiveGoal.status !== 422) fail(`goal save with a time without a zone: ${naiveGoal.status}`)
 step(`strategy ${goalCode}: owned by Stack Faculty, measured by ${kpiCode} (${kpiOnTarget} target), achieved; audited`)
 
 // 6c. Workflows (phase 11, slice 9): the QA Director defines a two-step chain (record type "other", no code) and
@@ -283,6 +292,39 @@ await page.getByText(`${runCode} cancelled.`).waitFor()
 const runAudit = psql(`SELECT string_agg(action, ',' ORDER BY created_at) FROM audit_log WHERE target_type = 'workflowRun' AND target_id = '${runCode}' AND created_at >= '${goalSince}'`)
 if (runAudit !== 'workflowStarted,workflowStepDecided,workflowCancelled') fail(`workflow audit: ${runAudit}`)
 step(`workflow ${runCode}: bell for Stack Faculty, step approved, not decidable by its starter, cancelled; audited`)
+
+// 6d. Workflow scope (AUTH-2, QA and security review): a course chain is pinned to one offering at start and only
+// someone with that course in scope decides it. Stack Faculty do not teach the course, so for them the chain is not
+// decidable, not in the bell, and a decision is 404 not_found. Over the API, as the screens send it.
+async function api(who, path, method = 'GET', data) {
+  const token = (await (await who.request.post(`${BASE}/api/v1/auth/csrf`)).json()).csrfToken
+  const res = await who.request.fetch(`${BASE}/api/v1${path}`, { method, data, headers: { 'x-csrf-token': token } })
+  return { status: res.status(), data: res.status() === 204 ? null : await res.json() }
+}
+const [courseId, courseCode, offerings] = psql(
+  `SELECT c.id || '|' || c.code || '|' || (SELECT count(*) FROM courses d WHERE d.university_id = c.university_id AND upper(d.code) = upper(c.code)) ` +
+    `FROM courses c WHERE c.university_id = ${UNIVERSITY} AND c.instructor_id IS DISTINCT FROM (SELECT id FROM users WHERE email = '${FACULTY}') ORDER BY c.code LIMIT 1`,
+).split('|')
+if (!courseId) fail('no demo course to start a course chain on')
+const courseChain = await api(page, '/governance/workflows/templates', 'POST', { name: `${CHAIN} course`, targetType: 'course', steps: [{ name: 'Course lead review', role: 'faculty' }] })
+if (courseChain.status !== 201) fail(`course chain: ${courseChain.status}`)
+const courseTemplate = courseChain.data.find((t) => t.name === `${CHAIN} course`).id
+const startBody = { templateId: courseTemplate, targetCode: courseCode, title: `Check course approval ${CODE}` }
+if (Number(offerings) > 1) {
+  const unpinned = await api(page, '/governance/workflows/runs', 'POST', startBody)
+  if (unpinned.status !== 422 || unpinned.data.error !== 'course_offering_required') fail(`course chain without courseId: ${unpinned.status}`)
+}
+const courseRun = await api(page, '/governance/workflows/runs', 'POST', { ...startBody, courseId })
+if (courseRun.status !== 201) fail(`course chain start: ${courseRun.status} ${JSON.stringify(courseRun.data)}`)
+const listed = (await api(faculty.page, '/governance/workflows/runs')).data.find((r) => r.code === courseRun.data.code)
+if (!listed || listed.canDecide) fail('Stack Faculty may decide a course chain on a course they do not teach')
+const bell = (await api(faculty.page, '/notifications')).data
+if (bell.some((n) => n.kind === 'workflowWaiting' && n.code === courseRun.data.code)) fail('an out-of-scope chain is in the bell')
+const decided = await api(faculty.page, `/governance/workflows/runs/${courseRun.data.id}/decision`, 'POST', { decision: 'approved' })
+if (decided.status !== 404 || decided.data.error !== 'not_found') fail(`out-of-scope decision: ${decided.status}`)
+const cancelled = await api(page, `/governance/workflows/runs/${courseRun.data.id}/cancel`, 'POST', {})
+if (cancelled.status !== 200) fail(`course chain cancel: ${cancelled.status}`)
+step(`course chain ${courseRun.data.code} on ${courseCode}: pinned to one offering; not decidable, not in the bell and 404 for Stack Faculty`)
 
 await page.goto(`${BASE}/reports`)
 await page.getByLabel('Records').selectOption('criteria')

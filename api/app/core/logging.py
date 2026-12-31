@@ -3,6 +3,7 @@
 Never bodies, prompts, document text or personal data (rule 3.2.4).
 """
 
+import asyncio
 import json
 import logging
 import re
@@ -35,6 +36,15 @@ class NoTraceback(logging.Filter):
             setattr(record, "error_type", record.exc_info[0].__name__)  # noqa: B010
         record.exc_info, record.exc_text, record.stack_info = None, None, None
         return True
+
+
+def loop_exception_handler(_: asyncio.AbstractEventLoop, context: dict[str, Any]) -> None:
+    """Replaces asyncio's default handler (as in the worker), whose "Task exception was never retrieved" message
+    includes the exception's repr, which can quote SQL values or request data. Only the type name is logged."""
+    error = context.get("exception")
+    logging.getLogger("eqms.api.asyncio").error(
+        "asyncio_error", extra={"error_type": type(error).__name__ if error else "none"}
+    )
 
 
 def configure_logging(level: str) -> None:

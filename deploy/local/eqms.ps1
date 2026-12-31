@@ -44,7 +44,7 @@ $Vm = Join-Path $Root 'deploy\vm'
 $EnvFile = Join-Path $Vm '.env'
 $Url = 'https://eqms.localhost:8443'
 # The local layout answers this computer only: Caddy's ports are bound to the loopback address (security review).
-# Docker Compose reads the variable from this environment, ahead of deploy\vm\.env; the VM layout keeps 0.0.0.0.
+# deploy\vm\.env holds it too (Initialize-EnvFile) for plain `docker compose up`; the VM sets 0.0.0.0 in its .env.
 $env:CADDY_BIND_ADDRESS = '127.0.0.1'
 
 function Write-Step([string]$Text) { Write-Host "== $Text" -ForegroundColor Cyan }
@@ -75,11 +75,22 @@ function New-Secret([int]$Bytes) {
 
 function Initialize-EnvFile {
   # A local .env with fresh random secrets. Never printed; git ignores the file.
-  if (Test-Path $EnvFile) { return }
+  if (Test-Path $EnvFile) {
+    # An older local .env: add the loopback bind next to DEV_SIGN_IN, so plain `docker compose up` keeps it too.
+    $text = [IO.File]::ReadAllText($EnvFile)
+    if ($text -notmatch '(?m)^CADDY_BIND_ADDRESS=') {
+      Write-Step 'adding CADDY_BIND_ADDRESS=127.0.0.1 to deploy\vm\.env (only this computer reaches the stack)'
+      $text = $text -replace '(?m)^(DEV_SIGN_IN=.*)$', "`$1`nCADDY_BIND_ADDRESS=127.0.0.1"
+      if ($text -notmatch '(?m)^CADDY_BIND_ADDRESS=') { $text = $text.TrimEnd() + "`nCADDY_BIND_ADDRESS=127.0.0.1`n" }
+      [IO.File]::WriteAllText($EnvFile, $text, (New-Object Text.UTF8Encoding $false))
+    }
+    return
+  }
   Write-Step 'creating deploy\vm\.env for local use (random secrets, outbox email, demo AI)'
   $lines = Get-Content (Join-Path $Vm '.env.example')
   $local = @{
     'HTTP_PORT' = '8080'; 'HTTPS_PORT' = '8443'; 'PUBLIC_URL' = $Url; 'DEV_SIGN_IN' = 'true'
+    'CADDY_BIND_ADDRESS' = '127.0.0.1'
     'NOTIFIER' = 'outbox'; 'LLM_PROVIDER' = 'demo'; 'REAL_DATA_ALLOWED' = 'false'
   }
   $secrets = 'PROXY_SECRET', 'POSTGRES_PASSWORD', 'EQMS_OWNER_PASSWORD', 'EQMS_APP_PASSWORD', 'EQMS_WORKER_PASSWORD', 'EQMS_AUTH_PASSWORD'

@@ -1,5 +1,6 @@
 """Settings read from the environment. Secrets live only in the root-owned .env on the VM (rule 3.2.2)."""
 
+import ipaddress
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -57,6 +58,9 @@ class Settings(BaseSettings):
 
     # Local testing only: one-click sign-in as any user, with no email (DEV_SIGN_IN=true in deploy/vm/.env).
     dev_sign_in: bool = False
+    # The address Caddy publishes its ports on (deploy/vm/docker-compose.yml). 127.0.0.1 answers this computer only;
+    # the VM sets 0.0.0.0. DEV_SIGN_IN needs a loopback bind, and the API refuses to start with it on any other.
+    caddy_bind_address: str = "127.0.0.1"
 
     # Time-limited access (phase 9). External reviewers always have an end date: this many days when none is given,
     # and never more than the maximum. Everyone gets a reminder email this many days before their access ends.
@@ -97,8 +101,16 @@ class Settings(BaseSettings):
 
     @property
     def dev_sign_in_enabled(self) -> bool:
-        """Never on a real site: needs the flag, a *.localhost address and the email outbox."""
-        return self.dev_sign_in and self.is_local and self.notifier == "outbox"
+        """Never on a real site: needs the flag, a *.localhost address, the email outbox and Caddy bound to
+        the loopback address (security review: the bind, not the caller's address, keeps the LAN out)."""
+        return self.dev_sign_in and self.is_local and self.notifier == "outbox" and self.loopback_bind
+
+    @property
+    def loopback_bind(self) -> bool:
+        try:
+            return ipaddress.ip_address(self.caddy_bind_address.strip()).is_loopback
+        except ValueError:
+            return False
 
     @property
     def sso_test_hosts_enabled(self) -> frozenset[str]:

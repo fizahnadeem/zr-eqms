@@ -150,8 +150,8 @@ async def replace_marks(
     actor_label: str,
     source: str = "csv",
 ) -> tuple[int, int]:
-    """Replaces the course's marks and returns (rows, students). Shared by the CSV import and Moodle (slice 10),
-    which may run without a person (the nightly sync: actor_id None).
+    """Replaces the course's marks and returns what was stored (rows, students). Shared by the CSV import and
+    Moodle (slice 10), which may run without a person (the nightly sync: actor_id None).
 
     A CSV import replaces every mark of the course. A Moodle source (moodle-api, moodle-nightly, moodle-xml) replaces
     only marks that came from Moodle: marks imported from a CSV are never removed by it, and a Moodle mark for the
@@ -173,6 +173,33 @@ async def replace_marks(
         }
         parsed = [m for m in parsed if _key(m.student_ref, m.assessment, m.clo_id) not in kept]
     students = len({mark.student_ref for mark in parsed})
+    if parsed:  # a Moodle pull whose every mark a CSV mark overrides stores nothing: no empty import record
+        await _store(session, course, parsed, students, actor_id, actor_label, source)
+    details: dict[str, object] = {"rows": len(parsed), "students": students}
+    if source != "csv":
+        details["source"] = source
+    await audit.record(
+        session,
+        "marksImported",
+        university_id=course.university_id,
+        actor_id=actor_id,
+        actor_label=actor_label,
+        target_type="course",
+        target_id=f"{course.code} {course.term}",
+        details=details,
+    )
+    return len(parsed), students
+
+
+async def _store(
+    session: AsyncSession,
+    course: Course,
+    parsed: list[ParsedMark],
+    students: int,
+    actor_id: uuid.UUID | None,
+    actor_label: str,
+    source: str,
+) -> None:
     record = MarkImport(
         university_id=course.university_id,
         course_id=course.id,
@@ -197,20 +224,6 @@ async def replace_marks(
         for mark in parsed
     )
     await session.flush()
-    details: dict[str, object] = {"rows": len(parsed), "students": students}
-    if source != "csv":
-        details["source"] = source
-    await audit.record(
-        session,
-        "marksImported",
-        university_id=course.university_id,
-        actor_id=actor_id,
-        actor_label=actor_label,
-        target_type="course",
-        target_id=f"{course.code} {course.term}",
-        details=details,
-    )
-    return len(parsed), students
 
 
 async def import_marks(session: AsyncSession, editor: Principal, course_id: uuid.UUID, text: str) -> tuple[int, int]:

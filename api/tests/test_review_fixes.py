@@ -24,7 +24,7 @@ from app.core.logging import configure_logging
 from app.services import assistant as assistant_service
 from tests.test_academics import VERSION, owner_exec, program_with_marks
 from tests.test_moodle import BASE, TOKEN, FakeMoodle
-from tests.test_outcomes import course, import_program, owner_rows, scope_to, signed_in, teach
+from tests.test_outcomes import PROGRAM, course, import_program, owner_rows, scope_to, signed_in, teach
 from tests.test_quality import ok
 from tests.world import World, needs_database, world
 
@@ -61,8 +61,35 @@ async def test_assistant_database_failure_is_a_502(monkeypatch: pytest.MonkeyPat
 def test_dev_sign_in_callers_must_be_local() -> None:
     from app.routers.auth import local_client
 
+    # Loopback, and the Docker bridge gateway a published 127.0.0.1 port delivers from (172.27.0.1 measured on
+    # Docker Desktop for Windows; Docker's default pools are in 172.16/12).
     assert local_client("127.0.0.1") and local_client("::1") and local_client("172.18.0.1")
+    assert local_client("172.27.0.1")
     assert not local_client("203.0.113.9") and not local_client("8.8.8.8") and not local_client("unknown")
+    # Oscar L2: home and office LANs are not this computer.
+    assert not local_client("10.0.0.5") and not local_client("192.168.0.107") and not local_client("fd00::5")
+
+
+def test_dev_sign_in_needs_a_loopback_bind_and_the_api_refuses_to_start_without_one() -> None:
+    """Oscar L2 (re-review): the bind is the real protection, so DEV_SIGN_IN works only when Caddy is bound to
+    the loopback address, and the API refuses to start with DEV_SIGN_IN=true on any other bind."""
+    from app.core.config import get_settings
+    from app.main import create_app
+
+    local = get_settings().model_copy(
+        update={"dev_sign_in": True, "public_url": "https://eqms.localhost:8443", "notifier": "outbox"}
+    )
+    assert local.caddy_bind_address == "127.0.0.1" and local.dev_sign_in_enabled
+    create_app(local)
+    every = "0.0.0.0"  # noqa: S104 (a CADDY_BIND_ADDRESS value under test; nothing listens)
+    for bind in (every, "192.168.0.107", "", "eqms.localhost"):
+        open_bind = local.model_copy(update={"caddy_bind_address": bind})
+        assert not open_bind.dev_sign_in_enabled
+        with pytest.raises(RuntimeError, match="CADDY_BIND_ADDRESS"):
+            create_app(open_bind)
+    assert local.model_copy(update={"caddy_bind_address": "::1"}).dev_sign_in_enabled
+    # Without DEV_SIGN_IN any bind starts (the VM binds 0.0.0.0).
+    create_app(local.model_copy(update={"dev_sign_in": False, "caddy_bind_address": every}))
 
 
 @needs_database
@@ -97,6 +124,28 @@ def test_log_records_never_carry_tracebacks_and_uvicorn_goes_through_our_handler
     assert "secret.person" not in out and "Traceback" not in out
     assert json.loads(out.strip().splitlines()[-1])["error_type"] == "ValueError"
     assert logging.getLogger("uvicorn.error").handlers == [] and logging.getLogger("uvicorn").handlers == []
+
+
+async def test_the_api_lifespan_installs_the_quiet_asyncio_handler() -> None:
+    """Oscar M3 (re-review): asyncio's default handler logs "Task exception was never retrieved" with the
+    exception's repr, which can quote SQL values. The API installs the same type-name-only handler as the worker."""
+    from app.core.logging import loop_exception_handler
+    from app.main import create_app
+
+    loop = asyncio.get_running_loop()
+    before = loop.get_exception_handler()
+    app = create_app()
+    async with app.router.lifespan_context(app):
+        assert loop.get_exception_handler() is loop_exception_handler
+        stream = io.StringIO()
+        root = logging.getLogger()
+        root.handlers[0].setStream(stream)  # type: ignore[attr-defined]
+        loop.call_exception_handler(
+            {"message": "Task exception was never retrieved", "exception": ValueError("secret.person@example.test")}
+        )
+        out = stream.getvalue()
+        assert "secret.person" not in out and json.loads(out.strip().splitlines()[-1])["error_type"] == "ValueError"
+    assert loop.get_exception_handler() is before
 
 
 @needs_database
@@ -213,6 +262,11 @@ async def test_a_stale_goal_save_is_refused_and_an_empty_owner_clears_it(world: 
         await admin.put(url, json={"title": "New", "ownerName": "", "updatedAt": first["updatedAt"]}, headers=h)
     )
     assert (cleared["ownerName"], cleared["ownerId"]) == ("", None)
+    # Emma (re-review): a time without a zone cannot be compared with the stored one: 422, not a 500 or a pass.
+    naive = cleared["updatedAt"].replace("Z", "").split("+")[0]
+    refused = await admin.put(url, json={**body, "title": "New", "updatedAt": naive}, headers=h)
+    assert refused.status_code == 422, refused.json()
+    assert refused.json()["fields"] == ["updatedAt"], refused.json()
 
 
 # --- Moodle: 2, 6, 9, 11 (Emma) and L3, I3 (Oscar) ---
@@ -353,3 +407,250 @@ async def test_rate_limited_answers_carry_retry_after_in_seconds(world: World) -
         assert link.status_code == 429 and link.headers["retry-after"] == window
         ordinary = await client.get("/v1/auth/me")
         assert "retry-after" not in ordinary.headers
+
+
+# --- Emma (re-review): migration 0023's one-off data steps ---
+
+
+def _migration_0023() -> Any:
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "migrations" / "versions" / "0023_qa_fixes.py"
+    spec = importlib.util.spec_from_file_location("migration_0023", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@needs_database
+async def test_migration_0023_keeps_the_latest_moodle_link_and_labels_imports_without_a_window(world: World) -> None:
+    """Two links to one Moodle course keep the latest (the current term) and each removed one is a NOTICE; the
+    latest import of a course takes the source of the newest successful run after it, however long the pull took.
+    Run in a transaction that is rolled back (the unique constraint is dropped for the duplicates)."""
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from tests.world import OWNER_URL
+
+    migration = _migration_0023()
+    admin, h = await signed_in(world, "a-admin")
+    program = await import_program(admin, h)
+    other = await import_program(admin, h, {**PROGRAM, "code": "OTHER"})
+    one, two, three = program["courses"][0]["id"], program["courses"][1]["id"], other["courses"][0]["id"]
+    uni = world.universities["a"]
+    engine = create_async_engine(OWNER_URL)
+    notices: list[str] = []
+    try:
+        async with engine.connect() as conn:
+            raw = await conn.get_raw_connection()
+            raw.driver_connection.add_notice_handler(lambda d: notices.append(d.message_primary or ""))  # type: ignore[union-attr]
+            transaction = await conn.begin()
+            await conn.execute(
+                text("ALTER TABLE moodle_course_links DROP CONSTRAINT uq_moodle_course_links_moodle_course")
+            )
+            link = (
+                "INSERT INTO moodle_course_links (university_id, course_id, moodle_course_id, moodle_short_name, "
+                "linked_by_label, linked_at) VALUES (:u, :c, :m, 'X', 'QA', :at)"
+            )
+            for course_id, moodle_id, at in (
+                (one, 77, "2026-01-10"),
+                (two, 77, "2026-09-01"),
+                (three, 78, "2026-01-10"),
+            ):
+                await conn.execute(text(link), {"u": uni, "c": course_id, "m": moodle_id, "at": at})
+            await conn.execute(text(migration.LINKS_KEEP_LATEST))
+            kept = (
+                await conn.execute(text("SELECT course_id::text FROM moodle_course_links WHERE moodle_course_id = 77"))
+            ).all()
+            assert kept == [(two,)]
+            assert len(notices) == 1 and one in notices[0] and "77" in notices[0]
+
+            imp = (
+                "INSERT INTO mark_imports (id, university_id, course_id, row_count, student_count, imported_by_label, "
+                "source, created_at) VALUES (gen_random_uuid(), :u, :c, 1, 1, 'QA', 'csv', :at) RETURNING id::text"
+            )
+            run = (
+                "INSERT INTO moodle_sync_runs (id, university_id, course_id, source, status, rows, students, "
+                "without_number, skipped, requested_by_label, started_at) "
+                "VALUES (gen_random_uuid(), :u, :c, :s, :st, 1, 1, 0, '[]', 'QA', :at)"
+            )
+
+            async def add_import(course_id: str, at: str) -> str:
+                return str((await conn.execute(text(imp), {"u": uni, "c": course_id, "at": at})).scalar_one())
+
+            async def add_run(course_id: str, source: str, status: str, at: str) -> None:
+                await conn.execute(text(run), {"u": uni, "c": course_id, "s": source, "st": status, "at": at})
+
+            # Course one: a nightly pull whose Moodle calls took 90 s (outside the old 1-minute window).
+            nightly = await add_import(one, "2026-10-01T10:00:00Z")
+            await add_run(one, "api", "ok", "2026-09-30T09:00:00Z")  # before the import: not its run
+            await add_run(one, "nightly", "ok", "2026-10-01T10:01:30Z")
+            # Course two: a Moodle import, then a CSV import with no run after it (only a failed one).
+            older = await add_import(two, "2026-10-01T10:00:00Z")
+            await add_run(two, "api", "ok", "2026-10-01T10:00:20Z")
+            csv = await add_import(two, "2026-10-02T10:00:00Z")
+            await add_run(two, "api", "failed", "2026-10-02T11:00:00Z")
+            # Course three: an XML import.
+            xml = await add_import(three, "2026-10-01T10:00:00Z")
+            await add_run(three, "xml", "ok", "2026-10-01T10:00:01Z")
+            await conn.execute(text(migration.MARK_SOURCE_BACKFILL))
+            sources: dict[str, str] = dict(
+                (
+                    await conn.execute(
+                        text("SELECT id::text, source FROM mark_imports WHERE university_id = :u"), {"u": uni}
+                    )
+                ).all()
+            )
+            assert sources[nightly] == "moodle-nightly" and sources[xml] == "moodle-xml"
+            assert sources[csv] == "csv" and sources[older] == "csv"  # older: its marks were replaced already
+            await transaction.rollback()
+    finally:
+        await engine.dispose()
+
+
+# --- Emma (re-review): Moodle counts, approval before the fetch, and the course lock everywhere ---
+
+ALL_MOODLE_CSV = "student_id,course_code,assessment,clo_code,mark_percent\n" + "".join(
+    f"{s},CS101,{a},{c},50\n" for s in ("S01", "S02", "S03") for a, c in (("QUIZ1", "CLO1"), ("MIDTERM", "CLO2"))
+)
+
+
+@needs_database
+async def test_a_sync_run_counts_what_was_stored_and_writes_no_empty_import(world: World, racing: RacingMoodle) -> None:
+    _, cs101, admin, h = await _linked(world)
+    csv = "student_id,course_code,assessment,clo_code,mark_percent\nS01,CS101,QUIZ1,CLO1,12\n"
+    await ok(await admin.post(f"/v1/courses/{cs101}/marks", json={"csv": csv}, headers=h), 201)
+    run = await ok(await admin.post(f"/v1/courses/{cs101}/moodle/sync", headers=h))
+    stored = await owner_rows(
+        "SELECT count(*), count(DISTINCT m.student_ref) FROM marks m JOIN mark_imports i ON i.id = m.import_id "
+        "WHERE m.course_id = :c AND i.source = 'moodle-api'",
+        c=cs101,
+    )
+    assert (run["rows"], run["students"]) == tuple(stored[0]) == (4, 3)
+    # A CSV that covers every Moodle mark: the pull stores nothing, and records no empty import.
+    await ok(await admin.post(f"/v1/courses/{cs101}/marks", json={"csv": ALL_MOODLE_CSV}, headers=h), 201)
+    run = await ok(await admin.post(f"/v1/courses/{cs101}/moodle/sync", headers=h))
+    assert (run["status"], run["rows"], run["students"]) == ("ok", 0, 0)
+    empty = await owner_rows("SELECT count(*) FROM mark_imports WHERE course_id = :c AND row_count = 0", c=cs101)
+    assert empty[0][0] == 0
+
+
+@needs_database
+async def test_an_approved_course_is_not_fetched_and_nightly_counts_it_as_locked(
+    world: World, racing: RacingMoodle
+) -> None:
+    _, cs101, admin, h = await _linked(world)
+    await owner_exec("UPDATE course_files SET report_status = 'approved' WHERE course_id = :c", c=cs101)
+    racing.calls.clear()
+    run = await ok(await admin.post(f"/v1/courses/{cs101}/moodle/sync", headers=h))
+    assert (run["status"], run["errorCode"]) == ("failed", "course_file_locked")
+    assert "gradereport_user_get_grade_items" not in racing.calls  # checked before the fetch
+    assert "core_enrol_get_enrolled_users" in racing.calls  # last access is still read
+    assert len(await owner_rows("SELECT 1 FROM lms_activity WHERE course_id = :c", c=cs101)) == 3
+    from app.services import moodle
+
+    nightly = await moodle.nightly()
+    assert (nightly.locked, nightly.synced, nightly.failed) == (1, 0, 0)
+
+
+class HeldCourse:
+    """Holds a course's marks lock (marks.lock_course) in a separate owner connection, as a pull would."""
+
+    def __init__(self, course_id: str) -> None:
+        from sqlalchemy.ext.asyncio import create_async_engine
+
+        from tests.world import OWNER_URL
+
+        self.course_id = course_id
+        self.engine = create_async_engine(OWNER_URL)
+
+    async def __aenter__(self) -> Any:
+        self.conn = await self.engine.connect()
+        self.transaction = await self.conn.begin()
+        await self.conn.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended('eqms-course-marks:' || :c, 0))"), {"c": self.course_id}
+        )
+        return self.conn
+
+    async def __aexit__(self, *_: object) -> None:
+        if self.transaction.is_active:
+            await self.transaction.commit()
+        await self.conn.close()
+        await self.engine.dispose()
+
+
+async def _waits(request: Any) -> asyncio.Task[httpx.Response]:
+    task: asyncio.Task[httpx.Response] = asyncio.ensure_future(request)
+    await asyncio.sleep(0.6)
+    assert not task.done(), "the request did not wait for the course lock"
+    return task
+
+
+@needs_database
+async def test_approving_a_course_file_waits_for_the_course_lock(world: World) -> None:
+    program = await program_with_marks(world)
+    cs101 = course(program, "CS101")["id"]
+    await owner_exec(
+        "UPDATE course_files SET report_status = 'drafted', narrative = 'Done.' WHERE course_id = :c", c=cs101
+    )
+    await owner_exec(
+        "UPDATE course_file_items SET done = true "
+        "WHERE course_file_id = (SELECT id FROM course_files WHERE course_id = :c)",
+        c=cs101,
+    )
+    admin, h = await signed_in(world, "a-admin")
+    async with HeldCourse(cs101):
+        approving = await _waits(admin.post(f"/v1/course-files/{cs101}/report/approve", headers=h))
+    assert (await approving).status_code == 204
+
+
+@needs_database
+async def test_mapping_and_clo_edits_check_approval_under_the_course_lock(world: World) -> None:
+    program = await program_with_marks(world)
+    cs101 = course(program, "CS101")
+    clo, plo = cs101["clos"][0]["id"], program["plos"][1]["id"]
+    admin, h = await signed_in(world, "a-admin")
+    async with HeldCourse(cs101["id"]) as held:
+        mapping = await _waits(admin.put(f"/v1/clos/{clo}/plos/{plo}", json={"level": 2}, headers=h))
+        editing = await _waits(admin.patch(f"/v1/clos/{clo}", json={"statement": "Changed."}, headers=h))
+        # Approved while they waited (as an approval holding the lock would): both must see it.
+        await held.execute(
+            text("UPDATE course_files SET report_status = 'approved' WHERE course_id = :c"), {"c": cs101["id"]}
+        )
+    for task in (mapping, editing):
+        response = await task
+        assert (response.status_code, response.json()) == (409, {"error": "course_file_locked"})
+
+
+@needs_database
+async def test_disconnecting_moodle_waits_for_the_course_locks(world: World, racing: RacingMoodle) -> None:
+    _, cs101, admin, h = await _linked(world)
+    async with HeldCourse(cs101):
+        disconnecting = await _waits(admin.delete("/v1/integrations/moodle", headers=h))
+    assert (await disconnecting).status_code == 204
+
+
+def test_only_the_unique_link_violation_is_already_linked() -> None:
+    from sqlalchemy.exc import IntegrityError
+
+    from app.services.moodle import already_linked
+
+    def violation(constraint: str) -> IntegrityError:
+        orig = SimpleNamespace(diag=SimpleNamespace(constraint_name=constraint))
+        return IntegrityError("INSERT", {}, orig)  # type: ignore[arg-type]
+
+    assert already_linked(violation("uq_moodle_course_links_moodle_course"))
+    assert not already_linked(violation("fk_moodle_course_links_course"))
+    assert not already_linked(IntegrityError("INSERT", {}, Exception("no diag")))
+
+
+async def test_assistant_database_failure_logs_its_type(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    unreachable = SimpleNamespace(database_url="postgresql+psycopg://nobody:nothing@127.0.0.1:1/none")
+    monkeypatch.setattr(assistant_service, "get_settings", lambda: unreachable)
+    with caplog.at_level(logging.WARNING), pytest.raises(ApiError):
+        await assistant_service.ask(uuid.uuid4(), "ask", "en", "Who approved the plan?", programs=None)
+    logged = [r for r in caplog.records if r.getMessage() == "assistant_database_error"]
+    assert logged and logged[0].error_type == "OperationalError"  # type: ignore[attr-defined]

@@ -4,12 +4,17 @@
   copied name (reopened_by_label). Filled from now on; earlier reopenings keep only the label.
 * workflow_runs.program_id and course_id: the programme (and, for a course chain, the course) of the record a chain
   was started on, fixed at start, so a step is decided only by someone with that record in their scope (AUTH-2).
-  Filled for existing runs from the target code where it names one record.
-* mark_imports.source: csv, moodle-api, moodle-nightly or moodle-xml. A Moodle pull replaces only marks that came
-  from Moodle; marks imported from a CSV are never removed by it. Existing imports made in the same transaction as
-  a successful Moodle sync run are marked moodle-api (the exact Moodle source was not recorded).
+  Filled for existing runs from the target code where it names one record (evidence; a finding from a programme's
+  audit; a course code with one offering). Course chains left without a course are decided by a QA Director.
+* mark_imports.source: csv, moodle-api, moodle-nightly or moodle-xml (the code writes "moodle-" and the sync run's
+  source: api, nightly or xml). A Moodle pull replaces only marks that came from Moodle; marks imported from a CSV
+  are never removed by it. Backfill: the latest import of each course (the one whose marks are current) takes the
+  source of the newest successful sync run of that course that started after the import's created_at (created_at
+  is the transaction start, before the Moodle calls; the run is recorded after them). No fixed time window.
 * moodle_course_links: one EQMS course per Moodle course within a university (uq_moodle_course_links_moodle_course).
-  If two EQMS courses were linked to the same Moodle course, the later link is removed (it is re-linkable).
+  If several EQMS courses were linked to the same Moodle course, the latest link (linked_at: the current term) is
+  kept and every other one removed, each with a NOTICE naming the university, course and Moodle course. Downgrade
+  cannot restore removed links: link the course again.
 
 Revision ID: 0023
 Revises: 0022
@@ -35,6 +40,38 @@ OPTIONAL_REFS = (
     ("workflow_runs", "course_id", "courses"),
 )
 
+# The latest import of each course takes the source of the newest successful sync run after it (no time window).
+MARK_SOURCE_BACKFILL = """
+UPDATE mark_imports m SET source = CASE WHEN r.source = 'xml' THEN 'moodle-xml'
+                                        WHEN r.source = 'nightly' THEN 'moodle-nightly'
+                                        ELSE 'moodle-api' END
+FROM (SELECT DISTINCT ON (course_id) id, course_id, created_at
+      FROM mark_imports ORDER BY course_id, created_at DESC, id DESC) latest
+CROSS JOIN LATERAL (
+    SELECT source FROM moodle_sync_runs s
+    WHERE s.course_id = latest.course_id AND s.status = 'ok' AND s.started_at >= latest.created_at
+    ORDER BY s.started_at DESC LIMIT 1
+) r
+WHERE m.id = latest.id
+"""
+
+# One link per Moodle course: keep the latest (the current term), NOTICE each one removed.
+LINKS_KEEP_LATEST = """
+DO $$
+DECLARE removed record;
+BEGIN
+    FOR removed IN
+        DELETE FROM moodle_course_links l USING moodle_course_links k
+        WHERE l.university_id = k.university_id AND l.moodle_course_id = k.moodle_course_id
+          AND (l.linked_at, l.course_id::text) < (k.linked_at, k.course_id::text)
+        RETURNING l.university_id, l.course_id, l.moodle_course_id
+    LOOP
+        RAISE NOTICE 'moodle_course_links: removed the older link of university %, course % to Moodle course %',
+            removed.university_id, removed.course_id, removed.moodle_course_id;
+    END LOOP;
+END $$
+"""
+
 
 def upgrade() -> None:
     for table, column, parent in OPTIONAL_REFS:
@@ -55,6 +92,13 @@ def upgrade() -> None:
     )
     op.execute(
         """
+        UPDATE workflow_runs r SET program_id = a.program_id
+        FROM findings f JOIN quality_audits a ON a.university_id = f.university_id AND a.id = f.audit_id
+        WHERE r.target_type = 'finding' AND f.university_id = r.university_id AND upper(f.code) = r.target_code
+        """
+    )
+    op.execute(
+        """
         UPDATE workflow_runs r SET program_id = c.program_id, course_id = c.course_id
         FROM (
             SELECT university_id, upper(code) AS code, min(program_id::text)::uuid AS program_id,
@@ -69,30 +113,16 @@ def upgrade() -> None:
     op.create_check_constraint(
         "ck_mark_imports_source", "mark_imports", "source IN ('csv', 'moodle-api', 'moodle-nightly', 'moodle-xml')"
     )
-    op.execute(
-        """
-        UPDATE mark_imports m SET source = CASE WHEN r.source = 'xml' THEN 'moodle-xml'
-                                                WHEN r.source = 'nightly' THEN 'moodle-nightly'
-                                                ELSE 'moodle-api' END
-        FROM moodle_sync_runs r
-        WHERE r.course_id = m.course_id AND r.status = 'ok'
-          AND r.started_at BETWEEN m.created_at AND m.created_at + interval '1 minute'
-        """
-    )
+    op.execute(MARK_SOURCE_BACKFILL)
 
-    op.execute(
-        """
-        DELETE FROM moodle_course_links l USING moodle_course_links k
-        WHERE l.university_id = k.university_id AND l.moodle_course_id = k.moodle_course_id
-          AND (l.linked_at, l.course_id::text) > (k.linked_at, k.course_id::text)
-        """
-    )
+    op.execute(LINKS_KEEP_LATEST)
     op.create_unique_constraint(
         "uq_moodle_course_links_moodle_course", "moodle_course_links", ["university_id", "moodle_course_id"]
     )
 
 
 def downgrade() -> None:
+    # Removed Moodle links and the backfilled values are not restored (see the module docstring).
     op.drop_constraint("uq_moodle_course_links_moodle_course", "moodle_course_links", type_="unique")
     op.drop_constraint("ck_mark_imports_source", "mark_imports", type_="check")
     op.drop_column("mark_imports", "source")

@@ -34,10 +34,11 @@ services:
     logging: *logging
     mem_limit: 128m
     ports:
-      # CADDY_BIND_ADDRESS: 127.0.0.1 in the local layout (deploy/local/eqms.ps1), so only this computer reaches it.
-      - "${CADDY_BIND_ADDRESS:-0.0.0.0}:${HTTP_PORT:-80}:80"
-      - "${CADDY_BIND_ADDRESS:-0.0.0.0}:${HTTPS_PORT:-443}:443"
-      - "${CADDY_BIND_ADDRESS:-0.0.0.0}:${HTTPS_PORT:-443}:443/udp"
+      # Security review (L2): by default only this computer reaches Caddy. The VM sets CADDY_BIND_ADDRESS=0.0.0.0 in
+      # its .env (docs/DEPLOY_GCP.md); release.sh and rollback.sh stop if it is unset there.
+      - "${CADDY_BIND_ADDRESS:-127.0.0.1}:${HTTP_PORT:-80}:80"
+      - "${CADDY_BIND_ADDRESS:-127.0.0.1}:${HTTPS_PORT:-443}:443"
+      - "${CADDY_BIND_ADDRESS:-127.0.0.1}:${HTTPS_PORT:-443}:443/udp"
     environment:
       EQMS_HOST: ${EQMS_HOST:?set EQMS_HOST in .env}
     volumes:
@@ -90,6 +91,9 @@ services:
       # Local testing only: one-click sign-in on the sign-in page. Ignored unless PUBLIC_URL is *.localhost and
       # NOTIFIER=outbox, so it can never switch on for a real site.
       DEV_SIGN_IN: ${DEV_SIGN_IN:-false}
+      # The API turns DEV_SIGN_IN off unless Caddy is bound to the loopback address, and refuses to start with
+      # DEV_SIGN_IN=true on any other bind.
+      CADDY_BIND_ADDRESS: ${CADDY_BIND_ADDRESS:-127.0.0.1}
       # Legal gate (phase 9): false keeps this installation synthetic-only. True only after the legal and
       # residency review; the API then refuses to start unless it is configured as a real site.
       REAL_DATA_ALLOWED: ${REAL_DATA_ALLOWED:-false}

@@ -1,5 +1,6 @@
 """FastAPI entry point. Never exposed publicly: Caddy routes to web, and web calls this with the proxy secret."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -7,7 +8,7 @@ from fastapi import FastAPI
 
 from app.core.config import Settings, get_settings
 from app.core.errors import install_error_handlers
-from app.core.logging import RequestLogMiddleware, configure_logging
+from app.core.logging import RequestLogMiddleware, configure_logging, loop_exception_handler
 from app.core.proxy_secret import ProxySecretMiddleware
 from app.db.session import dispose_engine
 from app.routers import (
@@ -45,8 +46,15 @@ from app.routers import (
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    yield
-    await dispose_engine()
+    # Security review (M3): no exception repr from asyncio's default handler in the logs.
+    loop = asyncio.get_running_loop()
+    previous = loop.get_exception_handler()
+    loop.set_exception_handler(loop_exception_handler)
+    try:
+        yield
+        await dispose_engine()
+    finally:
+        loop.set_exception_handler(previous)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -55,6 +63,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if problems:
         # Legal gate (phase 9): an installation allowed real data must be configured as a real site.
         raise RuntimeError("REAL_DATA_ALLOWED is set but: " + "; ".join(problems))
+    if settings.dev_sign_in and not settings.loopback_bind:
+        # Security review (L2): one-click sign-in only where Caddy answers this computer alone.
+        raise RuntimeError("DEV_SIGN_IN is set but CADDY_BIND_ADDRESS is not a loopback address (127.0.0.1)")
     configure_logging(settings.log_level)
 
     app = FastAPI(

@@ -116,4 +116,4 @@ Step 1 runs in SQL as an exact sum and count per student and CLO. The rest is `a
 - Terms are ordered by import order, not by date.
 
 ## QA and security review fixes (phase 11, migration 0023)
-- Mapping changes are refused with `409 course_file_locked` while the course's file is approved, like CLO edits. Tests: `api/tests/test_review_fixes.py`.
+- Mapping changes are refused with `409 course_file_locked` while the course's file is approved, like CLO edits. Both check the approval under the course's lock (`marks.lock_course`), which approval also takes, so an approval at the same moment goes first or after. Tests: `api/tests/test_review_fixes.py`.

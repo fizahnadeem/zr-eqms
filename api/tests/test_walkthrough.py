@@ -31,3 +31,16 @@ def test_walkthrough_has_one_account_per_role() -> None:
 
     assert sorted(role for _, role, _ in cli.WALKTHROUGH_ROLES) == sorted(role.value for role in Role)
     assert cli.walkthrough_email("qa", "demo-ksa") == "qa@demo-ksa.example.edu"
+
+
+def test_walkthrough_has_enough_approvers_for_a_curriculum_chain() -> None:
+    """QA review: a curriculum version needs three approvers who are not its author, one step each. Each demo
+    university gets two more QA Directors, so the default three-step chain can be approved whoever drafts it
+    (QA Director, Dean or Programme Coordinator)."""
+    from app.core.permissions import RIGHTS, Right
+
+    accounts = cli.WALKTHROUGH_ROLES + cli.WALKTHROUGH_APPROVERS
+    approvers = [key for key, role, _ in accounts if role in RIGHTS[Right.APPROVE]]
+    assert len(approvers) >= 4 and len(set(approvers)) == len(approvers)
+    assert {key for key, _, _ in cli.WALKTHROUGH_APPROVERS} == {"qa2", "qa3"}
+    assert cli.walkthrough_email("qa2", "demo") == "qa2@demo.example.edu"

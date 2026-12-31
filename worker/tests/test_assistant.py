@@ -229,6 +229,13 @@ async def test_digest_numbers_are_the_signal_counts_in_any_script() -> None:
     assert report.status == "rejected"  # Arabic digits no longer slip past the course-report check
 
 
+async def test_a_correct_arabic_course_report_is_drafted() -> None:
+    """Emma (re-review), the regression itself: before the fix ٧٨ was not read as 78, so a correct Arabic report
+    was withheld."""
+    right = await assist.draft_course_report(_fixed(DraftText(text="CLO1 بلغ ٧٨٪.")), "CLO1 attained 78%.", "ar")
+    assert right.status == "drafted"
+
+
 async def test_a_typed_question_is_stripped_of_identifiers_before_embedding_and_the_model(monkeypatch: Any) -> None:
     """Security review M2 (rule 3.5): an ID, an email and a phone number in the question never reach the provider."""
     seen: list[str] = []

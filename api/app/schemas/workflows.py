@@ -40,6 +40,8 @@ class TemplateOut(CamelModel):
 class RunIn(CamelModel):
     template_id: uuid.UUID
     target_code: str = Field(default="", max_length=40)  # required unless the template's record type is "other"
+    # Course chains: the offering, when the code names several (one course per term). Emma, re-review.
+    course_id: uuid.UUID | None = None
     title: str = Field(min_length=1, max_length=200)
 
 

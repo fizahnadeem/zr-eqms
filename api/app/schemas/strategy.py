@@ -5,7 +5,7 @@ import uuid
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import AwareDatetime, Field, model_validator
 
 from app.schemas.auth import CamelModel
 
@@ -37,7 +37,9 @@ class GoalPatch(GoalIn):
 
     status: GoalStatus = "active"
     owner_name: str | None = Field(default=None, max_length=200)
-    updated_at: datetime | None = None
+    # Send back the updatedAt string as read, unchanged. A time without a zone is refused (422): it could never
+    # equal the stored one, so it would always look like a change made elsewhere (Emma, re-review).
+    updated_at: AwareDatetime | None = None
 
     @model_validator(mode="after")
     def _valid(self) -> "GoalPatch":

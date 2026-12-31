@@ -15,7 +15,10 @@
 //  8. Server-side request forgery: Moodle addresses pointing inside are refused.
 //  9. Host header: a forged host never ends up in a sign-in link. Open redirects in SSO start.
 // 10. Errors never leak stack traces or SQL.
-// 11. Rate limiting on sign-in links.
+// 11. Rate limiting on sign-in links; the 429 says when to try again (Retry-After: the 15-minute window).
+// 12. Local-only and new rights (QA and security review): Caddy is published on the loopback address only, quick
+//     sign-in refuses a caller that is not local (checked inside the API container, past the BFF), and Faculty may
+//     not link a course to Moodle (the Review right is needed).
 // Writes are limited to: unknown ids (nothing to change), refused attempts, and one saved report that is deleted.
 import './localhost-dns.mjs'
 import { execSync } from 'node:child_process'
@@ -66,7 +69,7 @@ const SELF = new Set([
 // Writes decided per record rather than by role: refused on the record (403) once it is found.
 const OBJECT_LEVEL = new Map([
   ['PATCH /v1/governance/actions/{action_id}', "the action's linked owner may mark it done without the Edit right"],
-  ['POST /v1/governance/workflows/runs/{run_id}/decision', "the step's role decides (403 not_your_step), never the starter"],
+  ['POST /v1/governance/workflows/runs/{run_id}/decision', "the step's role decides (403 not_your_step), never the starter, only with the record in scope (404 not_found)"],
   ['POST /v1/governance/workflows/runs/{run_id}/cancel', 'the person who started it, or the Administer right'],
 ])
 const ID_PARAM = (name) => (name === 'code' ? 'EV-99999' : name === 'name' ? 'Nowhere-9999' : name === 'key' ? 'nothing' : name === 'dataset' ? 'nothing' : name === 'token' ? 'x'.repeat(40) : name === 'slug' ? 'nowhere-9999' : ZERO)
@@ -80,8 +83,11 @@ async function call(path, { as, method = 'GET', json, body, headers = {}, csrf =
   for (let attempt = 0; ; attempt++) {
     const res = await fetch(raw ? path : `${API}${path.replace(/^\/v1/, '')}`, { method, headers: h, redirect, body: body ?? (json !== undefined ? JSON.stringify(json) : undefined) })
     const text = await res.text()
-    if (res.status === 429 && attempt < 8 && !headers['x-expect-429']) {
-      await sleep(Number(res.headers.get('retry-after') ?? 3) * 1000 + 250)
+    // Every 429 carries Retry-After in seconds (the limit's window). Short waits are waited out; a window of
+    // minutes (sign-in 900 s, assistant 3600 s) is not, and the 429 is returned to the caller.
+    const wait = Number(res.headers.get('retry-after') ?? 3)
+    if (res.status === 429 && attempt < 8 && !headers['x-expect-429'] && wait <= 10) {
+      await sleep(wait * 1000 + 250)
       continue
     }
     let data = text
@@ -109,6 +115,7 @@ function noLeak(where, res) {
 const qa = await signIn('qa@demo.example.edu')
 const reviewer = await signIn('reviewer@demo.example.edu')
 const other = await signIn('qa@demo-uk.example.edu')
+const faculty = await signIn('faculty@demo.example.edu')
 
 // 1. Headers and CORS
 {
@@ -408,14 +415,49 @@ await isolation(other, qa, 'UK -> demo')
 
 // 11. Rate limiting on sign-in links (a fresh API process keeps its own counters; run this last).
 {
-  let limited = false
+  let limited = null
   for (let i = 0; i < 40 && !limited; i++) {
     const res = await call('/v1/auth/link', { method: 'POST', json: { email: `rate-${i}@nowhere.example.edu` }, headers: { 'x-expect-429': '1' } })
-    limited = res.status === 429
+    if (res.status === 429) limited = res
   }
   if (!limited) fail('40 sign-in link requests in a row were never rate limited')
-  else ok('sign-in links are rate limited')
+  else {
+    ok('sign-in links are rate limited')
+    const retry = limited.headers.get('retry-after')
+    if (retry !== '900') fail(`a 429 on sign-in links says Retry-After ${retry}, expected 900 (the 15-minute window)`)
+    else ok('the 429 carries Retry-After: 900')
+  }
   console.log('11. rate limiting done')
+}
+
+// 12. Local only, and the new rights
+{
+  const published = execSync('docker compose port caddy 443', { cwd: VM }).toString().trim().split('\n')
+  if (!published.length || published.some((line) => !/^(127\.0\.0\.1|\[::1\]):\d+$/.test(line))) {
+    fail(`Caddy is published beyond this computer: ${published.join(', ')} (set CADDY_BIND_ADDRESS=127.0.0.1)`)
+  } else ok(`Caddy published on ${published.join(', ')} only`)
+  // Past the BFF, inside the API container: the address the BFF forwards decides. The proxy secret stays in the
+  // container (read from its environment, never printed); only status codes come back.
+  const probe = `
+import json, os, urllib.request, urllib.error
+def status(ip):
+    req = urllib.request.Request('http://127.0.0.1:8000/v1/auth/dev-sign-in', headers={'x-proxy-secret': os.environ['PROXY_SECRET'], 'x-proxy-client-ip': ip})
+    try:
+        return urllib.request.urlopen(req, timeout=10).status
+    except urllib.error.HTTPError as e:
+        return e.code
+print(json.dumps({ip: status(ip) for ip in ('127.0.0.1', '172.18.0.1', '203.0.113.9', '192.168.0.107', '10.0.0.5')}))
+`
+  const seen = JSON.parse(execSync('docker compose exec -T api python -', { cwd: VM, input: probe }).toString())
+  const want = { '127.0.0.1': 200, '172.18.0.1': 200, '203.0.113.9': 404, '192.168.0.107': 404, '10.0.0.5': 404 }
+  for (const [ip, code] of Object.entries(want)) {
+    if (seen[ip] !== code) fail(`quick sign-in for a caller at ${ip}: expected ${code}, got ${seen[ip]}`)
+    else ok(`quick sign-in for ${ip}: ${code}`)
+  }
+  const link = await call(`/v1/courses/${ZERO}/moodle`, { as: faculty, method: 'PUT', json: { shortName: 'CS101-F25' } })
+  if (link.status !== 403) fail(`Faculty linking a course to Moodle: expected 403, got ${link.status}`)
+  else ok('Faculty cannot link a course to Moodle (403)')
+  console.log('12. local only and rights done')
 }
 
 console.log(`\n${checks} checks passed, ${failures.length} failed`)

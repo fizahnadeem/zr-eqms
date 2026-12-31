@@ -15,6 +15,7 @@ if [[ -z "${EQMS_VM_DIR:-}" ]]; then
   cp "${BASH_SOURCE[0]}" "$copy"
   EQMS_VM_DIR="$VM_DIR" exec bash "$copy" "$@"
 fi
+bash "$VM_DIR/scripts/require-bind.sh" "$VM_DIR"
 REPO="$(cd "$VM_DIR/../.." && pwd)"
 HISTORY="$VM_DIR/.release-history"
 cd "$REPO"

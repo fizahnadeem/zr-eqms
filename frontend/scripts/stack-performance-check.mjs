@@ -6,7 +6,8 @@
 // 2. The API calls those screens made (GET only) become the load mix. For each level of simultaneous users, that
 //    many workers, signed in as the six demo roles in turn, repeat random calls from the mix for --seconds through
 //    Caddy (HTTPS, as in production). Reported: requests a second, median, p95 and p99 latency, 5xx and network
-//    errors (any is a failure), 429s (rate limits, reported, not failures), and each container's peak CPU and memory.
+//    errors (any is a failure), 429s (rate limits, reported, not failures, but each must carry Retry-After in
+//    seconds), and each container's peak CPU and memory.
 // Nothing is written: GET requests only.
 import './localhost-dns.mjs'
 import { chromium, request as playwrightRequest } from '@playwright/test'
@@ -113,7 +114,11 @@ for (const users of LEVELS) {
           await response.body()
           latencies.push(performance.now() - started)
           if (status >= 500) errors++
-          else if (status === 429) limited++
+          else if (status === 429) {
+            limited++
+            // Every 429 says when to try again, in whole seconds (QA review).
+            if (!/^\d+$/.test(response.headers()['retry-after'] ?? '')) errors++
+          }
           else if (status === 403 || status === 402 || status === 404) forbidden++ // other roles see less
         } catch {
           errors++
