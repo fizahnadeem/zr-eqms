@@ -202,3 +202,20 @@ async def test_evaluation_set_safety_rows_hold_with_the_demo_provider() -> None:
     assert {r.language for r in results} == {"en", "ar"}
     drafts = await evalset.run_drafts(demo)
     assert all(ok for case_id, _, ok, _ in drafts if "report" in case_id)
+
+
+# --- QA pass (phase 11): known bugs, each shown by a strict xfail until the product is fixed ---
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="QA bug: the figure check compares digit strings (worker/worker/llm/assist.py _figures_only), so an Arabic "
+    "narrative or digest that writes the given figures in Arabic-Indic digits (٧٨ for 78) is rejected as invented",
+)
+async def test_arabic_digits_for_the_given_figures_are_not_invented_numbers() -> None:
+    facts = "CLO1 attained 78% against a target of 70%."
+    arabic = DraftText(text="حققت CLO1 نسبة ٧٨٪ مقابل هدف ٧٠٪.")
+    outcome = await assist.draft_course_report(_fixed(arabic), facts, "ar")
+    assert outcome.status == "drafted"
+    still_invented = await assist.draft_course_report(_fixed(DraftText(text="حققت CLO1 نسبة ٨٠٪.")), facts, "ar")
+    assert still_invented.status == "rejected"
