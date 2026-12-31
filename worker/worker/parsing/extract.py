@@ -23,7 +23,7 @@ from xml.etree import ElementTree
 
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
-from PIL import Image, ImageSequence
+from PIL import Image, ImageSequence, ImageStat
 
 from worker.parsing import ocr
 from worker.parsing.errors import ParseError
@@ -38,11 +38,16 @@ MAX_RENDER_PIXELS = 40_000_000
 Image.MAX_IMAGE_PIXELS = 60_000_000
 # A page whose images cover this share of it is a scan.
 SCAN_COVERAGE = 0.6
-# A scan whose visible text layer is shorter than this (a stamp, a header) is OCR'd as well.
-MAX_TYPED_ON_SCAN_CHARS = 400
+# A scan whose visible text layer is shorter than this (a stamp, a header) is OCR'd as well, best effort: such
+# pages never count against MAX_OCR_PAGES, and after MAX_TYPED_ON_SCAN_OCR of them the text layer alone is kept.
+# A slide deck with a picture behind every title looks the same, so it must never fail on the scan limit.
+MAX_TYPED_ON_SCAN_CHARS = 200
+MAX_TYPED_ON_SCAN_OCR = 20
 # Text smaller than this (points) or this close to white is taken as hidden.
 MIN_VISIBLE_FONT_SIZE = 1.0
 NEAR_WHITE = 250
+# White text counts as hidden only when the page behind it is near-white too (white on navy is a header).
+NEAR_WHITE_BACKGROUND = 235
 
 
 @dataclass(frozen=True)
@@ -79,22 +84,33 @@ def _pdf(data: bytes) -> list[Page]:
         if len(pdf) > MAX_PAGES:
             raise ParseError("too_many_pages")
         pages: list[Page] = []
-        ocr_pages = 0
+        ocr_pages = typed_ocr = 0
         for index in range(len(pdf)):
             page = pdf[index]
             try:
-                covering = _covering_image(page)
-                text, ocr_layer = _visible_text(page, scan=covering is not None)
+                coverage, covering = _image_coverage(page)
+                scan = coverage >= SCAN_COVERAGE
+                text, ocr_layer = _visible_text(page, scan=scan)
                 visible = text.strip()
-                typed_on_scan = covering is not None and not ocr_layer and len(visible) < MAX_TYPED_ON_SCAN_CHARS
-                if len(visible) >= MIN_TEXT_LAYER_CHARS and not typed_on_scan:
+                if len(visible) < MIN_TEXT_LAYER_CHARS:
+                    # A scan, or a page with (almost) no text: OCR it, within the scanned-page limit.
+                    ocr_pages += 1
+                    if ocr_pages > MAX_OCR_PAGES:
+                        raise ParseError("too_many_scanned_pages")
+                    scanned = ocr.ocr_image(_scan_image(page, covering))
+                    pages.append(Page(index + 1, f"{visible}\n{scanned}" if visible else scanned, ocr=True))
+                elif (
+                    scan
+                    and not ocr_layer
+                    and len(visible) < MAX_TYPED_ON_SCAN_CHARS
+                    and typed_ocr < MAX_TYPED_ON_SCAN_OCR
+                ):
+                    # A short typed line over a picture: a stamp on a scan, or a slide title. Best effort.
+                    typed_ocr += 1
+                    scanned = ocr.ocr_image(_scan_image(page, covering))
+                    pages.append(Page(index + 1, f"{visible}\n{scanned}", ocr=True))
+                else:
                     pages.append(Page(index + 1, text, ocr=False))
-                    continue
-                ocr_pages += 1
-                if ocr_pages > MAX_OCR_PAGES:
-                    raise ParseError("too_many_scanned_pages")
-                scanned = ocr.ocr_image(_scan_image(page, covering))
-                pages.append(Page(index + 1, f"{visible}\n{scanned}" if visible else scanned, ocr=True))
             finally:
                 page.close()
         return pages
@@ -102,14 +118,19 @@ def _pdf(data: bytes) -> list[Page]:
         pdf.close()
 
 
-def _covering_image(page: pdfium.PdfPage) -> Any | None:
-    """The image object that covers most of the page (a scan), or None."""
+def _image_coverage(page: pdfium.PdfPage) -> tuple[float, Any | None]:
+    """The share of the page covered by images (summed, so a scan stored in tiles or MRC layers counts), and the
+    single image covering most of the page when there is one (OCR'd at its own resolution)."""
     width, height = page.get_size()
-    for obj in page.get_objects(filter=(pdfium_c.FPDF_PAGEOBJ_IMAGE,), max_depth=1):
+    area = max(width * height, 1.0)
+    covered, covering = 0.0, None
+    for obj in page.get_objects(filter=(pdfium_c.FPDF_PAGEOBJ_IMAGE,), max_depth=2):
         left, bottom, right, top = obj.get_bounds()
-        if (right - left) * (top - bottom) >= SCAN_COVERAGE * width * height:
-            return obj
-    return None
+        part = max(0.0, min(right, width) - max(left, 0.0)) * max(0.0, min(top, height) - max(bottom, 0.0))
+        covered += part
+        if covering is None and part >= SCAN_COVERAGE * area:
+            covering = obj
+    return min(covered / area, 1.0), covering
 
 
 def _address(handle: Any) -> int:
@@ -120,6 +141,7 @@ def _hidden_text_objects(page: pdfium.PdfPage, *, scan: bool) -> tuple[set[int],
     """Addresses of text objects a reader cannot see, and whether the page carries an invisible OCR layer over
     a scan (kept: it is the text of the image the reader does see)."""
     hidden: set[int] = set()
+    white: list[Any] = []
     ocr_layer = False
     r, g, b, a = (ctypes.c_uint() for _ in range(4))
     size = ctypes.c_float()
@@ -131,16 +153,57 @@ def _hidden_text_objects(page: pdfium.PdfPage, *, scan: bool) -> tuple[set[int],
             else:
                 hidden.add(_address(raw))
             continue
-        if pdfium_c.FPDFPageObj_GetFillColor(raw, r, g, b, a) and (
-            a.value == 0 or min(r.value, g.value, b.value) >= NEAR_WHITE
-        ):
-            hidden.add(_address(raw))
-            continue
+        if pdfium_c.FPDFPageObj_GetFillColor(raw, r, g, b, a):
+            if a.value == 0:
+                hidden.add(_address(raw))
+                continue
+            if min(r.value, g.value, b.value) >= NEAR_WHITE:
+                white.append(obj)
+                continue
+        # Under 1 pt on the page: the font size times the object's matrix, or the glyph box itself (which also
+        # carries any "cm" scaling around the text).
         matrix = obj.get_matrix()
         scale = math.sqrt(abs(matrix.a * matrix.d - matrix.b * matrix.c)) or 1.0
-        if pdfium_c.FPDFTextObj_GetFontSize(raw, size) and size.value * scale < MIN_VISIBLE_FONT_SIZE:
+        _, bottom, _, top = obj.get_bounds()
+        tiny_font = pdfium_c.FPDFTextObj_GetFontSize(raw, size) and size.value * scale < MIN_VISIBLE_FONT_SIZE
+        if tiny_font or 0 < top - bottom < MIN_VISIBLE_FONT_SIZE:
             hidden.add(_address(raw))
+    if white:
+        hidden.update(_address(obj.raw) for obj in _on_white(page, white))
     return hidden, ocr_layer
+
+
+def _on_white(page: pdfium.PdfPage, objects: list[Any]) -> list[Any]:
+    """The white text objects drawn on a near-white part of the page (hidden); white text on a dark cell or a
+    photo is a header or a cover title and stays. The page is rendered once, at 1 pixel per point."""
+    _, height = page.get_size()
+    bitmap = page.render(scale=1, grayscale=True)
+    try:
+        image = bitmap.to_pil().convert("L")
+    finally:
+        bitmap.close()
+    hidden = []
+    for obj in objects:
+        left, bottom, right, top = obj.get_bounds()
+        box = (
+            max(int(left), 0),
+            max(int(height - top), 0),
+            min(math.ceil(right), image.width),
+            min(math.ceil(height - bottom), image.height),
+        )
+        if box[2] <= box[0] or box[3] <= box[1]:
+            hidden.append(obj)
+            continue
+        if ImageStat.Stat(image.crop(box)).mean[0] >= NEAR_WHITE_BACKGROUND:
+            hidden.append(obj)
+    return hidden
+
+
+def _decode(codes: list[int]) -> str:
+    """pdfium's per-character code points to text. Characters outside the basic plane come either whole or as a
+    surrogate pair; both are kept (review round 2: they used to be cut to 16 bits)."""
+    text = "".join(chr(code) for code in codes if 0 <= code <= 0x10FFFF)
+    return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", errors="replace")
 
 
 def _visible_text(page: pdfium.PdfPage, *, scan: bool) -> tuple[str, bool]:
@@ -150,14 +213,13 @@ def _visible_text(page: pdfium.PdfPage, *, scan: bool) -> tuple[str, bool]:
     try:
         if not hidden:
             return textpage.get_text_bounded(), ocr_layer
-        units: list[int] = []
+        codes: list[int] = []
         for index in range(pdfium_c.FPDFText_CountChars(textpage.raw)):
             owner = pdfium_c.FPDFText_GetTextObject(textpage.raw, index)
             if owner and _address(owner) in hidden:
                 continue
-            units.append(pdfium_c.FPDFText_GetUnicode(textpage.raw, index) & 0xFFFF)
-        data = b"".join(unit.to_bytes(2, "little") for unit in units)
-        return data.decode("utf-16-le", errors="replace"), ocr_layer
+            codes.append(int(pdfium_c.FPDFText_GetUnicode(textpage.raw, index)))
+        return _decode(codes), ocr_layer
     finally:
         textpage.close()
 
@@ -196,25 +258,30 @@ def _docx(data: bytes) -> list[Page]:
     return [Page(None, "\n".join(lines), ocr=False)]
 
 
-def _style_hidden(style: Any) -> bool:
+def _style_hidden(style: Any) -> bool | None:
+    """The first explicit hidden setting along a style's chain (w:vanish, or w:vanish w:val="0"), or None."""
     while style is not None:
-        if style.font.hidden:
-            return True
+        if style.font.hidden is not None:
+            return bool(style.font.hidden)
         style = style.base_style
-    return False
+    return None
 
 
 def _paragraph_text(paragraph: Any) -> str:
     """The paragraph's visible text: runs marked hidden (w:vanish), directly or through their character or
-    paragraph style, are left out. Hyperlink text is kept."""
-    if _style_hidden(paragraph.style):
-        return ""
+    paragraph style, are left out. The most specific setting wins, so a run with w:vanish w:val="0" shows even in
+    a hidden paragraph style. Hyperlink text is kept."""
+    paragraph_hidden = _style_hidden(paragraph.style)
     parts: list[str] = []
     for item in paragraph.iter_inner_content():
         for run in getattr(item, "runs", None) or [item]:
-            if run.font.hidden is True or (run.font.hidden is None and _style_hidden(run.style)):
-                continue
-            parts.append(run.text)
+            hidden = run.font.hidden
+            if hidden is None:
+                hidden = _style_hidden(run.style)
+            if hidden is None:
+                hidden = paragraph_hidden
+            if not hidden:
+                parts.append(run.text)
     return "".join(parts)
 
 

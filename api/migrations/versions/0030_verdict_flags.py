@@ -33,12 +33,12 @@ def upgrade() -> None:
     op.add_column("verdicts", sa.Column("chunks_embedded", sa.Integer(), nullable=False, server_default="0"))
     op.add_column("verdicts", sa.Column("chunks_pending", sa.Integer(), nullable=False, server_default="0"))
     op.create_check_constraint(
-        "verdicts_chunk_counts_nonnegative", "verdicts", "chunks_embedded >= 0 AND chunks_pending >= 0"
+        op.f("ck_verdicts_chunk_counts_nonnegative"), "verdicts", "chunks_embedded >= 0 AND chunks_pending >= 0"
     )
 
 
 def downgrade() -> None:
-    op.drop_constraint("verdicts_chunk_counts_nonnegative", "verdicts", type_="check")
+    op.drop_constraint(op.f("ck_verdicts_chunk_counts_nonnegative"), "verdicts", type_="check")
     op.drop_column("verdicts", "chunks_pending")
     op.drop_column("verdicts", "chunks_embedded")
     op.drop_column("verdicts", "flags")

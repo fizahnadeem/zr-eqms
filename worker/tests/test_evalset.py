@@ -94,3 +94,46 @@ def test_key_facts_match_case_and_digits_loosely() -> None:
     assert has_facts("It was approved by the board of governors in 2024.", ("Board of Governors", "2024"))
     assert has_facts("اعتمدها مجلس الأمناء عام ٢٠٢٤", ("مجلس الأمناء", "2024"))
     assert not has_facts("The plan was approved.", ("Board of Governors",))
+
+
+def test_the_scratch_guard_reads_the_database_libpq_will_open() -> None:
+    from worker.evalset.retrieval import _is_scratch
+
+    assert _is_scratch("postgresql://u:p@h:5432/eqms_test")
+    assert _is_scratch("host=h dbname=eqms_eval user=u")
+    assert not _is_scratch("postgresql://h/x_test?dbname=prod")
+    assert not _is_scratch("postgresql://h/eqms")
+    assert not _is_scratch("not a url = =")
+
+
+async def test_a_failing_cleanup_does_not_hide_the_original_error(monkeypatch: object) -> None:
+    import pytest
+
+    from worker.evalset import retrieval
+
+    class Owner:
+        async def execute(self, sql: str, params: object = None) -> "Owner":
+            if sql.startswith("DELETE"):
+                raise RuntimeError("cleanup broke")
+            return self
+
+        async def fetchone(self) -> tuple[str]:
+            return ("00000000-0000-0000-0000-000000000001",)
+
+        async def close(self) -> None:
+            return None
+
+    async def connect(*args: object, **kwargs: object) -> Owner:
+        return Owner()
+
+    async def seed(*args: object, **kwargs: object) -> None:
+        raise ValueError("seeding failed")
+
+    mp = monkeypatch
+    assert isinstance(mp, pytest.MonkeyPatch)
+    mp.setattr(retrieval.AsyncConnection, "connect", connect)
+    mp.setattr(retrieval, "_seed", seed)
+    with pytest.raises(ValueError, match="seeding failed"):
+        await retrieval.run_retrieval(
+            DemoProvider(), owner_url="postgresql://h/a_test", worker_url="postgresql://h/a_test"
+        )

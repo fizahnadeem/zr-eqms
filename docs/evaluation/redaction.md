@@ -15,10 +15,10 @@ Both run on synthetic data only. Every name below is invented.
 
 The AI review of 2026-12 (finding H3) found formats these rules let through. They are now covered:
 
-- **Phones in local formats**: Gulf and Pakistani mobile and landline numbers written with spaces, dashes, dots or brackets, in Latin or Arabic-Indic digits ("050 123 4567", "055-123-4567", "(050) 1234567", "0300-123-4567", "04 123 4567", "٠٥٠ ١٢٣ ٤٥٦٧"). They become `[phone]`. A number must start with 0 and have 8 to 11 digits, so years, ranges ("2024-2025"), counts ("1,250") and course codes ("CS-101-2025") stay.
-- **Grouped national ID and iqama numbers**: ten digits starting with 1 or 2, grouped by spaces or dashes ("1023 456 789", "2-345-678-901", "١٠٢٣ ٤٥٦ ٧٨٩"). They become `[id-number]`.
-- **Titles in any case**: "dr.", "PROF", "Professor", "Eng.", "Sheikh", with names of up to five parts, initials and "bin"/"ibn" ("prof. Adeel Raza Khan", "Sheikh Tariq bin Saeed").
-- **Arabic names after a title** (الدكتور, الدكتورة, د., الأستاذ, أ., المهندس, الشيخ …): the whole name, up to six words with بن and بنت, until a word that cannot be part of a name (بحضور, و, في, رئيس, عميد …). Before, only the first word went.
+- **Phones in local formats**: Gulf and Pakistani mobile and landline numbers in Latin or Arabic-Indic digits. They become `[phone]`. Review round 2 (2027-01) narrowed the rule after it ate dates followed by a time ("01-02-2025 10:30"), zero-padded runs ("Weeks 01 02 03 04 05", "Grades: 090 085 078 092", "Version 01.02.03.04.05") and Arabic counts. A number now needs a real phone grouping: a 0 and 1 to 3 more prefix digits, then groups of 3 or 4 digits ending in a group of 4, with one consistent separator (`055-123-4567`, `050.123.4567`, `0300-1234567`, `(050) 1234567`). Groups separated only by spaces ("050 123 4567", "٠٥٠ ١٢٣ ٤٥٦٧") count only after a phone word: tel, phone, mobile, call, contact, office, fax, WhatsApp, جوال, هاتف, اتصال … A date shape never fits: its second group has two digits.
+- **Grouped national ID and iqama numbers**: ten digits starting with 1 or 2. They become `[id-number]`. Groups joined by hyphens count anywhere ("2-345-678-901", "1023-456-789"). Since review round 2, groups separated by spaces count only after an ID word: ID, iqama, national ID, identity, هوية, إقامة, رقم … ("ID 1023 456 789", "رقم الهوية ١٠٢٣ ٤٥٦ ٧٨٩"). The 1-3-3-3 space form is gone: it took amounts and counts ("Budget 1 234 567 890 SAR", "1 100 200 300 students").
+- **English titles**: only the dotted "dr." and "prof." match in any case ("DR.", "prof."). Dr, Professor, Mr, Mrs, Ms, Miss, Engr, Eng and Sheikh match only in proper case, so "MS Teams", "ENG 101", "MR Imaging Lab", "the PROF Scheme", "Prof Development Plan" and "students who miss" stay (review round 2). A name is at most three words, plus initials and joiners (bin, ibn, Al). It stops at a function word, a verb or a body noun: "Dr. [name] Presented The Annual Report", "Dr. [name] Quality Assurance Unit", "Mr. President" stays.
+- **Arabic names after a title** (الدكتور, الدكتورة, د., الأستاذ, أ., المهندس, السيد …): since review round 2, two words by default ("أحمد علي", "محمد العتيبي"). More words are taken only through joiners (بن, بنت, ابن, آل, أبو, عبد) or a final family name with ال ("عبدالرحمن بن سعد بن محمد القحطاني", "هيا عبدالعزيز الراشد"). A word that cannot be part of a name ends it, the first word included: roles, verbs and common nouns such as رئيسة, المساعد, عرض, تقرير. So does a later word with an attached conjunction or preposition (وأعضاء, بالكلية). "الدكتور [name] عرض نتائج الاستبيان", "الدكتور [name] وأعضاء اللجنة" and "السيدة رئيسة اللجنة" now read as they should. Round 1 took up to six ordinary words.
 - **Long names on labelled lines**: up to seven words in English and Arabic ("Prepared by: Muhammad Ali Hassan Qureshi", "إعداد: فاطمة بنت علي بن حسن الغامدي").
 
 ### Hidden text (finding M1)
@@ -34,24 +34,33 @@ Hidden text is the usual way to slip instructions to a model past a human reader
 
 ### Recall on the evaluation set
 
-The set is `worker/evalset/redaction.py`: 39 snippets with 29 people and 8 phone or ID numbers, plus 30 words that must survive (bodies, roles, dates, figures, codes). Run it with `python -m worker.evalset.redaction`. `tests/test_parsing.py` fails if the result moves.
+The set is `worker/evalset/redaction.py`: 47 snippets with 32 people and 8 phone or ID numbers, plus 49 words that must survive (bodies, roles, dates, figures, amounts, codes, words that look like titles). Review round 2 added cases for each over-redaction it found. Run it with `python -m worker.evalset.redaction`. `tests/test_parsing.py` fails if the result moves.
 
-Since finding L4, recall is counted **per person**. A person counts as removed only when no word of their name is left (initials and "bin"/"بن" aside). Before, each listed word counted separately, so "Dr. [name] Ali" scored as half a hit. Phone and ID numbers have their own row. Measured on 2026-12-31:
+Since finding L4, recall is counted **per person**. A person counts as removed only when no word of their name is left (initials and "bin"/"بن" aside). Before, each listed word counted separately, so "Dr. [name] Ali" scored as half a hit. Phone and ID numbers have their own row. Measured on 2027-01-01:
 
 | Set | People / numbers | Removed | Recall | Words that must stay | Lost | Cases with a miss |
 |---|---|---|---|---|---|---|
-| en | 17 | 13 | 76% | 14 | 0 | en-unlabelled, en-list |
-| ar | 12 | 11 | 92% | 10 | 0 | ar-unlabelled |
-| identifiers | 8 | 8 | 100% | 6 | 0 | none |
+| en | 18 | 14 | 78% | 19 | 0 | en-unlabelled, en-list |
+| ar | 14 | 13 | 93% | 14 | 0 | ar-unlabelled |
+| identifiers | 8 | 8 | 100% | 16 | 0 | none |
 
-The same set scored by the rules before H3: en 11/17 (65%), ar 8/12 (67%), identifiers 1/8 (12%). No word that must stay was lost either before or after.
+The same set scored by earlier rules:
 
-The English figure is lower than the old 79% because the set is harder, not because the rules got worse. The attendee list now counts as three people instead of two, and per-person counting is stricter. The set includes four people the rules are expected to miss (unlabelled names and the attendee list), so these figures are not 100% by construction. Real documents will score lower than this set, because it is built around the patterns the rules know.
+- **Before H3**: en 12/18, ar 10/14, identifiers 1/8. 4 words that must stay were lost.
+- **Round 1 of the fix**: en 14/18, ar 13/14, identifiers 8/8, the same recall as now. But 18 words that must stay were lost: amounts, dates followed by a time, zero-padded runs, verbs and committees after an Arabic title. Round 2 keeps the recall and loses none.
+
+Redaction runs before storage, so a word it removes is gone for good. That is why the over-redaction cases weigh as much as the recall.
+
+The English figure is close to the old 79% on a harder set: the attendee list now counts as three people instead of two, and per-person counting is stricter. The set includes four people the rules are expected to miss (unlabelled names and the attendee list), so these figures are not 100% by construction. Real documents will score lower than this set, because it is built around the patterns the rules know.
 
 ### Known limits (stated honestly)
 
 - **Names in running text are not removed** ("Ayesha Noor presented the results", "قدمت هند السبيعي النتائج"). Only names after a title, a label or next to a signature rule are found. A statistical name finder (NER) would be a new dependency and needs owner approval (rule 3.2.7).
 - **Lists of attendees** ("Members present: A, B, C") are not removed.
+- **Names in capitals or after an all-caps title**: since review round 2, "DR." and "PROF." with a dot still match in capitals ("DR. [name] SUBMITTED …"). Undotted all-caps titles ("MR", "MS") never match, because they are usually abbreviations.
+- **Space-separated phone and ID numbers with no phone or ID word nearby** are kept ("Room 050 123 4567"). This is the price of not eating dates, grades and amounts.
+- **An Arabic name whose second or later part starts with و** (وليد, وائل) loses that part's protection: it is read as an attached "and". A title followed by a single-word name and then an ordinary noun not on the stop list ("الدكتور أحمد خطة …") still takes the noun.
+- **"Eng." before a discipline** ("Eng. Software Engineering Programme") takes the first word as a name.
 - **A role next to a signature rule** can be taken for a name when it is two or three capitalised words with no body word, for example "Director QEC". That over-redacts; it never leaks.
 - **Phones and IDs in other formats**: international numbers are caught by the "+" rule; a phone written without its leading 0 and with no "+" ("50 123 4567") is not. Passport numbers and other countries' ID formats are not covered.
 - **Unusual name spellings** fail the shape test: all-capitals English names ("SANA IQBAL") and names with digits.

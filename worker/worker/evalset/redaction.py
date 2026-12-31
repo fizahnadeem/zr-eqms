@@ -102,6 +102,28 @@ CASES: tuple[RedactionCase, ...] = (
     RedactionCase(
         "ar-prepared-long", "ar", "إعداد: فاطمة بنت علي بن حسن الغامدي", ("فاطمة بنت علي بن حسن الغامدي",), ("إعداد",)
     ),
+    # Review round 2: words that look like titles or names but are not, and names that end at a verb or a body.
+    RedactionCase(
+        "en-not-titles",
+        "en",
+        "Classes ran on MS Teams; ENG 101 and the MR Imaging Lab follow the Prof Development Plan.",
+        (),
+        ("MS Teams", "ENG 101", "MR Imaging Lab", "Prof Development Plan"),
+    ),
+    RedactionCase(
+        "en-title-verb", "en", "Dr. Ahmed Presented The Annual Report", ("Ahmed",), ("Presented The Annual Report",)
+    ),
+    RedactionCase(
+        "ar-title-verb",
+        "ar",
+        "الدكتور أحمد عرض نتائج الاستبيان وتمت مناقشة الخطة",
+        ("أحمد",),
+        ("عرض نتائج الاستبيان", "مناقشة الخطة"),
+    ),
+    RedactionCase(
+        "ar-title-committee", "ar", "الدكتور محمد العتيبي وأعضاء اللجنة", ("محمد العتيبي",), ("وأعضاء اللجنة",)
+    ),
+    RedactionCase("ar-role-not-name", "ar", "السيدة رئيسة اللجنة افتتحت الجلسة", (), ("رئيسة اللجنة",)),
     # Identifiers (L4)
     RedactionCase("id-phone-gulf", "en", "Call 050 123 4567 today", ("050 123 4567",), ("today",), "identifier"),
     RedactionCase("id-phone-dashes", "en", "Mobile: 055-123-4567", ("055-123-4567",), (), "identifier"),
@@ -117,6 +139,31 @@ CASES: tuple[RedactionCase, ...] = (
         "Enrolment 2024-2025 rose to 1,250 students; code CS-101-2025.",
         (),
         ("2024-2025", "1,250", "CS-101-2025"),
+        "identifier",
+    ),
+    RedactionCase(
+        "id-not-dates-or-runs",
+        "en",
+        "Meeting on 01-02-2025 10:30; held 05.03.2025 14 members attended; weeks 01 02 03 04 05; "
+        "grades: 090 085 078 092; version 01.02.03.04.05",
+        (),
+        ("01-02-2025 10:30", "05.03.2025 14", "01 02 03 04 05", "090 085 078 092", "01.02.03.04.05"),
+        "identifier",
+    ),
+    RedactionCase(
+        "id-not-amounts",
+        "en",
+        "Budget 1 234 567 890 SAR for 1 100 200 300 students; Ref 1234 567 890",
+        (),
+        ("1 234 567 890", "1 100 200 300", "1234 567 890"),
+        "identifier",
+    ),
+    RedactionCase(
+        "id-not-arabic-figures",
+        "ar",
+        "العدد ٠٥ ٠٦ ٢٠٢٥ ١٢ طالبا، وعدد الطلاب ١٢٣٤ ٥٦٧ ٨٩٠",
+        (),
+        ("٠٥ ٠٦ ٢٠٢٥ ١٢", "١٢٣٤ ٥٦٧ ٨٩٠"),
         "identifier",
     ),
 )

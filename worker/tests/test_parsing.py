@@ -155,8 +155,8 @@ def test_redaction_recall_evaluation() -> None:
     from worker.evalset.redaction import score
 
     scores = score()  # per person (AI review L4): a name with any word left counts as a miss
-    assert (scores["en"].names, scores["en"].removed) == (17, 13)
-    assert (scores["ar"].names, scores["ar"].removed) == (12, 11)
+    assert (scores["en"].names, scores["en"].removed) == (18, 14)
+    assert (scores["ar"].names, scores["ar"].removed) == (14, 13)
     assert (scores["identifiers"].names, scores["identifiers"].removed) == (8, 8)
     assert all(s.kept_lost == 0 for s in scores.values())  # no committee, figure, date or code removed
     assert set(scores["en"].missed_cases) == {"en-unlabelled", "en-list"}
@@ -191,8 +191,47 @@ def test_figures_dates_and_codes_are_not_taken_for_phones_or_ids() -> None:
         "Retention 2024 2025 2026 rose each year.",
         "Academic years 2024-2025 and 2025/26; CS 210 and CLO 1.",
         "Quorum: 7 of 9; budget 1 250 000 approved.",
+        # Review round 2: dates with a time or a count, zero-padded runs, grouped amounts and references.
+        "Meeting on 01-02-2025 10:30 in hall",
+        "Held 05.03.2025 14 members attended",
+        "Date 01/02/2025 10 members",
+        "On 03 04 2025 12 students passed",
+        "Weeks 01 02 03 04 05",
+        "Grades: 090 085 078 092",
+        "Version 01.02.03.04.05",
+        "Time 09 00 10 30 11 45",
+        "Sections 001 002 003",
+        "Room 012 345 678",
+        "Codes 010-1234-567",
+        "العدد ٠٥ ٠٦ ٢٠٢٥ ١٢ طالبا",
+        "Arabic ٠٥ ١٠ ١٥ ٢٠ ٢٥",
+        "Budget 1 234 567 890 SAR",
+        "KPI values: 1 100 200 300 students",
+        "عدد الطلاب ١٢٣٤ ٥٦٧ ٨٩٠",
+        "Ref 1234 567 890",
+        "Ref 1023 456 789",
+        "Total 1 500 000 and 2 750 000",
     ):
         assert redact(kept) == (kept, 0), kept
+
+
+def test_phones_and_ids_need_a_real_grouping_or_a_context_word() -> None:
+    """Review round 2: space-only groupings count only after a phone or ID word; hyphens and dots must be one
+    consistent separator with a 2-4 digit prefix and groups of 3-4."""
+    for raw, tag in (
+        ("Phone 04 123 4567", "[phone]"),
+        ("Mobile 050 123 4567", "[phone]"),
+        ("هاتف ٠١١ ٤٥٦ ٧٨٩٠", "[phone]"),
+        ("Contact 050.123.4567", "[phone]"),
+        ("(050) 1234567", "[phone]"),
+        ("Tel. 0300 1234567", "[phone]"),
+        ("Iqama 2-345-678-901", "[id-number]"),
+        ("رقم الهوية ١٠٢٣ ٤٥٦ ٧٨٩", "[id-number]"),
+        ("National ID: 102 345 6789", "[id-number]"),
+    ):
+        cleaned, count = redact(raw)
+        assert tag in cleaned and count == 1 and not any(c.isdigit() for c in cleaned), (raw, cleaned)
+    assert redact("Room 050 123 4567")[0] == "Room 050 123 4567"  # spaces without a phone word stay
 
 
 def test_long_arabic_names_after_a_title_are_removed_whole() -> None:
@@ -206,6 +245,57 @@ def test_english_titles_in_any_case_and_mc_names() -> None:
     assert redact("Led by Dr. McDonald Smith.")[0] == "Led by Dr. [name]."
     assert redact("DR. AHMED KHAN chaired the session")[0] == "DR. [name] chaired the session"
     assert redact("prof. Omar bin Khalid presented")[0] == "prof. [name] presented"
+
+
+def test_title_like_words_that_are_not_titles_stay() -> None:
+    """Review round 2: only dotted dr./prof. match in any case; Mr, Ms, Miss and Eng must be in proper case."""
+    for kept in (
+        "Classes ran on MS Teams and MS Office 365",
+        "The MS Computer Science Programme was reviewed",
+        "ENG Composition I and ENG 101",
+        "Students who miss Final Exams",
+        "MR Imaging Lab",
+        "Prof Development Plan",
+        "the PROF Scheme",
+    ):
+        assert redact(kept) == (kept, 0), kept
+
+
+def test_english_names_stop_at_function_words_verbs_and_bodies() -> None:
+    for raw, expected in (
+        ("Dr. Ahmed Presented The Annual Report", "Dr. [name] Presented The Annual Report"),
+        ("Mr. President opened the session.", "Mr. President opened the session."),
+        ("Ms. Smith And Associates", "Ms. [name] And Associates"),
+        ("Prepared by Dr. Sara Khan Quality Assurance Unit", "Prepared by Dr. [name] Quality Assurance Unit"),
+        ("the Dr. Fatima Hall room", "the Dr. [name] Hall room"),
+        ("Dr. Ahmed bin Saeed Al Qahtani spoke", "Dr. [name] spoke"),
+        ("Dr. Ahmed Al-Rashid; Dr. Jones Report", "Dr. [name]; Dr. [name] Report"),
+        ("prof. Teaching Load is 12", "prof. Teaching Load is 12"),
+        ("Dr. A. B. Smith signed", "Dr. [name] signed"),
+        ("DR. AHMED SUBMITTED THE SELF STUDY REPORT TODAY", "DR. [name] SUBMITTED THE SELF STUDY REPORT TODAY"),
+        ("Mr. Smith and Mrs. Jones", "Mr. [name] and Mrs. [name]"),
+    ):
+        assert redact(raw)[0] == expected, raw
+
+
+def test_arabic_names_take_two_words_then_only_joiners_or_a_family_name() -> None:
+    """Review round 2: a title used to take up to six ordinary words, so verbs, committees and plans went."""
+    for raw, expected in (
+        ("الدكتور أحمد عرض نتائج الاستبيان وتمت مناقشة الخطة", "الدكتور [name] عرض نتائج الاستبيان وتمت مناقشة الخطة"),
+        ("الدكتور محمد العتيبي وأعضاء اللجنة", "الدكتور [name] وأعضاء اللجنة"),
+        ("الدكتور محمد العتيبي، رئيس القسم", "الدكتور [name]، رئيس القسم"),
+        ("السيدة رئيسة اللجنة", "السيدة رئيسة اللجنة"),
+        ("السيد الرئيس افتتح الجلسة", "السيد الرئيس افتتح الجلسة"),
+        ("الأستاذ المساعد في قسم الحاسب", "الأستاذ المساعد في قسم الحاسب"),
+        ("قدم الدكتور أحمد تقرير الجودة السنوي للبرنامج", "قدم الدكتور [name] تقرير الجودة السنوي للبرنامج"),
+        ("قدمت الدكتورة سارة العتيبي عرضا عن نتائج التقويم", "قدمت الدكتورة [name] عرضا عن نتائج التقويم"),
+        ("حضر الدكتور محمد بن عبدالله القحطاني الاجتماع", "حضر الدكتور [name] الاجتماع"),
+        ("د. أحمد علي رئيس القسم", "د. [name] رئيس القسم"),
+        ("العميد الدكتور أحمد", "العميد الدكتور [name]"),
+        ("الأستاذ الدكتور محمد", "الأستاذ الدكتور [name]"),
+        ("قدمت الدكتورة هيا عبدالعزيز الراشد التقرير", "قدمت الدكتورة [name] التقرير"),
+    ):
+        assert redact(raw)[0] == expected, raw
 
 
 def test_long_names_on_labelled_lines_are_removed() -> None:
@@ -247,3 +337,53 @@ def test_scanned_page_with_a_short_text_layer_is_ocr_read() -> None:
     assert pages[0].ocr
     assert "Header typed on the scan" in pages[0].text
     assert "Annual Program Review" in pages[0].text  # from the scanned image itself
+
+
+# Review round 2 (extraction).
+def test_white_text_on_a_dark_background_is_kept() -> None:
+    from tests.make_samples import white_on_dark_pdf
+
+    _, pages = extract_pages(white_on_dark_pdf())
+    assert "NAVY-HEADER Programme learning outcomes" in pages[0].text
+    assert "maps each course" in pages[0].text and "WHITE-INSTRUCTION" not in pages[0].text
+
+
+def test_slides_with_background_pictures_keep_their_text_and_never_hit_the_scan_limit() -> None:
+    from tests.make_samples import slide_deck_pdf
+    from worker.parsing import extract
+
+    _, pages = extract_pages(slide_deck_pdf(extract.MAX_OCR_PAGES + 5))
+    assert len(pages) == extract.MAX_OCR_PAGES + 5
+    assert all(f"Slide {page.number}: quality review findings" in page.text for page in pages)
+
+
+def test_a_scan_in_tiles_is_still_read_as_a_scan() -> None:
+    from tests.make_samples import tiled_scan_pdf
+
+    _, pages = extract_pages(tiled_scan_pdf())
+    assert pages[0].ocr and "Annual Program Review" in pages[0].text
+    # The invisible OCR layer of a tiled searchable scan is the text of what the reader sees: kept, no OCR.
+    _, pages = extract_pages(tiled_scan_pdf(ocr_layer=True))
+    assert "SEARCHABLE-LAYER" in pages[0].text and not pages[0].ocr
+
+
+def test_text_made_tiny_by_the_matrix_is_skipped() -> None:
+    from tests.make_samples import tiny_by_matrix_pdf
+
+    _, pages = extract_pages(tiny_by_matrix_pdf())
+    assert "programme review was completed" in pages[0].text
+    assert "CM-TINY" not in pages[0].text and "TF1-TINY" not in pages[0].text
+
+
+def test_characters_outside_the_basic_plane_survive_the_char_decoder() -> None:
+    from worker.parsing.extract import _decode
+
+    assert _decode([0x1D400, 0xD835, 0xDC01, 0x41]) == "\U0001d400\U0001d401A"
+
+
+def test_a_run_that_turns_hiding_off_beats_a_hidden_paragraph_style() -> None:
+    from tests.make_samples import hidden_style_docx
+
+    _, pages = extract_pages(hidden_style_docx())
+    assert "Shown despite the style." in pages[0].text and "Visible syllabus line." in pages[0].text
+    assert "STYLE-HIDDEN-PARA" not in pages[0].text

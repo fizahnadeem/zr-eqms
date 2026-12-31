@@ -24,6 +24,7 @@ criterion, so this measures pure retrieval. Linked evidence is always read (sele
 accepted links does at least as well.
 """
 
+import logging
 import os
 import time
 import uuid
@@ -31,7 +32,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from psycopg import AsyncConnection
+from psycopg import AsyncConnection, ProgrammingError
+from psycopg.conninfo import conninfo_to_dict
 
 from worker import queue
 from worker.evalset.cases import CAFETERIA, EVALUATE_CASES, LIBRARY_HOURS, PARKING_AR, EvaluateCase
@@ -40,6 +42,8 @@ from worker.jobs.context import JobContext
 from worker.llm import vectors
 from worker.llm.pipeline import criterion_text, evaluate
 from worker.llm.provider import LlmProvider, Passage, ProviderError
+
+log = logging.getLogger(__name__)
 
 SHARED_DISTRACTORS = frozenset({CAFETERIA, PARKING_AR, LIBRARY_HOURS})
 FRAMEWORK = ("Evaluation set", "2026.1")
@@ -86,8 +90,13 @@ class RetrievalResult:
 
 
 def _is_scratch(url: str) -> bool:
-    name = url.rsplit("/", 1)[-1].split("?")[0]
-    return name.endswith(("_test", "_eval"))
+    """The database the connection really opens, as libpq reads the URL: a "?dbname=" parameter overrides the
+    path (review round 2: "postgresql://h/x_test?dbname=prod" used to pass)."""
+    try:
+        name = conninfo_to_dict(url).get("dbname") or ""
+    except ProgrammingError:
+        return False
+    return str(name).endswith(("_test", "_eval"))
 
 
 async def _insert(owner: AsyncConnection[Any], sql: str, params: Sequence[Any]) -> uuid.UUID:
@@ -235,8 +244,13 @@ async def run_retrieval(
         finally:
             await conn.close()
     finally:
-        await owner.execute("DELETE FROM universities WHERE id = %s", (university,))
-        await owner.close()
+        # A failing cleanup must not hide the error that ended the run (review round 2).
+        try:
+            await owner.execute("DELETE FROM universities WHERE id = %s", (university,))
+        except Exception:
+            log.warning("evalset_cleanup_failed", extra={"university_id": str(university)}, exc_info=True)
+        finally:
+            await owner.close()
 
 
 def render_retrieval(provider: LlmProvider, model: str, rows: list[RetrievalResult], *, wall_seconds: float) -> str:
