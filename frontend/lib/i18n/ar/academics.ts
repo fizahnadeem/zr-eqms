@@ -45,6 +45,7 @@ export const arAcademics: Dictionary['academics'] = {
     return: 'إعادة للتعديل',
     submitted: 'أُرسل الإصدار {version}.',
     changedElsewhere: 'غيّر شخص آخر الإصدار {version} قبل لحظات. تعرض الصفحة الآن حالته الأحدث.',
+    ownVersion: 'أنت من أعدّ هذا الإصدار، لذا يجب أن يعتمد خطواته معتمد آخر.',
     stepApproved: 'اعتُمدت خطوة {step}.',
     approved: 'اعتُمد الإصدار {version}.',
     returnedToast: 'أُعيد الإصدار {version} إلى مسودة.',
@@ -96,6 +97,7 @@ export const arAcademics: Dictionary['academics'] = {
     approvedToast: 'اعتُمد السؤال.',
     deleted: 'حُذف السؤال.',
     ownQuestion: 'يجب أن يراجع هذا السؤال شخص غير كاتبه.',
+    changedElsewhere: 'غيّر شخص آخر هذا السؤال قبل لحظات. تعرض القائمة الآن حالته الأحدث.',
     bloom: {
       remember: 'التذكر',
       understand: 'الفهم',

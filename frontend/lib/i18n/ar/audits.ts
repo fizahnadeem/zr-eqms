@@ -82,6 +82,7 @@ export const arAudits: Dictionary['audits'] = {
       added: 'تمت إضافة {code}.',
       saved: 'تم حفظ {code}.',
       incomplete: 'اكتب الخطر وحدد مسؤوله.',
+      needTitle: 'أعطِ الخطر عنواناً.',
       failed: 'تعذّر الحفظ. حاول مرة أخرى.',
     },
   },

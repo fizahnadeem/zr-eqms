@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { usePlan } from '@/features/auth/use-plan'
 import { usePermissions } from '@/lib/hooks/use-permissions'
+import { digestErrorText } from '@/features/dashboard/digest-error'
 import type { Digest, Insight } from '@/features/dashboard/types'
 import { apiRequest } from '@/lib/api/browser-client'
 import { useI18n } from '@/lib/i18n/i18n-context'
@@ -30,6 +31,7 @@ export function InsightsCard() {
   const [failed, setFailed] = useState(false)
   const [digest, setDigest] = useState<Digest | null>(null)
   const [digestState, setDigestState] = useState<'idle' | 'working' | 'failed'>('idle')
+  const [digestError, setDigestError] = useState('')
 
   const load = useCallback(async () => {
     setFailed(false)
@@ -51,8 +53,9 @@ export function InsightsCard() {
     try {
       setDigest(await apiRequest<Digest>('/dashboard/insights/digest', { method: 'POST', body: { locale } }))
       setDigestState('idle')
-    } catch {
+    } catch (failure) {
       setDigest(null)
+      setDigestError(digestErrorText(failure, dict, locale, format))
       setDigestState('failed')
     }
   }
@@ -124,7 +127,7 @@ export function InsightsCard() {
                 )}
                 {digestState === 'failed' && (
                   <p role="alert" className="text-sm text-destructive">
-                    {copy.digestFailed}
+                    {digestError || copy.digestFailed}
                   </p>
                 )}
               </div>

@@ -15,7 +15,8 @@ import type { BankQuestion, BloomLevel, QuestionInput } from '@/features/academi
 import { BLOOM_LEVELS, HIGHER_ORDER_TARGET, bloomCounts, higherOrderShare, questionStatusTone } from '@/features/academics/utils'
 import { useSession } from '@/features/auth/session-context'
 import type { CourseOffering } from '@/features/outcomes/types'
-import { ApiError, apiRequest } from '@/lib/api/browser-client'
+import { questionReviewError } from '@/features/academics/errors'
+import { apiRequest } from '@/lib/api/browser-client'
 import { formatPercent } from '@/lib/format'
 import { usePermissions } from '@/lib/hooks/use-permissions'
 import { useScope } from '@/lib/hooks/use-scope'
@@ -52,7 +53,11 @@ export function QuestionBank({ courses, questions, onChanged }: BankProps) {
       toast.success(action === 'review' ? copy.reviewed : copy.approvedToast)
       await onChanged()
     } catch (failure) {
-      toast.error(failure instanceof ApiError && failure.code === 'own_question' ? copy.ownQuestion : dict.academics.failed)
+      const problem = questionReviewError(failure)
+      if (problem === 'changed') {
+        toast.error(copy.changedElsewhere)
+        await onChanged()
+      } else toast.error(problem === 'own' ? copy.ownQuestion : dict.academics.failed)
     } finally {
       setBusy(null)
     }

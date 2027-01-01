@@ -7,17 +7,21 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Textarea } from '@/components/ui/textarea'
 import { useSession } from '@/features/auth/session-context'
 import { usePlan } from '@/features/auth/use-plan'
-import { askAssistant, assistantErrorKey } from '@/features/assistant/api'
+import { askAssistant } from '@/features/assistant/api'
+import { assistantErrorText } from '@/features/assistant/error-text'
 import { AssistantSources } from '@/features/assistant/components/assistant-sources'
 import type { AssistantReply } from '@/features/assistant/types'
 import { useI18n } from '@/lib/i18n/i18n-context'
+
+/** The API's limit for a question (api/app/schemas/assistant.py AskIn); the hint shows from 80% of it. */
+const MAX_QUESTION = 1000
 
 interface AssistantDrawerProps {
   open: boolean
   onOpenChange: (open: boolean) => void
 }
 
-type View = { state: 'idle' } | { state: 'asking' } | { state: 'answer'; reply: AssistantReply } | { state: 'error'; key: string }
+type View = { state: 'idle' } | { state: 'asking' } | { state: 'answer'; reply: AssistantReply } | { state: 'error'; message: string }
 
 /**
  * The AI assistant (AI-4, phase 11). Answers come only from the evidence the person can see in their own university;
@@ -40,17 +44,11 @@ export function AssistantDrawer({ open, onOpenChange }: AssistantDrawerProps) {
     try {
       setView({ state: 'answer', reply: await askAssistant(asked, locale === 'ar' ? 'ar' : 'en') })
     } catch (failure) {
-      setView({ state: 'error', key: assistantErrorKey(failure) })
+      setView({ state: 'error', message: assistantErrorText(failure, dict, locale, format) })
     }
   }
 
-  const messages: Record<string, string> = {
-    rateLimited: copy.rateLimited,
-    timeout: copy.timeout,
-    planRequired: copy.planRequired,
-    noMarks: copy.failed,
-    failed: copy.failed,
-  }
+  const nearLimit = question.length >= MAX_QUESTION * 0.8
 
   let body: React.ReactNode
   if (!live) body = <p className="text-sm leading-relaxed text-muted-foreground">{copy.signedOut}</p>
@@ -64,7 +62,8 @@ export function AssistantDrawer({ open, onOpenChange }: AssistantDrawerProps) {
             id="assistant-question"
             dir="auto"
             value={question}
-            maxLength={1000}
+            maxLength={MAX_QUESTION}
+            aria-describedby={nearLimit ? 'assistant-question-count' : undefined}
             rows={3}
             placeholder={copy.placeholder}
             onChange={(event) => setQuestion(event.target.value)}
@@ -75,6 +74,11 @@ export function AssistantDrawer({ open, onOpenChange }: AssistantDrawerProps) {
               }
             }}
           />
+          {nearLimit && (
+            <p id="assistant-question-count" className="text-xs text-muted-foreground">
+              {format(dict.common.serverErrors.characters, { count: question.length, max: MAX_QUESTION })}
+            </p>
+          )}
           <Button type="submit" size="sm" disabled={view.state === 'asking' || question.trim().length < 3}>
             {view.state === 'asking' ? copy.asking : copy.ask}
           </Button>
@@ -82,7 +86,7 @@ export function AssistantDrawer({ open, onOpenChange }: AssistantDrawerProps) {
         <div aria-live="polite" aria-busy={view.state === 'asking' || undefined} className="space-y-3">
           {view.state === 'idle' && <p className="text-sm leading-relaxed text-muted-foreground">{copy.empty}</p>}
           {view.state === 'asking' && <p className="text-sm text-muted-foreground">{copy.asking}</p>}
-          {view.state === 'error' && <p role="alert" className="text-sm text-destructive">{messages[view.key] ?? copy.failed}</p>}
+          {view.state === 'error' && <p role="alert" className="text-sm text-destructive">{view.message}</p>}
           {view.state === 'answer' && view.reply.status === 'answered' && (
             <div className="space-y-3">
               <p className="text-xs font-medium tracking-wide text-brand uppercase">{copy.suggestion}</p>

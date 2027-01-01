@@ -66,6 +66,10 @@ export const MOODLE_ERRORS = [
   'no_rows',
   'no_marks',
   'encryption_key_missing',
+  // Phase 11 QA (security review):
+  'moodle_token_unreadable',
+  'moodle_course_already_linked',
+  'sync_in_progress',
 ] as const
 export type MoodleErrorCode = (typeof MOODLE_ERRORS)[number]
 

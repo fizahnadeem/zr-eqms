@@ -9,7 +9,7 @@ export function draftWithAi(request: DraftRequest) {
   return apiRequest<AssistantReply>('/assistant/draft', { method: 'POST', body: request })
 }
 
-type ErrorKey = 'rateLimited' | 'timeout' | 'planRequired' | 'noMarks' | 'failed'
+type ErrorKey = 'rateLimited' | 'timeout' | 'planRequired' | 'noMarks' | 'tooLarge' | 'failed'
 
 /** Which message explains a failed call. */
 export function assistantErrorKey(failure: unknown): ErrorKey {
@@ -18,5 +18,6 @@ export function assistantErrorKey(failure: unknown): ErrorKey {
   if (failure.status === 504) return 'timeout'
   if (failure.status === 402) return 'planRequired'
   if (failure.code === 'no_marks') return 'noMarks'
+  if (failure.code === 'request_too_large') return 'tooLarge'
   return 'failed'
 }

@@ -84,6 +84,7 @@ export const enOutcomes = {
     cellLabel: '{clo} contributes to {plo} at {level} strength',
     saved: 'Mapping saved',
     failed: 'The mapping could not be saved. Nothing changed.',
+    locked: 'The {course} course file is approved, and this mapping is part of its figures, so it cannot change. Reopen the course file first.',
   },
   attainment: {
     title: 'Course attainment by PLO',

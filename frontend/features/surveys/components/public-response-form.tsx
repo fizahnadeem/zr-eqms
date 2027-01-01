@@ -8,7 +8,14 @@ import { pickLocalized } from '../localize'
 import type { PublicSurvey, SurveyAnswerValue, SurveyLocale } from '../types'
 import { SurveyQuestionField } from './survey-question-field'
 
-type SubmitState = 'idle' | 'submitting' | 'done' | 'invalid' | 'failed' | 'closed'
+type SubmitState = 'idle' | 'submitting' | 'done' | 'invalid' | 'failed' | 'busy' | 'closed'
+
+/** 429 is the API's per-address limit: say "try again later", not "check your answers". */
+function submitStateFor(status: number): SubmitState {
+  if (status === 422) return 'invalid'
+  if (status === 404) return 'closed'
+  return status === 429 ? 'busy' : 'failed'
+}
 
 function isEmptyAnswer(value: SurveyAnswerValue | undefined): boolean {
   return value === undefined || value === ''
@@ -57,7 +64,7 @@ export function PublicResponseForm({ survey }: PublicResponseFormProps) {
         setSubmitState('done')
         return
       }
-      setSubmitState(response.status === 422 ? 'invalid' : response.status === 404 ? 'closed' : 'failed')
+      setSubmitState(submitStateFor(response.status))
     } catch {
       setSubmitState('failed')
     }
@@ -127,6 +134,11 @@ export function PublicResponseForm({ survey }: PublicResponseFormProps) {
             {submitState === 'failed' && (
               <p role="alert" className="text-sm text-destructive">
                 {copy.failed}
+              </p>
+            )}
+            {submitState === 'busy' && (
+              <p role="alert" className="text-sm text-destructive">
+                {copy.busy}
               </p>
             )}
 

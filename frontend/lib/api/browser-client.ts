@@ -11,6 +11,8 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     readonly fields: string[] = [],
+    /** Seconds from the response's Retry-After header (429, 503), or null when it sent none. */
+    readonly retryAfter: number | null = null,
   ) {
     super(code)
     this.name = 'ApiError'
@@ -27,6 +29,15 @@ async function refreshCsrf(): Promise<string> {
   return body.csrfToken
 }
 
+/** Retry-After as seconds: either delta-seconds or an HTTP date (RFC 9110 10.2.3). Null when absent or unreadable. */
+export function parseRetryAfter(value: string | null, now: number = Date.now()): number | null {
+  if (!value) return null
+  const trimmed = value.trim()
+  if (/^\d+$/.test(trimmed)) return Number(trimmed)
+  const at = Date.parse(trimmed)
+  return Number.isNaN(at) ? null : Math.max(0, Math.ceil((at - now) / 1000))
+}
+
 async function send<T>(path: string, init: RequestInit, text = false): Promise<T> {
   let response: Response
   try {
@@ -41,7 +52,7 @@ async function send<T>(path: string, init: RequestInit, text = false): Promise<T
     if ((response.status === 401 || response.status === 403) && typeof window !== 'undefined') {
       window.dispatchEvent(new Event(SESSION_CHECK_EVENT))
     }
-    throw new ApiError(response.status, body.error ?? 'unexpected_error', body.fields)
+    throw new ApiError(response.status, body.error ?? 'unexpected_error', body.fields, parseRetryAfter(response.headers.get('retry-after')))
   }
   return body as T
 }

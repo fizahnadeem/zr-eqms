@@ -29,6 +29,7 @@ Cards outside the plan are left out (trend and comparison need `outcomes`; audit
 - Components: `features/dashboard/components/{quality-cards,live-cards,insights-card,readiness-card,deadlines-card,trend-card,program-comparison-card}.tsx`, chart `components/charts/bar-chart.tsx`
 - Data: `features/dashboard/use-dashboard.ts` (`GET /v1/dashboard`), `quality-cards.tsx` (`/v1/kpis?mine=true`, `/v1/findings`, `/v1/actions`)
 - States: loading, error with retry, empty deadlines; a card with no data is left out. i18n: `lib/i18n/{en,ar}/dashboard.ts`
+- AI digest refusals (phase 11 QA, 2027-01-01, `features/dashboard/digest-error.ts`): `429` says digests were asked for many times this hour and, with `Retry-After`, "Try again in N minutes" (rounded up); `422 request_too_large` says there are too many signals for one digest (the assistant reads 4,000 characters at most); anything else keeps "could not be written right now".
 
 ## Backend
 - `GET /v1/dashboard` (`api/app/routers/dashboard.py`, `api/app/services/dashboard.py`): computed per request from frameworks and human reviews, outcomes (the same attainment rules R1 to R9 as the outcomes screens), evidence, audits, actions and surveys. Nothing stored, nothing audited (read-only).
@@ -38,7 +39,7 @@ Cards outside the plan are left out (trend and comparison need `outcomes`; audit
 
 ## Tests
 - Backend: `api/tests/test_reporting.py` (readiness after a review, trend and comparison from marks, deadlines, scope, plan, isolation), `api/tests/test_insights.py` (signals name their records, plan, isolation; digest kind, CSRF, Edit right, rejected, rate limit, plan); worker `tests/test_assistant.py` (digest number check, demo provider)
-- End to end: `frontend/tests/e2e/dashboard.spec.ts` (signed out); unit: `frontend/tests/unit/reporting.spec.ts`
+- End to end: `frontend/tests/e2e/dashboard.spec.ts` (signed out); unit: `frontend/tests/unit/reporting.spec.ts`, `frontend/tests/unit/server-errors.spec.ts` (digest refusals)
 - Live stack: `frontend/scripts/stack-reporting-check.mjs` (cards live, insights, AI digest), `stack-loop-check.mjs` (My KPIs), `stack-crawl-check.mjs` (every role)
 
 ## Known limits and next steps

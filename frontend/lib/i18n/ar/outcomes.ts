@@ -85,6 +85,7 @@ export const arOutcomes: typeof enOutcomes = {
     cellLabel: '{clo} يساهم في {plo} بقوة {level}',
     saved: 'تم حفظ الربط',
     failed: 'تعذر حفظ الربط. لم يتغير شيء.',
+    locked: 'ملف المقرر {course} معتمد، وهذا الربط جزء من أرقامه، لذا لا يمكن تغييره. أعد فتح ملف المقرر أولاً.',
   },
   attainment: {
     title: 'تحقق المقررات حسب مخرجات البرنامج',

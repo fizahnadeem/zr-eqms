@@ -6,18 +6,17 @@ import { EmptyState } from '@/components/shared/empty-state'
 import { ErrorState } from '@/components/shared/error-state'
 import { FormField } from '@/components/shared/form-field'
 import { NativeSelect } from '@/components/shared/native-select'
-import { StatusBadge } from '@/components/shared/status-badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { moodleError, type MoodleCourse, type MoodlePreview, type SkippedItem, type SyncRun } from '@/features/moodle/types'
+import { PreviewView, Runs } from '@/features/moodle/components/moodle-course-results'
+import { UploadCard } from '@/features/moodle/components/moodle-upload-card'
+import { moodleErrorText, runErrorText } from '@/features/moodle/error-text'
+import type { MoodleCourse, MoodlePreview, SyncRun } from '@/features/moodle/types'
 import type { CourseOffering } from '@/features/outcomes/types'
 import { ApiError, apiRequest } from '@/lib/api/browser-client'
-import { formatDateTime } from '@/lib/format'
+import { usePermissions } from '@/lib/hooks/use-permissions'
 import { useI18n } from '@/lib/i18n/i18n-context'
-
-const MAX_FILE_BYTES = 2 * 1024 * 1024
-type Problem = 'columns' | 'student_id' | 'count_invalid' | 'duplicate'
 
 /** Phase 11, slice 10: link a course to Moodle, preview and sync, or import Moodle's XML export and attendance. */
 export function MoodleCoursePanel({ courses, disabled }: { courses: CourseOffering[]; disabled: boolean }) {
@@ -46,6 +45,8 @@ export function MoodleCoursePanel({ courses, disabled }: { courses: CourseOfferi
 function CourseMoodle({ courseId, disabled }: { courseId: string; disabled: boolean }) {
   const { dict, format } = useI18n()
   const copy = dict.moodle.course
+  // Faculty edit their course but may not choose where its marks come from: the API answers 403 (security review).
+  const { canLinkMoodle } = usePermissions()
   const base = `/courses/${courseId}/moodle`
   const [status, setStatus] = useState<MoodleCourse | null>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -72,18 +73,15 @@ function CourseMoodle({ courseId, disabled }: { courseId: string; disabled: bool
   if (state === 'error') return <ErrorState onRetry={() => void load()} />
   if (state === 'loading' || !status) return <p aria-busy="true" className="text-sm text-muted-foreground">{dict.common.loading}</p>
 
-  const explain = (failure: unknown) => {
-    const code = moodleError(failure instanceof ApiError ? failure.code : null)
-    return code ? dict.moodle.errors[code] : dict.moodle.failed
-  }
+  const explain = (failure: unknown, linking = false) => moodleErrorText(failure, dict, linking)
 
-  async function act(action: () => Promise<void>) {
+  async function act(action: () => Promise<void>, linking = false) {
     setBusy(true)
     setMessage(undefined)
     try {
       await action()
     } catch (failure) {
-      setMessage(explain(failure))
+      setMessage(explain(failure, linking))
       await load()
     } finally {
       setBusy(false)
@@ -97,7 +95,7 @@ function CourseMoodle({ courseId, disabled }: { courseId: string; disabled: bool
       setStatus(await apiRequest<MoodleCourse>(base, { method: 'PUT', body: { shortName: shortName.trim() } }))
       setShortName('')
       toast.success(copy.linked.replace('{name}', shortName.trim()))
-    })
+    }, true)
   }
 
   return (
@@ -126,7 +124,7 @@ function CourseMoodle({ courseId, disabled }: { courseId: string; disabled: bool
                     void act(async () => {
                       const run = await apiRequest<SyncRun>(`${base}/sync`, { method: 'POST' })
                       if (run.status === 'ok') toast.success(format(copy.synced, { rows: run.rows, students: run.students }))
-                      else setMessage(explain(new ApiError(200, run.errorCode ?? '')))
+                      else setMessage(runErrorText(run.errorCode, dict))
                       setPreview(null)
                       await load()
                     })
@@ -150,6 +148,11 @@ function CourseMoodle({ courseId, disabled }: { courseId: string; disabled: bool
                   {copy.unlink}
                 </Button>
               </div>
+            </div>
+          ) : !canLinkMoodle ? (
+            <div className="space-y-1 text-sm text-muted-foreground">
+              <p>{copy.notLinked}</p>
+              <p>{copy.linkByReviewer}</p>
             </div>
           ) : (
             <form onSubmit={handleLink} noValidate className="flex flex-wrap items-end gap-3">
@@ -194,176 +197,5 @@ function CourseMoodle({ courseId, disabled }: { courseId: string; disabled: bool
         }}
       />
     </div>
-  )
-}
-
-function SkippedList({ skipped }: { skipped: SkippedItem[] }) {
-  const { dict } = useI18n()
-  const copy = dict.moodle.course
-  if (skipped.length === 0) return null
-  return (
-    <div className="space-y-1 text-sm">
-      <p className="font-medium">{copy.skippedTitle}</p>
-      <ul className="list-disc ps-5 text-muted-foreground">
-        {skipped.map((item) => (
-          <li key={item.item}>
-            <bdi dir="auto">{item.item}</bdi>: {copy.reasons[item.reason]}
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
-
-function PreviewView({ preview }: { preview: MoodlePreview }) {
-  const { dict, format } = useI18n()
-  const copy = dict.moodle.course
-  return (
-    <section aria-label={copy.previewTitle} className="space-y-3 rounded-lg border border-border p-4">
-      <h3 className="font-medium">{copy.previewTitle}</h3>
-      <p className="text-sm tabular-nums">{format(copy.previewSummary, { rows: preview.rows, students: preview.students })}</p>
-      {preview.withoutNumber > 0 && <p className="text-sm text-muted-foreground">{format(copy.withoutNumber, { count: preview.withoutNumber })}</p>}
-      {preview.assessments.length > 0 && (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="text-start text-muted-foreground">
-              <tr>
-                <th scope="col" className="p-2 text-start font-medium">{copy.assessment}</th>
-                <th scope="col" className="p-2 text-start font-medium">{copy.clo}</th>
-                <th scope="col" className="p-2 text-start font-medium">{copy.students}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {preview.assessments.map((row) => (
-                <tr key={`${row.assessment}-${row.clo}`} className="border-t border-border">
-                  <td className="p-2" dir="ltr">{row.assessment}</td>
-                  <td className="p-2" dir="ltr">{row.clo}</td>
-                  <td className="p-2 tabular-nums">{row.students}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <SkippedList skipped={preview.skipped} />
-    </section>
-  )
-}
-
-function Runs({ runs }: { runs: SyncRun[] }) {
-  const { dict, format, locale } = useI18n()
-  const copy = dict.moodle.course
-  return (
-    <section aria-label={copy.runsTitle} className="space-y-2">
-      <h3 className="font-medium">{copy.runsTitle}</h3>
-      {runs.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{copy.noRuns}</p>
-      ) : (
-        <ul className="divide-y divide-border rounded-lg border border-border text-sm">
-          {runs.map((run) => {
-            const code = moodleError(run.errorCode)
-            return (
-              <li key={run.id} className="space-y-1 px-3 py-2" data-testid="moodle-run">
-                <p className="flex flex-wrap items-center gap-2">
-                  <StatusBadge tone={run.status === 'ok' ? 'success' : 'danger'}>{run.status === 'ok' ? copy.sources[run.source] : copy.runFailed}</StatusBadge>
-                  <span className="tabular-nums">{run.status === 'ok' ? format(copy.runOk, { rows: run.rows, students: run.students }) : code ? dict.moodle.errors[code] : run.errorCode}</span>
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {copy.sources[run.source]} · {run.requestedBy} · {formatDateTime(run.startedAt, locale)}
-                </p>
-                {run.withoutNumber > 0 && <p className="text-xs text-muted-foreground">{format(copy.withoutNumber, { count: run.withoutNumber })}</p>}
-                <SkippedList skipped={run.skipped} />
-              </li>
-            )
-          })}
-        </ul>
-      )}
-    </section>
-  )
-}
-
-function UploadCard({
-  id,
-  title,
-  description,
-  label,
-  accept,
-  submit,
-  disabled,
-  onUpload,
-}: {
-  id: string
-  title: string
-  description: string
-  label: string
-  accept: string
-  submit: string
-  disabled: boolean
-  onUpload: (text: string) => Promise<string>
-}) {
-  const { dict, format } = useI18n()
-  const copy = dict.moodle.course
-  const [text, setText] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState<string>()
-  const [rows, setRows] = useState<string[]>([])
-
-  async function readFile(file: File | undefined) {
-    setMessage(undefined)
-    setRows([])
-    if (!file) return
-    if (file.size > MAX_FILE_BYTES) return setMessage(copy.fileTooLarge)
-    setText(await file.text())
-  }
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!text) return setMessage(copy.chooseFile)
-    setBusy(true)
-    setRows([])
-    try {
-      toast.success(await onUpload(text))
-      setText('')
-      setMessage(undefined)
-      ;(event.target as HTMLFormElement).reset()
-    } catch (failure) {
-      const code = moodleError(failure instanceof ApiError ? failure.code : null)
-      setMessage(code ? dict.moodle.errors[code] : dict.moodle.failed)
-      if (failure instanceof ApiError && failure.code === 'invalid_attendance') {
-        setRows(
-          failure.fields.map((field) => {
-            const [, line, problem] = field.split(':')
-            return format(copy.rowProblem, { line, problem: copy.problems[problem as Problem] ?? problem })
-          }),
-        )
-      }
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        <CardDescription>{description}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form onSubmit={handleSubmit} noValidate className="space-y-3">
-          <FormField id={id} label={label}>
-            <Input id={id} type="file" accept={accept} disabled={disabled} onChange={(event) => void readFile(event.target.files?.[0])} />
-          </FormField>
-          {message && <p role="alert" className="text-sm text-destructive">{message}</p>}
-          {rows.length > 0 && (
-            <ul className="list-disc ps-5 text-sm text-destructive">
-              {rows.map((row) => (
-                <li key={row}>{row}</li>
-              ))}
-            </ul>
-          )}
-          <Button type="submit" disabled={busy || disabled}>{submit}</Button>
-        </form>
-      </CardContent>
-    </Card>
   )
 }

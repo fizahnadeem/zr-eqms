@@ -44,6 +44,7 @@ export const enAcademics = {
     return: 'Return for changes',
     submitted: 'Version {version} submitted.',
     changedElsewhere: 'Someone else changed version {version} a moment ago. The page now shows its latest state.',
+    ownVersion: 'You prepared this version, so another approver has to approve its steps.',
     stepApproved: '{step} approved.',
     approved: 'Version {version} approved.',
     returnedToast: 'Version {version} returned to draft.',
@@ -95,6 +96,7 @@ export const enAcademics = {
     approvedToast: 'Question approved.',
     deleted: 'Question deleted.',
     ownQuestion: 'Someone other than the author must review this question.',
+    changedElsewhere: 'Someone else changed this question a moment ago. The list now shows its latest state.',
     bloom: {
       remember: 'Remember',
       understand: 'Understand',
