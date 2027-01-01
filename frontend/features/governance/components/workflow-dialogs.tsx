@@ -13,6 +13,8 @@ import {
   MAX_STEPS,
   STEP_ROLES,
   TARGET_TYPES,
+  refusedSteps,
+  templateFieldProblem,
   templateProblems,
   workflowProblem,
   type StepRole,
@@ -42,6 +44,9 @@ export function TemplateDialog({
   const [steps, setSteps] = useState<WorkflowStep[]>(template?.steps ?? [{ name: '', role: 'qaDirector' }])
   const [active, setActive] = useState(template?.active ?? true)
   const [error, setError] = useState<string>()
+  const [fieldError, setFieldError] = useState<'name' | 'steps' | null>(null)
+  // Steps marked with "Every step needs a name": the blank ones, or those a 422 named.
+  const [badSteps, setBadSteps] = useState<number[]>([])
   const [busy, setBusy] = useState(false)
 
   const setStep = (index: number, change: Partial<WorkflowStep>) =>
@@ -50,15 +55,25 @@ export function TemplateDialog({
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const body: TemplateInput = { name: name.trim(), targetType, steps: steps.map((s) => ({ ...s, name: s.name.trim() })), active }
+    setError(undefined)
     const problem = templateProblems(body)
-    if (problem) return setError(problem === 'name' ? copy.form.needName : copy.form.needSteps)
+    // A blank name or step name is refused next to its field; too many or no steps is a form-level message.
+    if (problem === 'name' || (problem === 'steps' && body.steps.length > 0 && body.steps.length <= MAX_STEPS)) {
+      setBadSteps(body.steps.flatMap((s, i) => (s.name ? [] : [i])))
+      return setFieldError(problem)
+    }
+    if (problem) return setError(copy.form.needSteps)
+    setFieldError(null)
     setBusy(true)
     try {
       await onSave(body, template?.id)
       toast.success(copy.form.saved)
       onOpenChange(false)
     } catch (failure) {
-      setError(failure instanceof ApiError && failure.code === 'template_name_taken' ? copy.form.nameTaken : copy.failed)
+      const field = templateFieldProblem(failure)
+      if (field === 'steps') setBadSteps(refusedSteps(failure, body.steps.length))
+      if (field) setFieldError(field)
+      else setError(failure instanceof ApiError && failure.code === 'template_name_taken' ? copy.form.nameTaken : copy.failed)
       setBusy(false)
     }
   }
@@ -72,8 +87,15 @@ export function TemplateDialog({
             <DialogDescription>{copy.form.description}</DialogDescription>
           </DialogHeader>
           <div className="grid gap-3 sm:grid-cols-2">
-            <FormField id="wf-name" label={copy.form.name}>
-              <Input id="wf-name" value={name} maxLength={120} onChange={(event) => setName(event.target.value)} />
+            <FormField id="wf-name" label={copy.form.name} error={fieldError === 'name' ? copy.form.needName : undefined}>
+              <Input
+                id="wf-name"
+                value={name}
+                maxLength={120}
+                aria-invalid={fieldError === 'name' || undefined}
+                aria-describedby={fieldError === 'name' ? 'wf-name-error' : undefined}
+                onChange={(event) => setName(event.target.value)}
+              />
             </FormField>
             <FormField id="wf-target" label={copy.form.targetType}>
               <NativeSelect id="wf-target" value={targetType} onChange={(event) => setTargetType(event.target.value as TargetType)}>
@@ -88,8 +110,19 @@ export function TemplateDialog({
             <ol className="space-y-2">
               {steps.map((step, index) => (
                 <li key={index} className="grid items-end gap-2 sm:grid-cols-[1fr_12rem_auto]">
-                  <FormField id={`wf-step-${index}`} label={`${index + 1}. ${copy.form.stepName}`}>
-                    <Input id={`wf-step-${index}`} value={step.name} maxLength={80} onChange={(event) => setStep(index, { name: event.target.value })} />
+                  <FormField
+                    id={`wf-step-${index}`}
+                    label={`${index + 1}. ${copy.form.stepName}`}
+                    error={fieldError === 'steps' && badSteps.includes(index) ? copy.form.needSteps : undefined}
+                  >
+                    <Input
+                      id={`wf-step-${index}`}
+                      value={step.name}
+                      maxLength={80}
+                      aria-invalid={(fieldError === 'steps' && badSteps.includes(index)) || undefined}
+                      aria-describedby={fieldError === 'steps' && badSteps.includes(index) ? `wf-step-${index}-error` : undefined}
+                      onChange={(event) => setStep(index, { name: event.target.value })}
+                    />
                   </FormField>
                   <FormField id={`wf-role-${index}`} label={copy.form.stepRole}>
                     <NativeSelect id={`wf-role-${index}`} value={step.role} onChange={(event) => setStep(index, { role: event.target.value as StepRole })}>
@@ -138,7 +171,7 @@ export function TemplateDialog({
   )
 }
 
-/** Approve or return the current step, with an optional note. Returning ends the chain. */
+/** Approve the current step with an optional note, or return it with a required reason. Returning ends the chain. */
 export function DecisionDialog({
   run,
   decision,
@@ -157,11 +190,16 @@ export function DecisionDialog({
   const [note, setNote] = useState('')
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
+  const [noteError, setNoteError] = useState<string>()
   const step = run.steps[run.currentStep]
+  // A Return needs a reason that is more than spaces; the API refuses a blank one (422 on `note`) as well.
+  const needsReason = decision === 'returned' && !note.trim()
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (decision === 'returned' && !note.trim()) return setError(copy.decide.needNote)
+    if (needsReason) return setNoteError(copy.decide.needReason)
+    setNoteError(undefined)
+    setError(undefined)
     setBusy(true)
     try {
       await onDecide(run.id, { decision, note: note.trim() })
@@ -174,7 +212,8 @@ export function DecisionDialog({
         onOpenChange(false)
         return void (await onStale())
       }
-      setError(problem === 'alreadyDecided' ? copy.decide.alreadyDecided : problem === 'finished' ? copy.decide.finished : copy.failed)
+      if (problem === 'needReason') setNoteError(copy.decide.needReason)
+      else setError(problem === 'alreadyDecided' ? copy.decide.alreadyDecided : problem === 'finished' ? copy.decide.finished : copy.failed)
       setBusy(false)
     }
   }
@@ -187,12 +226,21 @@ export function DecisionDialog({
             <DialogTitle>{format(decision === 'approved' ? copy.decide.approveTitle : copy.decide.returnTitle, { code: run.code })}</DialogTitle>
             <DialogDescription>{format(copy.decide.description, { step: step?.name ?? '', title: run.title })}</DialogDescription>
           </DialogHeader>
-          <FormField id="run-note" label={decision === 'returned' ? copy.decide.reason : copy.decide.note}>
-            <Textarea id="run-note" rows={3} value={note} maxLength={1000} onChange={(event) => setNote(event.target.value)} />
+          <FormField id="run-note" label={decision === 'returned' ? copy.decide.reason : copy.decide.note} error={noteError}>
+            <Textarea
+              id="run-note"
+              rows={3}
+              value={note}
+              maxLength={1000}
+              required={decision === 'returned'}
+              aria-invalid={noteError ? true : undefined}
+              aria-describedby={noteError ? 'run-note-error' : undefined}
+              onChange={(event) => setNote(event.target.value)}
+            />
           </FormField>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
-            <Button type="submit" variant={decision === 'returned' ? 'destructive' : 'default'} disabled={busy}>
+            <Button type="submit" variant={decision === 'returned' ? 'destructive' : 'default'} disabled={busy || needsReason}>
               {decision === 'approved' ? copy.decide.approve : copy.decide.return}
             </Button>
           </DialogFooter>

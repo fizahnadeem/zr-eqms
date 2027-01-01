@@ -40,6 +40,7 @@ export function StartDialog({
   // Set when the API answered course_offering_required: every offering of the code is then offered.
   const [askedFor, setAskedFor] = useState('')
   const [error, setError] = useState<string>()
+  const [titleError, setTitleError] = useState<string>()
   const [busy, setBusy] = useState(false)
   const template = active.find((t) => t.id === templateId)
   const needsCode = template !== undefined && template.targetType !== 'other'
@@ -53,7 +54,12 @@ export function StartDialog({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!template || !title.trim() || (needsCode && !code)) return setError(copy.start.incomplete)
+    setError(undefined)
+    setTitleError(undefined)
+    // An empty "What is being approved" (or only spaces) is refused next to that field; a missing chain or code, at
+    // the form.
+    if (!template || (needsCode && !code)) return setError(copy.start.incomplete)
+    if (!title.trim()) return setTitleError(copy.start.needTitle)
     if (picking && !chosen) return setError(copy.start.offeringRequired)
     setBusy(true)
     try {
@@ -69,6 +75,10 @@ export function StartDialog({
         return void (await onStale())
       }
       if (problem === 'offeringRequired') setAskedFor(code.toUpperCase())
+      if (problem === 'needTitle') {
+        setTitleError(copy.start.needTitle)
+        return setBusy(false)
+      }
       setError(problem === 'targetNotFound' ? copy.start.notFound : problem === 'offeringRequired' ? copy.start.offeringRequired : copy.failed)
       setBusy(false)
     }
@@ -107,8 +117,15 @@ export function StartDialog({
               </NativeSelect>
             </FormField>
           )}
-          <FormField id="run-title" label={copy.start.what}>
-            <Input id="run-title" value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} />
+          <FormField id="run-title" label={copy.start.what} error={titleError}>
+            <Input
+              id="run-title"
+              value={title}
+              maxLength={200}
+              aria-invalid={titleError ? true : undefined}
+              aria-describedby={titleError ? 'run-title-error' : undefined}
+              onChange={(event) => setTitle(event.target.value)}
+            />
           </FormField>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <DialogFooter>

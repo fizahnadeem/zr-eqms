@@ -4,11 +4,11 @@ import { assistantErrorKey } from '@/features/assistant/api'
 import { assistantErrorText } from '@/features/assistant/error-text'
 import { digestErrorText } from '@/features/dashboard/digest-error'
 import { goalChanged } from '@/features/governance/strategy'
-import { offeringsFor, workflowProblem, type CourseChoice } from '@/features/governance/workflows'
+import { offeringsFor, refusedSteps, templateFieldProblem, workflowProblem, type CourseChoice } from '@/features/governance/workflows'
 import { moodleErrorText, runErrorText } from '@/features/moodle/error-text'
 import { MOODLE_ERRORS } from '@/features/moodle/types'
 import { ApiError, parseRetryAfter } from '@/lib/api/browser-client'
-import { errorCode, isOutOfScope, isTooLarge, retryAfterMinutes, retryAfterText } from '@/lib/api/server-errors'
+import { errorCode, invalidField, isOutOfScope, isTooLarge, retryAfterMinutes, retryAfterText } from '@/lib/api/server-errors'
 import { dictionaries, interpolate } from '@/lib/i18n/dictionaries'
 import { canLinkMoodle, ROLE_IDS } from '@/lib/permissions'
 
@@ -147,5 +147,47 @@ test.describe('phase 11 QA: the API’s newer error codes', () => {
       }
     }
     expect(en.governance.workflows.start.offeringRequired).toBe('This course has several offerings; choose one.')
+  })
+
+  test('blank names, titles and Return reasons: a 422 names the field it refused', () => {
+    const blank = (...fields: string[]) => new ApiError(422, 'invalid_request', fields)
+    expect(invalidField(blank('title'), 'title')).toBe(true)
+    expect(invalidField(blank('steps.2.name'), 'steps')).toBe(true)
+    expect(invalidField(blank('stepsCount'), 'steps')).toBe(false)
+    expect(invalidField(blank('title'), 'name')).toBe(false)
+    expect(invalidField(new ApiError(422, 'request_too_large', ['title']), 'title')).toBe(false)
+    expect(invalidField(new ApiError(400, 'bad_request', ['title']), 'title')).toBe(false)
+    expect(invalidField(new Error('boom'), 'title')).toBe(false)
+    expect(workflowProblem(blank('note'))).toBe('needReason')
+    expect(workflowProblem(new ApiError(422, 'note_required', ['note']))).toBe('needReason')
+    expect(workflowProblem(blank('title'))).toBe('needTitle')
+    expect(workflowProblem(blank('courseId'))).toBe('failed')
+    expect(templateFieldProblem(blank('name'))).toBe('name')
+    expect(templateFieldProblem(blank('steps.0.name'))).toBe('steps')
+    expect(templateFieldProblem(blank('targetType'))).toBeNull()
+    expect(templateFieldProblem(new ApiError(409, 'template_name_taken'))).toBeNull()
+    expect(refusedSteps(blank('steps.2.name', 'steps.0.name', 'steps.2'), 3)).toEqual([0, 2])
+    expect(refusedSteps(blank('steps'), 2)).toEqual([0, 1])
+    expect(refusedSteps(blank('steps.9.name'), 2)).toEqual([0, 1])
+    expect(refusedSteps(new Error('boom'), 1)).toEqual([0])
+  })
+
+  test('evidence outside the person’s scope on a chain start reads as "no record with this code"', () => {
+    const failure = new ApiError(404, 'target_not_found')
+    expect(isOutOfScope(failure)).toBe(false)
+    expect(workflowProblem(failure)).toBe('targetNotFound')
+    expect(en.governance.workflows.start.notFound).toBe('No record of that type has this code.')
+  })
+
+  test('the blank-field messages exist in English and Arabic', () => {
+    for (const dict of [en, ar]) {
+      expect(dict.governance.workflows.decide.needReason).toBeTruthy()
+      expect(dict.governance.workflows.start.needTitle).toBeTruthy()
+      expect(dict.governance.workflows.form.needName).toBeTruthy()
+      expect(dict.governance.workflows.form.needSteps).toBeTruthy()
+      expect(dict.audits.risks.form.needTitle).toBeTruthy()
+    }
+    expect(en.governance.workflows.decide.needReason).toBe('Give a reason for returning this step.')
+    expect(ar.governance.workflows.decide.needReason).not.toBe(en.governance.workflows.decide.needReason)
   })
 })

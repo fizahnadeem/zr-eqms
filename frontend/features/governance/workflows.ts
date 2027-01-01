@@ -1,6 +1,7 @@
 // Configurable workflows (GOV-1, phase 11, slice 9): api/app/schemas/workflows.py.
 import type { StatusTone } from '@/components/shared/status-badge'
-import { errorCode, isOutOfScope } from '@/lib/api/server-errors'
+import { ApiError } from '@/lib/api/browser-client'
+import { errorCode, invalidField, isOutOfScope } from '@/lib/api/server-errors'
 
 export const TARGET_TYPES = ['evidence', 'policy', 'risk', 'finding', 'course', 'other'] as const
 export type TargetType = (typeof TARGET_TYPES)[number]
@@ -92,11 +93,20 @@ export function templateProblems(input: TemplateInput): 'name' | 'steps' | null 
   return null
 }
 
-export type WorkflowProblem = 'outOfScope' | 'alreadyDecided' | 'finished' | 'targetNotFound' | 'offeringRequired' | 'failed'
+export type WorkflowProblem =
+  | 'outOfScope'
+  | 'alreadyDecided'
+  | 'finished'
+  | 'targetNotFound'
+  | 'offeringRequired'
+  | 'needReason'
+  | 'needTitle'
+  | 'failed'
 
 /**
  * Why starting or deciding a run was refused. 404 not_found: the template or run is not in the person's scope (or
- * is gone), so the screen reloads. already_decided / workflow_finished: someone acted first.
+ * is gone), so the screen reloads. already_decided / workflow_finished: someone acted first. 422 on `note`: a Return
+ * without a reason; 422 on `title`: a run started without saying what is approved (blank after trimming).
  */
 export function workflowProblem(failure: unknown): WorkflowProblem {
   if (isOutOfScope(failure)) return 'outOfScope'
@@ -105,7 +115,26 @@ export function workflowProblem(failure: unknown): WorkflowProblem {
   if (code === 'workflow_finished') return 'finished'
   if (code === 'target_not_found') return 'targetNotFound'
   if (code === 'course_offering_required') return 'offeringRequired'
+  if (invalidField(failure, 'note')) return 'needReason'
+  if (invalidField(failure, 'title')) return 'needTitle'
   return 'failed'
+}
+
+/** Which template field a 422 refused: the chain's name, or a step's name (`steps.N.name`). */
+export function templateFieldProblem(failure: unknown): 'name' | 'steps' | null {
+  if (invalidField(failure, 'name')) return 'name'
+  if (invalidField(failure, 'steps')) return 'steps'
+  return null
+}
+
+/** The steps a 422 named (`steps.N.name` → N), or every step when it named none in particular. */
+export function refusedSteps(failure: unknown, count: number): number[] {
+  const fields = failure instanceof ApiError && failure.status === 422 ? failure.fields : []
+  const named = fields.flatMap((field) => {
+    const match = /^steps\.(\d+)(\.|$)/.exec(field)
+    return match && Number(match[1]) < count ? [Number(match[1])] : []
+  })
+  return named.length ? [...new Set(named)].sort((a, b) => a - b) : Array.from({ length: count }, (_, i) => i)
 }
 
 /** POST /governance/workflows/runs. courseId pins a course chain to one offering when its code names several. */

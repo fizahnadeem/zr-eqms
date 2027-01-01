@@ -37,3 +37,12 @@ export function isTooLarge(failure: unknown): boolean {
 export function isOutOfScope(failure: unknown): boolean {
   return failure instanceof ApiError && failure.status === 404 && failure.code === 'not_found'
 }
+
+/**
+ * 422 that names `field`: the API refused its value (a blank or whitespace-only name, title or note). A nested field
+ * such as `steps.0.name` counts for `steps`. Text that is too long is a different refusal (request_too_large).
+ */
+export function invalidField(failure: unknown, field: string): boolean {
+  if (!(failure instanceof ApiError) || failure.status !== 422 || failure.code === 'request_too_large') return false
+  return failure.fields.some((name) => name === field || name.startsWith(`${field}.`))
+}

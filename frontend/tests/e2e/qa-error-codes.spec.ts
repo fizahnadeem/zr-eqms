@@ -370,4 +370,191 @@ test.describe('phase 11 QA: newer API refusals read as plain words', () => {
     await page.getByRole('dialog').locator('button[type=submit]').click()
     await expect(page.getByRole('dialog').getByRole('alert')).toHaveText('لهذا المقرر عدة شُعب؛ اختر واحدة.')
   })
+
+  // Blank names, titles and Return reasons. The API trims and refuses blank input with 422 naming the field.
+  const EVIDENCE_CHAIN = { id: 'tpl-ev', name: 'Evidence approval', targetType: 'evidence', steps: [{ name: 'QA check', role: 'qaDirector' }], active: true, runs: 0, createdBy: 'Test Director', updatedAt: NOW }
+  const RISK = {
+    id: 'risk-1',
+    code: 'R-001',
+    title: 'Too few external examiners',
+    description: '',
+    category: 'academic',
+    likelihood: 3,
+    impact: 3,
+    score: 9,
+    level: 'medium',
+    ownerName: 'Test Director',
+    ownerId: 'u-qaDirector',
+    mitigation: '',
+    status: 'open',
+    reviewOn: null,
+    reviewDue: false,
+    findings: [],
+    createdBy: 'Test Director',
+    createdAt: NOW,
+    updatedAt: NOW,
+  }
+
+  async function workflows(page: Page, extra: Handler, templates: unknown[] = []) {
+    const sent: { method: string; path: string; body: Record<string, unknown> }[] = []
+    await stand(page, 'qaDirector', async (route, method, apiPath) => {
+      if (method !== 'GET' && apiPath.startsWith('/governance')) {
+        sent.push({ method, path: apiPath, body: route.request().postDataJSON() as Record<string, unknown> })
+      }
+      if (await extra(route, method, apiPath)) return true
+      if (apiPath === '/governance/workflows/templates' && method === 'GET') return route.fulfill({ json: templates }).then(() => true)
+      if (apiPath === '/governance/workflows/runs' && method === 'GET') return route.fulfill({ json: [RUN] }).then(() => true)
+      return false
+    })
+    await page.goto(`${BASE}/governance?tab=workflows`)
+    return sent
+  }
+
+  test('Return needs a reason: disabled until there is text, and a 422 on the note is worded', async ({ page }) => {
+    const sent = await workflows(page, (route, method, apiPath) =>
+      apiPath === '/governance/workflows/runs/run-1/decision' && method === 'POST'
+        ? route.fulfill({ status: 422, json: { error: 'invalid_request', fields: ['note'] } }).then(() => true)
+        : false,
+    )
+    await page.getByRole('button', { name: 'Return', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    const submit = dialog.getByRole('button', { name: 'Return', exact: true })
+    await expect(submit).toBeDisabled()
+    await dialog.getByLabel('What needs to change').fill('   ')
+    await expect(submit).toBeDisabled()
+    await dialog.getByLabel('What needs to change').fill('Attach the signed minutes.')
+    await expect(submit).toBeEnabled()
+    await submit.click()
+    await expect(dialog.getByRole('alert')).toHaveText('Give a reason for returning this step.')
+    expect(sent.map((call) => call.body)).toEqual([{ decision: 'returned', note: 'Attach the signed minutes.' }])
+    await expect(dialog.getByLabel('What needs to change')).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  test('in Arabic the Return reason message is translated', async ({ page }) => {
+    await page.context().addCookies([{ name: 'eqms-locale', value: 'ar', url: BASE }])
+    await workflows(page, (route, method, apiPath) =>
+      apiPath === '/governance/workflows/runs/run-1/decision' && method === 'POST'
+        ? route.fulfill({ status: 422, json: { error: 'invalid_request', fields: ['note'] } }).then(() => true)
+        : false,
+    )
+    await page.getByRole('button', { name: 'إعادة', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.locator('button[type=submit]')).toBeDisabled()
+    await dialog.locator('#run-note').fill('أرفق المحضر الموقّع.')
+    await dialog.locator('button[type=submit]').click()
+    await expect(dialog.getByRole('alert')).toHaveText('اذكر سبب إرجاع هذه الخطوة.')
+  })
+
+  test('a chain name or step of only spaces is refused at the field; a 422 on a step marks that step', async ({ page }) => {
+    const sent = await workflows(page, (route, method, apiPath) =>
+      apiPath === '/governance/workflows/templates' && method === 'POST'
+        ? route.fulfill({ status: 422, json: { error: 'invalid_request', fields: ['steps.0.name'] } }).then(() => true)
+        : false,
+    )
+    await page.getByRole('button', { name: 'Add approval chain' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Name').fill('   ')
+    await dialog.getByLabel('1. Step').fill('Dean sign-off')
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(dialog.getByRole('alert')).toHaveText('Give the chain a name.')
+    expect(sent).toHaveLength(0)
+    await dialog.getByLabel('Name').fill('  Policy approval  ')
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(dialog.getByRole('alert')).toHaveText('Every step needs a name.')
+    await expect(dialog.getByLabel('1. Step')).toHaveAttribute('aria-invalid', 'true')
+    expect(sent[0].body).toMatchObject({ name: 'Policy approval', steps: [{ name: 'Dean sign-off', role: 'qaDirector' }] })
+  })
+
+  test('starting a run: a blank title is refused at the field, and so is a 422 on the title', async ({ page }) => {
+    const chain = { ...COURSE_CHAIN, id: 'tpl-other', name: 'Policy approval', targetType: 'other' }
+    const sent = await workflows(
+      page,
+      (route, method, apiPath) =>
+        apiPath === '/governance/workflows/runs' && method === 'POST'
+          ? route.fulfill({ status: 422, json: { error: 'invalid_request', fields: ['title'] } }).then(() => true)
+          : false,
+      [chain],
+    )
+    await page.getByRole('button', { name: 'Start a workflow' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('What is being approved').fill('    ')
+    await dialog.getByRole('button', { name: 'Start', exact: true }).click()
+    await expect(dialog.getByRole('alert')).toHaveText('Say what is being approved.')
+    expect(sent).toHaveLength(0)
+    await dialog.getByLabel('What is being approved').fill(' Grading policy ')
+    await dialog.getByRole('button', { name: 'Start', exact: true }).click()
+    await expect(dialog.getByRole('alert')).toHaveText('Say what is being approved.')
+    expect(sent[0].body).toMatchObject({ templateId: 'tpl-other', title: 'Grading policy' })
+  })
+
+  test('evidence outside the person’s scope (404 target_not_found) reads as "no record with this code"', async ({ page }) => {
+    let lists = 0
+    await workflows(
+      page,
+      (route, method, apiPath) => {
+        if (apiPath === '/governance/workflows/runs' && method === 'GET') lists += 1
+        return apiPath === '/governance/workflows/runs' && method === 'POST'
+          ? route.fulfill({ status: 404, json: { error: 'target_not_found' } }).then(() => true)
+          : false
+      },
+      [EVIDENCE_CHAIN],
+    )
+    await page.getByRole('button', { name: 'Start a workflow' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Record code').fill('EV-404')
+    await dialog.getByLabel('What is being approved').fill('Lab safety evidence')
+    await dialog.getByRole('button', { name: 'Start', exact: true }).click()
+    await expect(dialog.getByRole('alert')).toHaveText('No record of that type has this code.')
+    await expect(page.getByText('This record is not in your scope, or it no longer exists.')).toHaveCount(0)
+    expect(lists).toBe(1) // not treated as a stale screen
+  })
+
+  async function risks(page: Page, answer: (method: string) => { status: number; json: unknown } | null) {
+    const sent: { method: string; body: Record<string, unknown> }[] = []
+    await stand(page, 'qaDirector', async (route, method, apiPath) => {
+      if (['/findings', '/actions', '/audits'].includes(apiPath)) return route.fulfill({ json: [] }).then(() => true)
+      if (apiPath === '/risks' && method === 'GET') return route.fulfill({ json: [RISK] }).then(() => true)
+      if (apiPath.startsWith('/risks') && method !== 'GET') {
+        sent.push({ method, body: route.request().postDataJSON() as Record<string, unknown> })
+        const reply = answer(method)
+        if (reply) return route.fulfill(reply).then(() => true)
+      }
+      return false
+    })
+    await page.goto(`${BASE}/audits?tab=risks`)
+    return sent
+  }
+
+  test('a new risk with a blank title is refused at the field; a 422 on the title is too', async ({ page }) => {
+    const sent = await risks(page, () => ({ status: 422, json: { error: 'invalid_request', fields: ['title'] } }))
+    await page.getByRole('button', { name: 'Add risk' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Owner').selectOption('u-qaDirector')
+    await dialog.getByRole('button', { name: 'Save risk' }).click()
+    await expect(dialog.getByRole('alert')).toHaveText('Give the risk a title.')
+    await dialog.getByLabel('Risk', { exact: true }).fill('   ')
+    await dialog.getByRole('button', { name: 'Save risk' }).click()
+    await expect(dialog.getByRole('alert')).toHaveText('Give the risk a title.')
+    expect(sent).toHaveLength(0)
+    await dialog.getByLabel('Risk', { exact: true }).fill('  Lab equipment ageing  ')
+    await dialog.getByRole('button', { name: 'Save risk' }).click()
+    await expect(dialog.getByRole('alert')).toHaveText('Give the risk a title.')
+    expect(sent).toMatchObject([{ method: 'POST', body: { title: 'Lab equipment ageing' } }])
+  })
+
+  test('editing a risk: a 422 on the title shows at the field, in Arabic too', async ({ page }) => {
+    await page.context().addCookies([{ name: 'eqms-locale', value: 'ar', url: BASE }])
+    const sent = await risks(page, (method) => (method === 'PATCH' ? { status: 422, json: { error: 'invalid_request', fields: ['title'] } } : null))
+    await page.locator('#risk-list-title').waitFor()
+    await page.getByRole('button', { name: 'تعديل R-001' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.locator('#risk-title').fill('\u00a0 ')
+    await dialog.locator('button[type=submit]').click()
+    await expect(dialog.getByRole('alert')).toHaveText('أعطِ الخطر عنواناً.')
+    expect(sent).toHaveLength(0)
+    await dialog.locator('#risk-title').fill('نقص الممتحنين الخارجيين')
+    await dialog.locator('button[type=submit]').click()
+    await expect(dialog.getByRole('alert')).toHaveText('أعطِ الخطر عنواناً.')
+    expect(sent[0]).toMatchObject({ method: 'PATCH', body: { title: 'نقص الممتحنين الخارجيين' } })
+  })
 })

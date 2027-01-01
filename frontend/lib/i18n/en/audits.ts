@@ -80,6 +80,7 @@ export const enAudits = {
       added: '{code} added.',
       saved: '{code} saved.',
       incomplete: 'Fill in the risk and its owner.',
+      needTitle: 'Give the risk a title.',
       failed: 'This could not be saved. Try again.',
     },
   },
