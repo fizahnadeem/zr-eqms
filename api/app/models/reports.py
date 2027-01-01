@@ -58,6 +58,8 @@ class WorkflowRun(IdMixin, TenantMixin, Base):
     # Migration 0023: the record's programme and course, fixed at start, for the scope check on decisions (AUTH-2).
     program_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     course_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    # Migration 0025: a course chain 0023 could not pin to one course (decided on the step's behalf, L-2).
+    legacy_unfixed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
 
 class WorkflowRunStep(TenantMixin, Base):

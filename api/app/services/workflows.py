@@ -142,12 +142,13 @@ def in_scope(scope: Scope, target_type: str, program_id: uuid.UUID | None, cours
 
 
 def takes_step(run: WorkflowRun, step_role: str, principal: Principal) -> bool:
-    """The step's role decides it. A course chain with no course fixed (from before migration 0023, or whose course
-    was deleted) is in no scoped person's scope, so a QA Director (whole university) decides it on the step's behalf
-    (Emma, re-review); the decision is audited with onBehalfOf."""
+    """The step's role decides it. A course chain migration 0023 could not pin to a course (legacy_unfixed,
+    migration 0025) is in no scoped person's scope, so a QA Director (whole university) decides it on the step's
+    behalf (Emma, re-review); the decision is audited with onBehalfOf. A chain whose course was deleted later was
+    pinned once: it keeps its step roles (Oscar L-2), and an administrator cancels it if nobody can decide it."""
     if step_role == principal.role:
         return True
-    return run.target_type == "course" and run.course_id is None and principal.role == Role.QA_DIRECTOR
+    return run.target_type == "course" and run.legacy_unfixed and principal.role == Role.QA_DIRECTOR
 
 
 def _run_out(run: WorkflowRun, steps: list[WorkflowRunStep], principal: Principal, scope: Scope) -> RunOut:

@@ -163,7 +163,7 @@ async def replace_marks(
             MarkImport.course_id == course.id, MarkImport.source.like("moodle-%")
         )
         query = query.where(Mark.import_id.in_(moodle_imports))
-    await session.execute(query)
+    removed = int(getattr(await session.execute(query), "rowcount", 0) or 0)
     if source != "csv":
         kept = {
             _key(ref, assessment, clo_id)
@@ -175,6 +175,8 @@ async def replace_marks(
     students = len({mark.student_ref for mark in parsed})
     if parsed:  # a Moodle pull whose every mark a CSV mark overrides stores nothing: no empty import record
         await _store(session, course, parsed, students, actor_id, actor_label, source)
+    elif source != "csv" and not removed:
+        return 0, 0  # nor an audit entry: nothing changed (Emma, round 4)
     details: dict[str, object] = {"rows": len(parsed), "students": students}
     if source != "csv":
         details["source"] = source

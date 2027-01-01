@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, ValidationInfo, field_validator
 
 from app.schemas.auth import CamelModel
 from app.schemas.text import Name80, Name120, Title200
@@ -49,14 +49,16 @@ class RunIn(CamelModel):
 class DecisionIn(CamelModel):
     """Returning a step needs a reason (QA bug #10): the screen asked for one, now the API does too."""
 
-    decision: Literal["approved", "returned"]
-    note: str = Field(default="", max_length=1000)
+    decision: Literal["approved", "returned"]  # before note: the note's check reads it
+    # validate_default: an omitted note is checked too. A field validator, so the 422 names the field ("note").
+    note: str = Field(default="", max_length=1000, validate_default=True)
 
-    @model_validator(mode="after")
-    def _a_reason_to_return(self) -> "DecisionIn":
-        if self.decision == "returned" and not self.note.strip():
+    @field_validator("note")
+    @classmethod
+    def _a_reason_to_return(cls, note: str, info: ValidationInfo) -> str:
+        if info.data.get("decision") == "returned" and not note.strip():
             raise ValueError("a reason is required to return a step")
-        return self
+        return note
 
 
 class RunStepOut(CamelModel):

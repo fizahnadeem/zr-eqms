@@ -459,6 +459,9 @@ async def test_migration_0023_keeps_the_latest_moodle_link_and_labels_imports_wi
                 (three, 78, "2026-01-10"),
             ):
                 await conn.execute(text(link), {"u": uni, "c": course_id, "m": moodle_id, "at": at})
+            # What the migration prints before deleting (alembic hides NOTICEs; Emma, round 4).
+            listed = (await conn.execute(text(migration.LINKS_TO_REMOVE))).all()
+            assert [(str(u), str(c), m) for u, c, m in listed] == [(str(uni), one, 77)]
             await conn.execute(text(migration.LINKS_KEEP_LATEST))
             kept = (
                 await conn.execute(text("SELECT course_id::text FROM moodle_course_links WHERE moodle_course_id = 77"))
@@ -534,6 +537,13 @@ async def test_a_sync_run_counts_what_was_stored_and_writes_no_empty_import(worl
     assert (run["status"], run["rows"], run["students"]) == ("ok", 0, 0)
     empty = await owner_rows("SELECT count(*) FROM mark_imports WHERE course_id = :c AND row_count = 0", c=cs101)
     assert empty[0][0] == 0
+    # Nor a 0-row marksImported audit (Emma, round 4): only the first pull, which stored marks, is audited.
+    audited = await owner_rows(
+        "SELECT details->>'rows' FROM audit_log WHERE university_id = :u AND action = 'marksImported' "
+        "AND details->>'source' = 'moodle-api'",
+        u=world.universities["a"],
+    )
+    assert audited == [("4",)]
 
 
 @needs_database
@@ -683,3 +693,68 @@ async def test_blank_workflow_names_titles_and_risk_edits_are_refused(world: Wor
     risk_id = risk["id"] if isinstance(risk, dict) else risk[0]["id"]
     assert (await admin.patch(f"/v1/risks/{risk_id}", json={"title": "  "}, headers=h)).status_code == 422
     await admin.aclose()
+
+
+# --- Round 4: Oscar M-1 and I-4 ---
+
+
+@needs_database
+async def test_a_pull_that_meets_a_disconnect_writes_nothing(world: World, racing: RacingMoodle) -> None:
+    """M-1: the disconnect commits between the fetch and the pull's course lock; the pull then finds no link and
+    no connection, records moodle_course_not_linked and writes no last access and no marks."""
+    _, cs101, admin, h = await _linked(world)
+    other, oh = await signed_in(world, "a-admin")
+    before = await owner_rows("SELECT id FROM marks WHERE course_id = :c ORDER BY id", c=cs101)
+
+    async def disconnect() -> None:
+        assert (await other.delete("/v1/integrations/moodle", headers=oh)).status_code == 204
+
+    racing.during_grades = disconnect
+    run = await ok(await admin.post(f"/v1/courses/{cs101}/moodle/sync", headers=h))
+    assert (run["status"], run["errorCode"], run["rows"]) == ("failed", "moodle_course_not_linked", 0)
+    assert await owner_rows("SELECT id FROM marks WHERE course_id = :c ORDER BY id", c=cs101) == before
+    assert await owner_rows("SELECT 1 FROM lms_activity WHERE course_id = :c", c=cs101) == []
+    assert await owner_rows("SELECT 1 FROM mark_imports WHERE course_id = :c AND source LIKE 'moodle-%'", c=cs101) == []
+    for client in (admin, other):
+        await client.aclose()
+
+
+@needs_database
+async def test_nightly_skips_suspended_and_expired_universities(world: World, racing: RacingMoodle) -> None:
+    """I-4: a suspended university, or one whose access has ended, is not pulled; an active one is."""
+    from app.services import moodle
+
+    _, cs101, admin, _ = await _linked(world)
+    university = world.universities["a"]
+    runs = "SELECT 1 FROM moodle_sync_runs WHERE course_id = :c"
+    for change in (
+        "UPDATE universities SET status = 'suspended' WHERE id = :u",
+        "UPDATE universities SET status = 'active', access_expires_at = now() - interval '1 day' WHERE id = :u",
+    ):
+        await owner_exec(change, u=university)
+        await moodle.nightly()
+        assert await owner_rows(runs, c=cs101) == []
+    await owner_exec(
+        "UPDATE universities SET access_expires_at = now() + interval '30 days' WHERE id = :u", u=university
+    )
+    await moodle.nightly()
+    assert len(await owner_rows(runs, c=cs101)) == 1
+    await admin.aclose()
+
+
+@needs_database
+async def test_a_pull_that_meets_an_unlink_writes_nothing(world: World, racing: RacingMoodle) -> None:
+    """M-1, the same for unlinking one course during the fetch (unlinking takes the course's lock too)."""
+    _, cs101, admin, h = await _linked(world)
+    other, oh = await signed_in(world, "a-admin")
+
+    async def unlink() -> None:
+        assert (await other.delete(f"/v1/courses/{cs101}/moodle", headers=oh)).status_code == 204
+
+    racing.during_grades = unlink
+    run = await ok(await admin.post(f"/v1/courses/{cs101}/moodle/sync", headers=h))
+    assert (run["status"], run["errorCode"]) == ("failed", "moodle_course_not_linked")
+    assert await owner_rows("SELECT 1 FROM lms_activity WHERE course_id = :c", c=cs101) == []
+    assert await owner_rows("SELECT 1 FROM mark_imports WHERE course_id = :c AND source LIKE 'moodle-%'", c=cs101) == []
+    for client in (admin, other):
+        await client.aclose()

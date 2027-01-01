@@ -144,9 +144,11 @@ async def test_returning_a_step_needs_a_reason(world: World) -> None:
         await coordinator.post(f"{BASE}/runs", json={"templateId": template, "title": "Plan"}, headers=ch), 201
     )
     url = f"{BASE}/runs/{run['id']}/decision"
-    for note in ("", "   "):
-        response = await admin.post(url, json={"decision": "returned", "note": note}, headers=h)
+    blank: tuple[dict[str, str], ...] = ({"note": ""}, {"note": "   "}, {})  # the last: no note at all
+    for extra in blank:
+        response = await admin.post(url, json={"decision": "returned", **extra}, headers=h)
         assert response.status_code == 422, response.text
+        assert response.json()["fields"] == ["note"]  # the screen shows the error on the note field
     for client in (admin, coordinator):
         await client.aclose()
 

@@ -392,7 +392,10 @@ async def test_course_chains_are_pinned_to_one_offering_and_unpinned_ones_stay_d
 
     # A chain from before migration 0023, or whose course was deleted: nothing fixed.
     legacy = await ok(await admin.post(runs, json={**start, "courseId": q101["id"]}, headers=ah), 201)
-    await owner_exec("UPDATE workflow_runs SET program_id = NULL, course_id = NULL WHERE id = :r", r=legacy["id"])
+    await owner_exec(
+        "UPDATE workflow_runs SET program_id = NULL, course_id = NULL, legacy_unfixed = true WHERE id = :r",
+        r=legacy["id"],
+    )
     listed = {r["code"]: r["canDecide"] for r in await ok(await faculty.get(runs))}
     assert listed[legacy["code"]] is False
     refused = await faculty.post(url.format(legacy["id"]), json={"decision": "approved"}, headers=fh)
@@ -413,3 +416,12 @@ async def test_course_chains_are_pinned_to_one_offering_and_unpinned_ones_stay_d
         c=legacy["code"],
     )
     assert audited == [("faculty",)]
+
+    # L-2 (Oscar, round 4): a chain whose course was deleted later (ON DELETE SET NULL clears course_id) was
+    # fixed once, so nobody decides it on the step's behalf; an administrator cancels it.
+    orphan = await ok(await admin.post(runs, json={**start, "courseId": q101["id"]}, headers=ah), 201)
+    await owner_exec("UPDATE workflow_runs SET course_id = NULL WHERE id = :r", r=orphan["id"])
+    listed = {r["code"]: r["canDecide"] for r in await ok(await director.get(runs))}
+    assert listed[orphan["code"]] is False
+    refused = await director.post(url.format(orphan["id"]), json={"decision": "approved"}, headers=dh)
+    assert (refused.status_code, refused.json()["error"]) == (403, "not_your_step")

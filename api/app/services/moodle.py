@@ -358,6 +358,9 @@ async def unlink_course(session: AsyncSession, editor: Principal, course_id: uui
     course = await session.get(Course, course_id)
     if course is None:  # another university's course is invisible here (RLS): the same 404 as an unknown one
         raise ApiError(404, "course_not_found")
+    # The course's lock, as disconnecting takes it: a pull that fetched before this finishes first, or finds no
+    # link once it holds the lock (Oscar M-1).
+    await lock_course(session, course_id, check=False)
     link = await session.get(MoodleCourseLink, course_id)
     if link is None:
         return
@@ -596,6 +599,17 @@ async def _store_activity(session: AsyncSession, course: Course, activity: list[
     await session.flush()
 
 
+async def _still_linked(session: AsyncSession, university_id: uuid.UUID, course_id: uuid.UUID) -> bool:
+    fresh = {"populate_existing": True}
+    link = await session.scalar(
+        select(MoodleCourseLink).where(MoodleCourseLink.course_id == course_id).execution_options(**fresh)
+    )
+    conn = await session.scalar(
+        select(MoodleConnection).where(MoodleConnection.university_id == university_id).execution_options(**fresh)
+    )
+    return link is not None and conn is not None
+
+
 async def sync(
     session: AsyncSession,
     university_id: uuid.UUID,
@@ -617,6 +631,10 @@ async def sync(
     try:
         # After the fetch, which may take seconds: hold the course (two pulls, or an approval, wait their turn).
         await lock_course(session, course_id, check=False)
+        # A disconnect or unlink that committed during the fetch (it waited for this lock or finished before it):
+        # read the link and the connection again, past the session's cache, and write nothing (Oscar M-1).
+        if not await _still_linked(session, university_id, course_id):
+            return _run_out(await _record_run(session, course, source, actor, None, "moodle_course_not_linked"))
         # Last access is refreshed even when the file is approved: it is not part of the approved figures, and an
         # old reading would keep "inactive" flags up for good.
         await _store_activity(session, course, activity, datetime.now(UTC).date())
@@ -786,12 +804,17 @@ class NightlyRun:
 
 
 async def nightly() -> NightlyRun:
-    """Every linked course of every connected university whose plan has the outcomes module (QA bug #8: a
-    university moved to a plan without it keeps its link and marks, but nothing is pulled); one course failing
-    never stops the others."""
+    """Every linked course of every connected, active university whose plan has the outcomes module (QA bug #8: a
+    university moved to a plan without it keeps its link and marks, but nothing is pulled; I-4: nor is a suspended
+    university or one whose access has ended); one course failing never stops the others."""
     run = NightlyRun()
     async with system_session() as session:
-        rows = await session.execute(text("SELECT id, plan FROM universities"))
+        rows = await session.execute(
+            text(
+                "SELECT id, plan FROM universities "
+                "WHERE status = 'active' AND (access_expires_at IS NULL OR access_expires_at > now())"
+            )
+        )
         universities = [uid for uid, plan in rows if has_feature(plan, Feature.OUTCOMES)]
     for university_id in universities:
         async with tenant_session(university_id) as session:

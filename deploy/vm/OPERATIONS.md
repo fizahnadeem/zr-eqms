@@ -150,6 +150,14 @@ Each release is recorded in `.release-history`, with the backup taken just befor
 
 **PostgreSQL's operating system.** `images/db` is pinned to Debian 12 (`pg17-bookworm`). Moving to Debian 13 changes glibc's collation (2.36 to 2.41), so text indexes must be rebuilt: take a backup, change the tag, rebuild, then `docker compose exec db psql -U postgres -d eqms -c 'REINDEX DATABASE eqms' -c 'ALTER DATABASE eqms REFRESH COLLATION VERSION'` (and the same for `postgres` and `template1`). Never let it happen as a side effect of a rebuild.
 
+**Before the first release with the phase 11 QA fixes.** Template and step names made only of spaces are now refused, but ones saved earlier stay. Check for them once on the VM (standalone layout; on the shared platform run the same `psql` in `zr-postgres` against the `eqms` database):
+```sh
+docker compose exec db psql -U postgres -d eqms -tAc "SELECT university_id, id, name FROM workflow_templates t WHERE name !~ '\S' OR EXISTS (SELECT 1 FROM jsonb_array_elements(t.steps) s WHERE s->>'name' !~ '\S')"
+```
+No output means nothing to do. For each row, an administrator of that university renames the template or step in Governance before the release.
+
+**Migration 0023 on local stacks.** 0023 was changed before its first release. A local database that ran the earlier version needs a rebuild or the SQL in `docs/DATA_MODEL.md` ("Databases that ran an earlier 0023"). The VM is not affected.
+
 `bash scripts/rollback.sh` starts the previous images again, which are still on the VM. If the release ran a migration, use `bash scripts/rollback.sh --restore`, which also restores the pre-release backup. Data written since the release is lost. The backup is kept only 3 days, so roll back within 3 days or not at all.
 
 ## 8. Acceptance (phase 6 exit test)

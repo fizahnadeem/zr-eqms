@@ -13,8 +13,9 @@
   is the transaction start, before the Moodle calls; the run is recorded after them). No fixed time window.
 * moodle_course_links: one EQMS course per Moodle course within a university (uq_moodle_course_links_moodle_course).
   If several EQMS courses were linked to the same Moodle course, the latest link (linked_at: the current term) is
-  kept and every other one removed, each with a NOTICE naming the university, course and Moodle course. Downgrade
-  cannot restore removed links: link the course again.
+  kept and every other one removed. Each link about to be removed is first read with a plain SELECT and printed
+  (university, course, Moodle course), because alembic does not show NOTICEs; the NOTICE stays for psql runs.
+  Downgrade cannot restore removed links: link the course again.
 
 Revision ID: 0023
 Revises: 0022
@@ -24,7 +25,7 @@ Create Date: 2026-12-31
 from collections.abc import Sequence
 
 import sqlalchemy as sa
-from alembic import op
+from alembic import context, op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0023"
@@ -53,6 +54,16 @@ CROSS JOIN LATERAL (
     ORDER BY s.started_at DESC LIMIT 1
 ) r
 WHERE m.id = latest.id
+"""
+
+# The links LINKS_KEEP_LATEST removes, read first so the migration can print them (alembic hides NOTICEs).
+LINKS_TO_REMOVE = """
+SELECT l.university_id, l.course_id, l.moodle_course_id
+FROM moodle_course_links l JOIN moodle_course_links k
+  ON l.university_id = k.university_id AND l.moodle_course_id = k.moodle_course_id
+ AND (l.linked_at, l.course_id::text) < (k.linked_at, k.course_id::text)
+GROUP BY l.university_id, l.course_id, l.moodle_course_id
+ORDER BY l.university_id, l.moodle_course_id, l.course_id
 """
 
 # One link per Moodle course: keep the latest (the current term), NOTICE each one removed.
@@ -115,6 +126,13 @@ def upgrade() -> None:
     )
     op.execute(MARK_SOURCE_BACKFILL)
 
+    if not context.is_offline_mode():
+        for university_id, course_id, moodle_course_id in op.get_bind().execute(sa.text(LINKS_TO_REMOVE)):
+            print(
+                f"0023 moodle_course_links: removing the older link of university {university_id}, "
+                f"course {course_id} to Moodle course {moodle_course_id}",
+                flush=True,
+            )
     op.execute(LINKS_KEEP_LATEST)
     op.create_unique_constraint(
         "uq_moodle_course_links_moodle_course", "moodle_course_links", ["university_id", "moodle_course_id"]
