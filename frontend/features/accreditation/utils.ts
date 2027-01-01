@@ -23,14 +23,30 @@ export function groupByStandard(criteria: Criterion[]): Map<string, Criterion[]>
   return groups
 }
 
+const INVISIBLE = /[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u0640]/g
+const WORD_CHAR = /[\p{L}\p{N}\p{M}_]/u
+
+// Same normalisation as the worker's verify.normalise (NFKC, invisible characters, spaces).
 function normalise(text: string): string {
-  return text.replace(/\s+/g, ' ').trim()
+  return text.normalize('NFKC').replace(INVISIBLE, '').replace(/\s+/g, ' ').trim()
 }
 
-/** A quote is verified only if it appears word for word in the source text (rule 3.5). */
+/** True when needle occurs in haystack starting and ending on word boundaries (no mid-word cuts). */
+function containsWholeWords(haystack: string, needle: string): boolean {
+  for (let at = haystack.indexOf(needle); at !== -1; at = haystack.indexOf(needle, at + 1)) {
+    const end = at + needle.length
+    const cutBefore = at > 0 && WORD_CHAR.test(needle[0]) && WORD_CHAR.test(haystack[at - 1])
+    const cutAfter =
+      end < haystack.length && WORD_CHAR.test(needle[needle.length - 1]) && WORD_CHAR.test(haystack[end])
+    if (!cutBefore && !cutAfter) return true
+  }
+  return false
+}
+
+/** A quote is verified only if it appears word for word, as whole words, in the source text (rule 3.5). */
 export function verifyQuote(quote: string, sourceText: string): boolean {
   const needle = normalise(quote)
-  return needle.length > 0 && normalise(sourceText).includes(needle)
+  return needle.length > 0 && containsWholeWords(normalise(sourceText), needle)
 }
 
 export interface CheckedSuggestion {
