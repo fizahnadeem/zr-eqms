@@ -56,3 +56,6 @@ The course file list shows only courses in the caller's scope (Faculty: the cour
 - Export is the browser's print-to-PDF. No PDF is generated on the server.
 - Only the last reopening is shown on the file; earlier ones are in the audit log.
 - The draft uses fixed sentences, not AI. An AI-written draft that cites marks and outcomes could be added through the worker later.
+
+## QA and security review fixes (phase 11, migration 0023)
+- `course_files.reopened_by` records who reopened the file; Delete my data replaces `reopened_by_label`, and the instructor name copied onto courses they teach (`courses.instructor`). Approval takes the course's marks lock (see moodle-integration.md). Tests: `api/tests/test_review_fixes.py`.

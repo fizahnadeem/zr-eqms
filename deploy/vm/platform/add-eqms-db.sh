@@ -7,6 +7,8 @@
 #
 # Passwords are read from deploy/vm/.env and reach psql on stdin only: never in argv, the process list or
 # shell history. eqms_owner owns the schema; eqms_app, eqms_auth and eqms_worker own nothing (row-level security).
+# The shared Postgres must run with log_error_verbosity=terse (no DETAIL lines with row values in its log), like the
+# standalone one; that is a platform setting, see OPERATIONS.md section 1, step 3.
 set -euo pipefail
 # shellcheck source=../lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib.sh"
@@ -39,4 +41,5 @@ REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 CREATE EXTENSION IF NOT EXISTS vector;
 SQL
 } | pg psql -q -v ON_ERROR_STOP=1 -U "$PG_USER" -d postgres
-echo "eqms database and roles ready on the shared Postgres. Next: docker compose -f platform/compose.yaml --env-file .env up -d --no-build"
+echo "eqms database and roles ready on the shared Postgres. Check that it runs with log_error_verbosity=terse (OPERATIONS.md section 1)."
+echo "Next: docker compose -f platform/compose.yaml --env-file .env up -d --no-build"

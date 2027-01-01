@@ -257,6 +257,7 @@ EQMS_HOST=eqms.example.com
 PUBLIC_URL=https://eqms.example.com
 HTTP_PORT=80
 HTTPS_PORT=443
+CADDY_BIND_ADDRESS=0.0.0.0
 AUTH_REQUIRED=true
 DEV_SIGN_IN=false
 REAL_DATA_ALLOWED=false
@@ -282,6 +283,8 @@ VERTEX_MODEL_EMBED=<embedding model ID>
 ```
 
 Leave every `GROQ_*` line empty.
+
+`CADDY_BIND_ADDRESS=0.0.0.0` makes Caddy answer the internet. Without it Caddy listens on 127.0.0.1 only (the default, which keeps a laptop's stack off the local network), and `scripts/release.sh` and `scripts/rollback.sh` stop with a message. Keep `DEV_SIGN_IN=false`: the API refuses to start with it on any bind other than 127.0.0.1.
 
 **Save the secrets to your password manager now:**
 

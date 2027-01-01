@@ -33,6 +33,7 @@ The browser warns once about the certificate: Caddy issues its own for `eqms.loc
 |---|---|---|
 | `admin@…` | University Admin | whole university; administration only, no edits to quality records |
 | `qa@…` | QA Director | whole university; edits, approves, reviews AI verdicts, administers |
+| `qa2@…`, `qa3@…` | QA Director | as `qa@…`: second and third approvers, because a curriculum version needs three approvers who are not its author, one step each |
 | `dean@…` | Dean | programmes of the College of Computing (the BSCS sample programme) |
 | `coordinator@…` | Programme Coordinator | the BSCS programme |
 | `faculty@…` | Faculty | the course CS101, which they teach |
@@ -132,6 +133,7 @@ The survey link of Al Noor's open sample survey is printed by `start` and `seed`
 
 ### 8. Academics (QA Director, Coordinator)
 1. As `qa@demo`: curriculum versions, question bank, rubric and early warnings for BSCS.
+   To approve a curriculum version: draft and submit it as `qa@demo`, then approve one step each as `qa2@demo`, `qa3@demo` and `dean@demo` (the author can never approve, and one person approves one step only; "That did not work" otherwise).
 2. As `coordinator@demo`: add a question; as `faculty@demo`: read-only outside CS101.
 3. Attendance and Moodle signals: as `qa@demo`, **Outcomes → Moodle**, choose CS101 and import an attendance CSV (`student_id,sessions,attended`, for example `S01,20,10`). A row with more attended than sessions refuses the whole file with the row number. Back in **Academics → Early warnings**, S01 shows "Attendance below 75% in a course" and its attendance per course.
 
@@ -233,7 +235,7 @@ From the repository folder, in Git Bash (they are the same checks Claude runs be
 | Every screen as every seeded role (en and ar) | `cd frontend && node scripts/stack-crawl-check.mjs --walkthrough demo,demo-ksa` |
 | The closing-the-loop exit test (also risks and the mock review) | `cd frontend && node scripts/stack-loop-check.mjs` |
 | Every button on every screen as nine walkthrough accounts (dialogs opened and sent empty; destructive buttons such as delete, suspend, approve and publish are never pressed) | `cd frontend && node scripts/stack-buttons-check.mjs` |
-| The Moodle connector against a real Moodle 5.0 (test only; steps at the top of `deploy/test/moodle/compose.yaml`; the sync replaces the demo CS101 marks) | `cd frontend && node scripts/stack-moodle-check.mjs` |
+| The Moodle connector against a real Moodle 5.0 (test only; steps at the top of `deploy/test/moodle/compose.yaml`; the sync adds Moodle marks to the demo CS101, next to its CSV marks) | `cd frontend && node scripts/stack-moodle-check.mjs` |
 | Attacks as an outsider, the External Reviewer and another university: every route signed out, every write with no rights, ids from one university replayed by another (both ways), CSRF, cookies, sign-out, SQL and script injection, Moodle addresses inside the network, forged hosts, open redirects, leaked errors, rate limits | `cd frontend && node scripts/stack-security-check.mjs` |
 | Screen load times and the API under 10, 25 and 50 simultaneous users (read-only), with container CPU and memory | `cd frontend && node scripts/stack-performance-check.mjs` |
 | Other end-to-end checks | `deploy/vm/README.md`, table "Check" |

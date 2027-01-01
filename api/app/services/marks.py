@@ -14,7 +14,7 @@ import uuid
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -118,6 +118,30 @@ async def editable_course(session: AsyncSession, course_id: uuid.UUID) -> tuple[
     return course, clos
 
 
+async def course_file_approved(session: AsyncSession, course_id: uuid.UUID) -> bool:
+    status = (
+        await session.execute(select(CourseFile.report_status).where(CourseFile.course_id == course_id))
+    ).scalar_one_or_none()
+    return status == "approved"
+
+
+async def lock_course(session: AsyncSession, course_id: uuid.UUID, check: bool = True) -> None:
+    """Holds the course's marks until the transaction ends (a transaction-level advisory lock per course), then
+    (check) makes sure again that the course file is not approved. Every change to marks and every approval takes
+    it, so an approval and a Moodle pull that fetched before it, or two pulls at once, go one after the other.
+    Taking it twice in one transaction is harmless."""
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended('eqms-course-marks:' || :course, 0))"),
+        {"course": str(course_id)},
+    )
+    if check and await course_file_approved(session, course_id):
+        raise ApiError(409, "course_file_locked")
+
+
+def _key(ref: str, assessment: str, clo_id: uuid.UUID) -> tuple[str, str, uuid.UUID]:
+    return ref, assessment.casefold(), clo_id
+
+
 async def replace_marks(
     session: AsyncSession,
     course: Course,
@@ -126,33 +150,33 @@ async def replace_marks(
     actor_label: str,
     source: str = "csv",
 ) -> tuple[int, int]:
-    """Replaces the course's marks and returns (rows, students). Shared by the CSV import and Moodle (slice 10),
-    which may run without a person (the nightly sync: actor_id None)."""
-    students = len({mark.student_ref for mark in parsed})
-    record = MarkImport(
-        university_id=course.university_id,
-        course_id=course.id,
-        row_count=len(parsed),
-        student_count=students,
-        imported_by=actor_id,
-        imported_by_label=actor_label,
-    )
-    session.add(record)
-    await session.execute(delete(Mark).where(Mark.course_id == course.id))
-    await session.flush()
-    session.add_all(
-        Mark(
-            university_id=course.university_id,
-            course_id=course.id,
-            import_id=record.id,
-            clo_id=mark.clo_id,
-            student_ref=mark.student_ref,
-            assessment=mark.assessment,
-            mark_percent=mark.percent,
+    """Replaces the course's marks and returns what was stored (rows, students). Shared by the CSV import and
+    Moodle (slice 10), which may run without a person (the nightly sync: actor_id None).
+
+    A CSV import replaces every mark of the course. A Moodle source (moodle-api, moodle-nightly, moodle-xml) replaces
+    only marks that came from Moodle: marks imported from a CSV are never removed by it, and a Moodle mark for the
+    same student, assessment and CLO as a CSV mark is left out (the person's file wins)."""
+    await lock_course(session, course.id)
+    query = delete(Mark).where(Mark.course_id == course.id)
+    if source != "csv":
+        moodle_imports = select(MarkImport.id).where(
+            MarkImport.course_id == course.id, MarkImport.source.like("moodle-%")
         )
-        for mark in parsed
-    )
-    await session.flush()
+        query = query.where(Mark.import_id.in_(moodle_imports))
+    removed = int(getattr(await session.execute(query), "rowcount", 0) or 0)
+    if source != "csv":
+        kept = {
+            _key(ref, assessment, clo_id)
+            for ref, assessment, clo_id in await session.execute(
+                select(Mark.student_ref, Mark.assessment, Mark.clo_id).where(Mark.course_id == course.id)
+            )
+        }
+        parsed = [m for m in parsed if _key(m.student_ref, m.assessment, m.clo_id) not in kept]
+    students = len({mark.student_ref for mark in parsed})
+    if parsed:  # a Moodle pull whose every mark a CSV mark overrides stores nothing: no empty import record
+        await _store(session, course, parsed, students, actor_id, actor_label, source)
+    elif source != "csv" and not removed:
+        return 0, 0  # nor an audit entry: nothing changed (Emma, round 4)
     details: dict[str, object] = {"rows": len(parsed), "students": students}
     if source != "csv":
         details["source"] = source
@@ -167,6 +191,41 @@ async def replace_marks(
         details=details,
     )
     return len(parsed), students
+
+
+async def _store(
+    session: AsyncSession,
+    course: Course,
+    parsed: list[ParsedMark],
+    students: int,
+    actor_id: uuid.UUID | None,
+    actor_label: str,
+    source: str,
+) -> None:
+    record = MarkImport(
+        university_id=course.university_id,
+        course_id=course.id,
+        row_count=len(parsed),
+        student_count=students,
+        imported_by=actor_id,
+        imported_by_label=actor_label,
+        source=source,
+    )
+    session.add(record)
+    await session.flush()
+    session.add_all(
+        Mark(
+            university_id=course.university_id,
+            course_id=course.id,
+            import_id=record.id,
+            clo_id=mark.clo_id,
+            student_ref=mark.student_ref,
+            assessment=mark.assessment,
+            mark_percent=mark.percent,
+        )
+        for mark in parsed
+    )
+    await session.flush()
 
 
 async def import_marks(session: AsyncSession, editor: Principal, course_id: uuid.UUID, text: str) -> tuple[int, int]:

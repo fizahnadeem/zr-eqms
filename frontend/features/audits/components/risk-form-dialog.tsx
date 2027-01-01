@@ -22,6 +22,7 @@ import {
   type RiskStatus,
 } from '@/features/audits/risks'
 import { useActionOwners } from '@/features/audits/use-audits'
+import { invalidField } from '@/lib/api/server-errors'
 import { useI18n } from '@/lib/i18n/i18n-context'
 
 const OTHER = '__other__'
@@ -53,6 +54,7 @@ export function RiskFormDialog({
   const [reviewOn, setReviewOn] = useState(risk?.reviewOn ?? '')
   const [status, setStatus] = useState<RiskStatus>(risk?.status ?? 'open')
   const [error, setError] = useState<string | undefined>()
+  const [titleError, setTitleError] = useState<string | undefined>()
   const [busy, setBusy] = useState(false)
   const typed = failed || owner === OTHER
   const score = likelihood * impact
@@ -61,7 +63,11 @@ export function RiskFormDialog({
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const who = typed ? { ownerName: ownerName.trim() } : { ownerId: owner }
-    if (!title.trim() || !(who.ownerName || who.ownerId)) return setError(form.incomplete)
+    setError(undefined)
+    setTitleError(undefined)
+    // An empty title, or one of only spaces, is refused next to the field; the API refuses it too (422 on `title`).
+    if (!title.trim()) return setTitleError(form.needTitle)
+    if (!(who.ownerName || who.ownerId)) return setError(form.incomplete)
     const body: RiskInput = {
       title: title.trim(),
       description: description.trim(),
@@ -81,8 +87,9 @@ export function RiskFormDialog({
         toast.success(format(form.added, { code: added.code }))
       }
       onOpenChange(false)
-    } catch {
-      setError(form.failed)
+    } catch (failure) {
+      if (invalidField(failure, 'title')) setTitleError(form.needTitle)
+      else setError(form.failed)
       setBusy(false)
     }
   }
@@ -96,8 +103,15 @@ export function RiskFormDialog({
             <DialogDescription>{form.description}</DialogDescription>
           </DialogHeader>
           <div className="grid gap-3 sm:grid-cols-2">
-            <FormField id="risk-title" label={form.title} className="sm:col-span-2">
-              <Input id="risk-title" value={title} maxLength={300} onChange={(event) => setTitle(event.target.value)} />
+            <FormField id="risk-title" label={form.title} className="sm:col-span-2" error={titleError}>
+              <Input
+                id="risk-title"
+                value={title}
+                maxLength={300}
+                aria-invalid={titleError ? true : undefined}
+                aria-describedby={titleError ? 'risk-title-error' : undefined}
+                onChange={(event) => setTitle(event.target.value)}
+              />
             </FormField>
             <FormField id="risk-description" label={form.details} className="sm:col-span-2">
               <Textarea id="risk-description" rows={2} value={description} maxLength={4000} onChange={(event) => setDescription(event.target.value)} />

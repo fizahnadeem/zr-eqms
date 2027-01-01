@@ -24,7 +24,10 @@ def _maker(kind: str) -> async_sessionmaker[AsyncSession]:
         url = settings.database_url if kind == "app" else settings.auth_database_url
         if not url:
             raise RuntimeError("AUTH_DATABASE_URL is not set")
-        engine = create_async_engine(url, pool_size=settings.database_pool_size, max_overflow=2, pool_pre_ping=True)
+        # hide_parameters: SQL errors never carry the bound values (emails, names) into a traceback or log (rule 3.2.4).
+        engine = create_async_engine(
+            url, pool_size=settings.database_pool_size, max_overflow=2, pool_pre_ping=True, hide_parameters=True
+        )
         _engines[kind] = engine
         _makers[kind] = async_sessionmaker(engine, expire_on_commit=False)
     return _makers[kind]

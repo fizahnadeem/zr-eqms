@@ -1,6 +1,7 @@
 """Sign-in with single-use emailed links (AUTH-1). Every failure gives the same answer, so nobody can learn
 whether an address is invited. Adapted from the recruitment-screening agent."""
 
+import ipaddress
 from datetime import timedelta
 from typing import Annotated
 
@@ -8,7 +9,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 
 from app.adapters.notifier import Notifier, deliver
 from app.core.config import get_settings
-from app.core.errors import ApiError
+from app.core.errors import ApiError, rate_limited
 from app.core.plans import plan_for
 from app.core.principal import Principal
 from app.core.ratelimit import RateLimiter
@@ -54,7 +55,7 @@ def _me(principal: Principal, csrf_token: str | None = None) -> Me:
 def _limit(limiter: RateLimiter, keys: list[tuple[str, int]]) -> None:
     window = get_settings().rate_limit_window_seconds
     if not all(limiter.allow(key, limit, window) for key, limit in keys):
-        raise ApiError(429, "rate_limited")
+        raise rate_limited(window)
 
 
 @router.post("/link", status_code=202, response_model=LinkRequested, response_model_by_alias=True)
@@ -117,24 +118,43 @@ def set_session_cookie(response: Response, issued: auth_service.IssuedSession, h
     )
 
 
-def _dev_only() -> None:
-    if not get_settings().dev_sign_in_enabled:
+# Docker's bridge networks (the default address pools are in 172.16/12). A port published on 127.0.0.1 reaches Caddy
+# from the network's gateway: 172.27.0.1 measured on Docker Desktop for Windows (security re-review, 2026-12).
+DOCKER_BRIDGES = (ipaddress.ip_network("172.16.0.0/12"),)
+
+
+def local_client(address: str) -> bool:
+    """Defence in depth only. The caller as Caddy saw it: a loopback address or a Docker bridge gateway. Docker
+    Desktop delivers LAN connections from the same gateway, so this cannot tell this computer from the LAN; the
+    real protection is the loopback bind (CADDY_BIND_ADDRESS=127.0.0.1, required by dev_sign_in_enabled). Home and
+    office ranges (10/8, 192.168/16) and anything public or unreadable are refused."""
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    return ip.is_loopback or any(ip in network for network in DOCKER_BRIDGES)
+
+
+def _dev_only(request: Request) -> None:
+    # Two guards (security review): the configuration (flag, *.localhost address, outbox email, loopback bind) and,
+    # as defence in depth, the caller.
+    if not get_settings().dev_sign_in_enabled or not local_client(client_ip(request)):
         raise ApiError(404, "not_found")
 
 
 @router.get("/dev-sign-in", response_model=list[DevUser], response_model_by_alias=True)
-async def dev_users(current: Now) -> list[DevUser]:
+async def dev_users(request: Request, current: Now) -> list[DevUser]:
     """Local testing only (DEV_SIGN_IN): the people a tester can sign in as with one click."""
-    _dev_only()
+    _dev_only(request)
     async with auth_session() as session:
         users = await auth_service.dev_users(session, current)
     return [DevUser(email=user.email, name=user.name, role=str(user.role)) for user in users]
 
 
 @router.post("/dev-sign-in", response_model=Me, response_model_by_alias=True)
-async def dev_sign_in(body: LinkRequest, response: Response, current: Now) -> Me:
+async def dev_sign_in(body: LinkRequest, request: Request, response: Response, current: Now) -> Me:
     """Local testing only: issues and redeems a sign-in link at once, so the session and audit are the real ones."""
-    _dev_only()
+    _dev_only(request)
     settings = get_settings()
     email = normalize_email(body.email)
     async with auth_session() as session:

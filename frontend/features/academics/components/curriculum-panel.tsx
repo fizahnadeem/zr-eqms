@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import type { CurriculumInput, CurriculumVersion } from '@/features/academics/types'
+import { curriculumActionError } from '@/features/academics/errors'
 import { curriculumStatusTone } from '@/features/academics/utils'
 import { ApiError, apiRequest } from '@/lib/api/browser-client'
 import { formatDate } from '@/lib/format'
@@ -17,10 +18,6 @@ import { usePermissions } from '@/lib/hooks/use-permissions'
 import { useScope } from '@/lib/hooks/use-scope'
 import { useI18n } from '@/lib/i18n/i18n-context'
 
-/** The version moved on in another tab or for another person (submitted, approved, returned): the action no longer applies. */
-function changedElsewhere(failure: unknown): boolean {
-  return failure instanceof ApiError && (failure.code === 'curriculum_not_draft' || failure.code === 'curriculum_not_submitted')
-}
 
 interface PanelProps {
   programId: string
@@ -104,10 +101,12 @@ function VersionCard({
       else toast.success(format(copy.stepApproved, { step: next?.name ?? '' }))
       await onChanged()
     } catch (failure) {
-      if (changedElsewhere(failure)) {
+      const problem = curriculumActionError(failure)
+      if (problem === 'changed') {
         toast.error(format(copy.changedElsewhere, { version: version.version }))
         await onChanged()
-      } else toast.error(dict.academics.failed)
+      } else if (problem === 'own') toast.error(copy.ownVersion)
+      else toast.error(dict.academics.failed)
     } finally {
       setBusy(false)
     }
@@ -229,7 +228,7 @@ function CurriculumDialog({
       await onChanged()
       onClose()
     } catch (failure) {
-      if (version && changedElsewhere(failure)) {
+      if (version && curriculumActionError(failure) === 'changed') {
         toast.error(format(copy.changedElsewhere, { version: version.version }))
         await onChanged()
         onClose()
@@ -250,7 +249,7 @@ function CurriculumDialog({
       await onChanged()
       onClose()
     } catch (failure) {
-      if (changedElsewhere(failure)) {
+      if (curriculumActionError(failure) === 'changed') {
         toast.error(format(copy.changedElsewhere, { version: version.version }))
         await onChanged()
         onClose()
@@ -379,7 +378,7 @@ function ReturnDialog({
       await onChanged()
       onClose()
     } catch (failure) {
-      if (changedElsewhere(failure)) {
+      if (curriculumActionError(failure) === 'changed') {
         toast.error(format(copy.changedElsewhere, { version: version.version }))
         await onChanged()
         onClose()

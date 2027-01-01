@@ -1,5 +1,6 @@
 """Settings read from the environment. Secrets live only in the root-owned .env on the VM (rule 3.2.2)."""
 
+import ipaddress
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -57,6 +58,9 @@ class Settings(BaseSettings):
 
     # Local testing only: one-click sign-in as any user, with no email (DEV_SIGN_IN=true in deploy/vm/.env).
     dev_sign_in: bool = False
+    # The address Caddy publishes its ports on (deploy/vm/docker-compose.yml). 127.0.0.1 answers this computer only;
+    # the VM sets 0.0.0.0. DEV_SIGN_IN needs a loopback bind, and the API refuses to start with it on any other.
+    caddy_bind_address: str = "127.0.0.1"
 
     # Time-limited access (phase 9). External reviewers always have an end date: this many days when none is given,
     # and never more than the maximum. Everyone gets a reminder email this many days before their access ends.
@@ -77,6 +81,14 @@ class Settings(BaseSettings):
     sso_test_hosts: str = ""
     sso_test_ca_file: Path | None = None
 
+    # Moodle connector: the course role short names whose members count as students (marks and activity). Teachers,
+    # assistants and managers are never counted. Moodle's default student role is "student".
+    moodle_student_roles: str = "student"
+
+    @property
+    def moodle_student_role_set(self) -> frozenset[str]:
+        return frozenset(r.strip().lower() for r in self.moodle_student_roles.split(",") if r.strip())
+
     # Legal gate (requirements 1.6, phase 9). False: this installation holds synthetic data only, and no
     # university can be approved for real data. True only on an installation that passed the legal and residency
     # review; the API then refuses to start unless the settings below are those of a real site.
@@ -89,8 +101,16 @@ class Settings(BaseSettings):
 
     @property
     def dev_sign_in_enabled(self) -> bool:
-        """Never on a real site: needs the flag, a *.localhost address and the email outbox."""
-        return self.dev_sign_in and self.is_local and self.notifier == "outbox"
+        """Never on a real site: needs the flag, a *.localhost address, the email outbox and Caddy bound to
+        the loopback address (security review: the bind, not the caller's address, keeps the LAN out)."""
+        return self.dev_sign_in and self.is_local and self.notifier == "outbox" and self.loopback_bind
+
+    @property
+    def loopback_bind(self) -> bool:
+        try:
+            return ipaddress.ip_address(self.caddy_bind_address.strip()).is_loopback
+        except ValueError:
+            return False
 
     @property
     def sso_test_hosts_enabled(self) -> frozenset[str]:

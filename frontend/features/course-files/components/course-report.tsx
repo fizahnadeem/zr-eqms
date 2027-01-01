@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { assistantErrorKey } from '@/features/assistant/api'
+import { assistantErrorText } from '@/features/assistant/error-text'
 import { AiSuggestion } from '@/features/assistant/components/ai-suggestion'
 import type { AssistantReply } from '@/features/assistant/types'
 import type { CourseFileDetail, ReportDraft } from '@/features/course-files/types'
@@ -26,7 +26,7 @@ interface CourseReportProps {
  * only a starting point: it is stored when the editor saves it, and approval needs the saved text.
  */
 export function CourseReport({ file, canEdit, canApprove, onDraft, onSuggest, onSave, onApprove }: CourseReportProps) {
-  const { dict } = useI18n()
+  const { dict, format, locale } = useI18n()
   const copy = dict.courseFiles.detail
   const ai = dict.shell.assistant
   const [suggestion, setSuggestion] = useState<AssistantReply | null>(null)
@@ -65,8 +65,7 @@ export function CourseReport({ file, canEdit, canApprove, onDraft, onSuggest, on
     try {
       setSuggestion(await onSuggest())
     } catch (failure) {
-      const key = assistantErrorKey(failure)
-      toast.error(key === 'noMarks' ? ai.noMarks : key === 'rateLimited' ? ai.rateLimited : key === 'timeout' ? ai.timeout : ai.failed)
+      toast.error(assistantErrorText(failure, dict, locale, format, true))
     } finally {
       setBusy(false)
     }

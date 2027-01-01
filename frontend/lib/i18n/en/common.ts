@@ -61,6 +61,23 @@ export const enCommon = {
     title: 'Page not found',
     body: 'The page you asked for does not exist or was moved.',
   },
+  /** Phase 11 QA: wording shared by every screen for the API's newer refusals (lib/api/server-errors.ts). */
+  serverErrors: {
+    tryAgainIn: {
+      one: 'Try again in 1 minute.',
+      two: 'Try again in 2 minutes.',
+      few: 'Try again in {minutes} minutes.',
+      many: 'Try again in {minutes} minutes.',
+      other: 'Try again in {minutes} minutes.',
+    },
+    outOfScope: 'This record is not in your scope, or it no longer exists. The list now shows its latest state.',
+    characters: '{count} of {max} characters',
+  },
+  rateLimited: {
+    title: 'Too many requests',
+    body: 'Too many requests came from your network in a short time. Please try again in a few minutes.',
+    retry: 'Try again',
+  },
   statuses: {
     met: 'Met',
     partial: 'Partly met',

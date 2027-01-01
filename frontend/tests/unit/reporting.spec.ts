@@ -9,6 +9,11 @@ test.describe('dashboard and reporting (phase 11, slice 4)', () => {
     expect(csv.split('\n')).toEqual(['name', `"'=HYPERLINK(""http://x"")"`, "'+44 20", 'Amal'])
   })
 
+  test('CSV cells with a carriage return are quoted, so a lone \\r cannot start a new row (I4)', () => {
+    const csv = toCsv([{ name: 'a\rb' }, { name: 'a\r\nb' }, { name: '\rx' }, { name: 'plain' }], [{ header: 'name', value: (row) => row.name }])
+    expect(csv).toBe(['name', '"a\rb"', '"a\r\nb"', `"'\rx"`, 'plain'].join('\n'))
+  })
+
   test('audit filters become query parameters, and empty ones are left out', () => {
     expect(auditQuery({ action: '', actor: ' ', from: '', to: '' })).toBe('')
     expect(auditQuery({ action: 'userInvited', actor: ' Amal ', from: '2026-12-01', to: '2026-12-09' }, 'abc', 50)).toBe(

@@ -13,7 +13,8 @@ import { useWorkflows } from '@/features/governance/use-workflows'
 import { formatDate } from '@/lib/format'
 import { usePermissions } from '@/lib/hooks/use-permissions'
 import { useI18n } from '@/lib/i18n/i18n-context'
-import { DecisionDialog, StartDialog, TemplateDialog } from './workflow-dialogs'
+import { DecisionDialog, TemplateDialog } from './workflow-dialogs'
+import { StartDialog } from './workflow-start-dialog'
 
 type Filter = 'waiting' | 'running' | 'finished'
 
@@ -109,9 +110,9 @@ export function WorkflowsPanel() {
       </section>
 
       {editing && <TemplateDialog template={editing === 'new' ? null : editing} onSave={data.saveTemplate} onOpenChange={(open) => !open && setEditing(null)} />}
-      {starting && <StartDialog templates={data.templates} onStart={data.start} onOpenChange={setStarting} />}
+      {starting && <StartDialog templates={data.templates} onStart={data.start} onStale={data.reload} onOpenChange={setStarting} />}
       {deciding && (
-        <DecisionDialog run={deciding.run} decision={deciding.decision} onDecide={data.decide} onOpenChange={(open) => !open && setDeciding(null)} />
+        <DecisionDialog run={deciding.run} decision={deciding.decision} onDecide={data.decide} onStale={data.reload} onOpenChange={(open) => !open && setDeciding(null)} />
       )}
     </div>
   )

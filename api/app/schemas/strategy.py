@@ -5,7 +5,7 @@ import uuid
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import AwareDatetime, Field, model_validator
 
 from app.schemas.auth import CamelModel
 
@@ -32,7 +32,22 @@ class GoalIn(CamelModel):
 
 
 class GoalPatch(GoalIn):
+    """ownerName "" (with no ownerId) clears the owner. updatedAt, when sent, is the goal's updatedAt as last read:
+    a goal changed since then is refused with 409 goal_changed instead of overwriting the other change."""
+
     status: GoalStatus = "active"
+    owner_name: str | None = Field(default=None, max_length=200)
+    # Send back the updatedAt string as read, unchanged. A time without a zone is refused (422): it could never
+    # equal the stored one, so it would always look like a change made elsewhere (Emma, re-review).
+    updated_at: AwareDatetime | None = None
+
+    @model_validator(mode="after")
+    def _valid(self) -> "GoalPatch":
+        if self.owner_id is None and self.owner_name is None:
+            raise ValueError("an owner, or an empty ownerName to clear it, is required")
+        if self.starts_on and self.ends_on and self.ends_on <= self.starts_on:
+            raise ValueError("the period must end after it starts")
+        return self
 
 
 class GoalKpi(CamelModel):

@@ -5,7 +5,9 @@ python -m app.cli seed-demo        the regulator catalogue with the sample frame
                                    audit, curriculum versions, questions and rubric (idempotent)
 python -m app.cli seed-walkthrough  local testing only (refused unless PUBLIC_URL is localhost): in every demo
                                    university the sample programme, a college, and one user per role with
-                                   scope (docs/LOCAL_TEST_GUIDE.md); prints the accounts and the survey link
+                                   scope, plus two more QA Directors (qa2, qa3) so a curriculum chain has
+                                   three approvers besides its author (docs/LOCAL_TEST_GUIDE.md);
+                                   prints the accounts and the survey link
 python -m app.cli enqueue-smoke N  queue N demo AI jobs to prove the worker and provider end to end
 python -m app.cli add-user EMAIL NAME ROLE [--university demo]
 python -m app.cli import-framework FILE.json --regulator CODE      add one framework version to a regulator
@@ -723,6 +725,7 @@ async def moodle_sync() -> None:
                 "universities": run.universities,
                 "courses": run.courses,
                 "synced": run.synced,
+                "locked": run.locked,
                 "failed": run.failed,
                 "errors": run.errors,
             }
@@ -837,6 +840,12 @@ WALKTHROUGH_ROLES: tuple[tuple[str, str, str], ...] = (
     ("faculty", Role.FACULTY.value, "Faculty"),
     ("reviewer", Role.EXTERNAL_REVIEWER.value, "External Reviewer"),
 )
+# QA review: a curriculum version needs three approvers who are not its author, one step each. Two more QA
+# Directors per university, so the default three-step chain can be approved whoever drafts it.
+WALKTHROUGH_APPROVERS: tuple[tuple[str, str, str], ...] = (
+    ("qa2", Role.QA_DIRECTOR.value, "QA Director (second approver)"),
+    ("qa3", Role.QA_DIRECTOR.value, "QA Director (third approver)"),
+)
 WALKTHROUGH_COLLEGE = ("COC", "College of Computing (sample)")
 WALKTHROUGH_COURSE = "CS101"
 
@@ -884,7 +893,7 @@ async def seed_walkthrough() -> None:
             )
             short = university["name"].split(" (")[0]
             accounts = []
-            for key, role, label in WALKTHROUGH_ROLES:
+            for key, role, label in WALKTHROUGH_ROLES + WALKTHROUGH_APPROVERS:
                 email = walkthrough_email(key, slug)
                 name = f"Sample {label}, {short}"
                 ends = default_reviewer_end(today, settings) if role == Role.EXTERNAL_REVIEWER.value else None

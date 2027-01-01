@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { SectionIntro } from '@/features/outcomes/components/outcome-tables'
 import type { CloOutcome, ContributionLevel, CourseOffering, PloOutcome } from '@/features/outcomes/types'
+import { errorCode } from '@/lib/api/server-errors'
 import { useI18n } from '@/lib/i18n/i18n-context'
 
 const CONTRIBUTION_LEVELS: ContributionLevel[] = [0, 1, 2, 3]
@@ -25,14 +26,15 @@ export function MappingMatrix({ courses, plos, disabled, editable = () => true, 
   const [saving, setSaving] = useState<string | null>(null)
   const levelLabels: Record<ContributionLevel, string> = { 0: copy.none, 1: copy.low, 2: copy.medium, 3: copy.high }
 
-  async function handleChange(clo: CloOutcome, plo: PloOutcome, value: string) {
+  async function handleChange(course: CourseOffering, clo: CloOutcome, plo: PloOutcome, value: string) {
     const cell = `${clo.id}:${plo.id}`
     setSaving(cell)
     try {
       await onChange(clo.id, plo.id, Number(value) as ContributionLevel)
       toast.success(copy.saved)
-    } catch {
-      toast.error(copy.failed)
+    } catch (failure) {
+      // 409 course_file_locked: the course file is approved, and its figures include this mapping.
+      toast.error(errorCode(failure) === 'course_file_locked' ? format(copy.locked, { course: course.code }) : copy.failed)
     } finally {
       setSaving(null)
     }
@@ -75,7 +77,7 @@ export function MappingMatrix({ courses, plos, disabled, editable = () => true, 
                           value={level}
                           disabled={disabled || !editable(course.id) || saving !== null}
                           aria-busy={saving === `${clo.id}:${plo.id}` || undefined}
-                          onChange={(event) => void handleChange(clo, plo, event.target.value)}
+                          onChange={(event) => void handleChange(course, clo, plo, event.target.value)}
                           className="h-8 rounded-md border border-input bg-background px-2 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-60"
                         >
                           {CONTRIBUTION_LEVELS.map((option) => (

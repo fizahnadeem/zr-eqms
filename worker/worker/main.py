@@ -14,7 +14,7 @@ from worker.jobs.context import AiLimits, JobContext, JobError
 from worker.jobs.registry import HANDLERS
 from worker.llm.factory import build_provider
 from worker.llm.provider import LlmProvider, ProviderError
-from worker.log import configure_logging
+from worker.log import configure_logging, loop_exception_handler
 from worker.parsing import ocr
 
 logger = logging.getLogger("eqms.worker")
@@ -82,6 +82,7 @@ async def loop(pool: AsyncConnectionPool[Any], provider: LlmProvider, settings: 
 async def main() -> None:
     settings = get_settings()
     configure_logging(settings.log_level)
+    asyncio.get_running_loop().set_exception_handler(loop_exception_handler)
     provider = build_provider(settings)
     ocr.configure(settings.ocr_concurrency)
     stop = asyncio.Event()

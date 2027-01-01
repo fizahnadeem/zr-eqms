@@ -22,6 +22,8 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://eqms_app:${EQMS_APP_PASSWORD:?}@zr-postgres:5432/eqms
       AUTH_DATABASE_URL: postgresql+psycopg://eqms_auth:${EQMS_AUTH_PASSWORD:?}@zr-postgres:5432/eqms
+      # Never on the shared platform, whatever .env says: the public Caddy is not on a loopback bind (Oscar L-1).
+      DEV_SIGN_IN: "false"
     # zr-db is internal (no internet); egress carries SMTP on 587.
     networks: !override [app, db, egress]
 

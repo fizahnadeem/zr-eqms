@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.notifier import Notifier, deliver
 from app.core.config import get_settings
-from app.core.errors import ApiError
+from app.core.errors import ApiError, rate_limited
 from app.core.ratelimit import RateLimiter
 from app.core.security import email_ref, normalize_email
 from app.db.session import auth_session, platform_session
@@ -73,7 +73,7 @@ def _actor(signed_in: PlatformSignedIn) -> Actor:
 def _limit(limiter: RateLimiter, keys: list[tuple[str, int]]) -> None:
     window = get_settings().rate_limit_window_seconds
     if not all(limiter.allow(key, limit, window) for key, limit in keys):
-        raise ApiError(429, "rate_limited")
+        raise rate_limited(window)
 
 
 def _me(signed_in: PlatformSignedIn, csrf_token: str | None = None) -> PlatformMe:

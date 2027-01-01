@@ -353,3 +353,71 @@ async def test_deleting_a_user_removes_their_name_from_outcome_records(world: Wo
     # The marks and the attainment they give stay: they belong to the university, not to the person.
     detail = (await admin.get(f"/v1/programs/{program['id']}")).json()
     assert course(detail, "CS101")["ploAttainment"] == {"PLO1": 65.0, "PLO2": 80.0}
+
+
+# --- QA pass (phase 11): regression tests for the bugs it found (strict xfails until fixed; all fixed now) ---
+
+
+async def test_an_approved_course_file_locks_its_clo_to_plo_mapping(world: World) -> None:
+    admin, h = await signed_in(world, "a-admin")
+    program = await import_program(admin, h)
+    cs101 = course(program, "CS101")
+    await admin.post(f"/v1/courses/{cs101['id']}/marks", json={"csv": CS101}, headers=h)
+    files = f"/v1/course-files/{cs101['id']}"
+    for key, required in CHECKLIST:
+        if required:
+            assert (await admin.patch(f"{files}/items/{key}", json={"done": True}, headers=h)).status_code == 204
+    assert (
+        await admin.put(f"{files}/report", json={"narrative": "Both outcomes assessed."}, headers=h)
+    ).status_code == 204
+    assert (await admin.post(f"{files}/report/approve", headers=h)).status_code == 204
+    before = course((await admin.get(f"/v1/programs/{program['id']}")).json(), "CS101")["ploAttainment"]
+
+    plo1 = next(p for p in program["plos"] if p["code"] == "PLO1")
+    clo2 = next(c for c in cs101["clos"] if c["code"] == "CLO2")
+    changed = await admin.put(f"/v1/clos/{clo2['id']}/plos/{plo1['id']}", json={"level": 3}, headers=h)
+    after = course((await admin.get(f"/v1/programs/{program['id']}")).json(), "CS101")["ploAttainment"]
+    assert changed.status_code == 409 and changed.json() == {"error": "course_file_locked"}
+    assert after == before
+    await admin.aclose()
+
+
+async def test_deleting_my_data_removes_my_name_from_the_courses_i_taught(world: World) -> None:
+    admin, h = await signed_in(world, "a-admin")
+    program = await import_program(admin, h)
+    cs101 = course(program, "CS101")["id"]
+    assigned = await admin.put(
+        f"/v1/courses/{cs101}/instructor", json={"userId": str(world.users["a-faculty"])}, headers=h
+    )
+    assert assigned.status_code in (200, 204), assigned.text
+    await owner_run("UPDATE users SET status = 'active' WHERE id = :id", id=world.users["a-faculty"])
+    faculty, fh = await signed_in(world, "a-faculty")
+    assert (await faculty.post("/v1/me/deletion", headers=fh)).status_code == 200
+    detail = (await admin.get(f"/v1/programs/{program['id']}")).json()
+    assert course(detail, "CS101")["instructorId"] is None
+    assert course(detail, "CS101")["instructor"] != "a-faculty"
+    await admin.aclose()
+
+
+async def test_deleting_my_data_removes_my_name_from_reopened_course_files(world: World) -> None:
+    await owner_run(
+        "INSERT INTO users (university_id, email, name, role, status) VALUES (:u, :e, 'a-qa2', 'qaDirector', 'active')",
+        u=world.universities["a"],
+        e=world.email("a-qa2"),
+    )
+    admin, h = await signed_in(world, "a-admin")
+    program = await import_program(admin, h)
+    cs101 = course(program, "CS101")["id"]
+    await admin.post(f"/v1/courses/{cs101}/marks", json={"csv": CS101}, headers=h)
+    files = f"/v1/course-files/{cs101}"
+    for key, required in CHECKLIST:
+        if required:
+            await admin.patch(f"{files}/items/{key}", json={"done": True}, headers=h)
+    await admin.put(f"{files}/report", json={"narrative": "Both outcomes assessed."}, headers=h)
+    assert (await admin.post(f"{files}/report/approve", headers=h)).status_code == 204
+    second, sh = await signed_in(world, "a-qa2")
+    assert (await second.post(f"{files}/reopen", json={"note": "Wrong marks file."}, headers=sh)).status_code == 204
+    assert (await admin.get(files)).json()["reopenedBy"] == "a-qa2"
+    assert (await second.post("/v1/me/deletion", headers=sh)).status_code == 200
+    assert (await admin.get(files)).json()["reopenedBy"] != "a-qa2"
+    await admin.aclose()

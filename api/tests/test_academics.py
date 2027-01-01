@@ -77,8 +77,17 @@ async def test_curriculum_versions_go_through_their_steps(world: World) -> None:
     assert not any(s["done"] for s in returned["steps"])
 
     await ok(await coordinator.post(f"{path}/submit", headers=coord_h))
-    for _ in range(3):
-        final = await ok(await admin.post(f"{path}/approve-step", headers=admin_h))
+    # Separation of duties (QA review, phase 11): one person decides one step of a version, so three steps need three
+    # approvers. Two more QA Directors stand in for the department and council chairs.
+    for key in ("a-faculty", "a-suspended"):
+        await owner_exec("UPDATE users SET role = 'qaDirector', status = 'active' WHERE id = :u", u=world.users[key])
+    await ok(await admin.post(f"{path}/approve-step", headers=admin_h))
+    again = await admin.post(f"{path}/approve-step", headers=admin_h)
+    assert again.status_code == 409 and again.json() == {"error": "already_decided"}
+    for key in ("a-faculty", "a-suspended"):
+        other, other_h = await signed_in(world, key)
+        final = await ok(await other.post(f"{path}/approve-step", headers=other_h))
+        await other.aclose()
     assert final["status"] == "approved" and final["current"] and final["approvedAt"]
     assert (await admin.post(f"{path}/approve-step", headers=admin_h)).status_code == 409
     assert (await coordinator.delete(path, headers=coord_h)).status_code == 409
@@ -276,3 +285,36 @@ async def test_academics_come_with_the_outcomes_plans(world: World) -> None:
         response = await client.get(path)
         assert response.status_code == 402 and response.json() == {"error": "plan_required"}, path
     await client.aclose()
+
+
+# --- QA pass (phase 11): regression tests for the bugs it found (strict xfails until fixed; all fixed now) ---
+
+
+async def test_falling_marks_follow_the_term_dates(world: World) -> None:
+    program = await program_with_marks(world)
+    admin, h = await signed_in(world, "a-admin")
+    # The Spring offering ran first: S03 went from 43.3 (Spring) to 56.7 (Fall), which is rising, not falling.
+    for name, starts in (("2025-26 Spring", "2025-01-15"), ("2025-26 Fall", "2025-09-01")):
+        await ok(await admin.put(f"/v1/terms/{name}", json={"startsOn": starts}, headers=h))
+    detail = await ok(await admin.get(f"/v1/programs/{program['id']}"))
+    assert [p["term"] for p in detail["trend"]] == ["2025-26 Spring", "2025-26 Fall"]  # the trend follows the dates
+    base = f"/v1/programs/{program['id']}/early-warnings"
+    s03 = await ok(await admin.post(f"{base}/lookup", json={"studentId": "S03"}, headers=h))
+    assert [t["term"] for t in s03["terms"]] == ["2025-26 Spring", "2025-26 Fall"]
+    assert "fallingMarks" not in s03["flags"]
+    await admin.aclose()
+
+
+async def test_attendance_just_below_75_percent_is_flagged(world: World) -> None:
+    program = await program_with_marks(world)
+    admin, h = await signed_in(world, "a-admin")
+    cs101 = course(program, "CS101")["id"]
+    csv = "student_id,sessions,attended\nS01,667,500\n"
+    assert (await ok(await admin.post(f"/v1/courses/{cs101}/attendance", json={"csv": csv}, headers=h), 201)) == {
+        "rows": 1
+    }
+    base = f"/v1/programs/{program['id']}/early-warnings"
+    s01 = await ok(await admin.post(f"{base}/lookup", json={"studentId": "S01"}, headers=h))
+    assert 500 / 667 * 100 < 75
+    assert "lowAttendance" in s01["flags"]
+    await admin.aclose()

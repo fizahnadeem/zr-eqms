@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from app.schemas.auth import CamelModel
+from app.schemas.text import Title300
 
 RiskCategory = Literal["academic", "compliance", "operational", "financial", "reputational", "strategic"]
 RiskStatus = Literal["open", "mitigating", "accepted", "closed"]
@@ -17,7 +18,7 @@ RiskLevel = Literal["low", "medium", "high", "critical"]
 class RiskIn(CamelModel):
     """owner_id links an account (its name becomes the label); otherwise owner_name is a typed label."""
 
-    title: str = Field(min_length=1, max_length=300)
+    title: Title300
     description: str = Field(default="", max_length=4000)
     category: RiskCategory
     likelihood: int = Field(ge=1, le=5)
@@ -35,7 +36,7 @@ class RiskIn(CamelModel):
 
 
 class RiskPatch(CamelModel):
-    title: str | None = Field(default=None, min_length=1, max_length=300)
+    title: Title300 | None = None
     description: str | None = Field(default=None, max_length=4000)
     category: RiskCategory | None = None
     likelihood: int | None = Field(default=None, ge=1, le=5)

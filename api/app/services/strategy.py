@@ -19,8 +19,8 @@ from app.services.kpis import on_target
 from app.services.sequence import lock_sequence
 
 
-async def _get(session: AsyncSession, goal_id: uuid.UUID) -> StrategicGoal:
-    goal = await session.get(StrategicGoal, goal_id)
+async def _get(session: AsyncSession, goal_id: uuid.UUID, lock: bool = False) -> StrategicGoal:
+    goal = await session.get(StrategicGoal, goal_id, with_for_update=lock)
     if goal is None:
         raise ApiError(404, "goal_not_found")
     return goal
@@ -131,7 +131,9 @@ async def add(session: AsyncSession, editor: Principal, body: GoalIn, now: datet
 
 
 async def update(session: AsyncSession, editor: Principal, goal_id: uuid.UUID, body: GoalPatch, now: datetime) -> None:
-    goal = await _get(session, goal_id)
+    goal = await _get(session, goal_id, lock=True)
+    if body.updated_at is not None and body.updated_at != goal.updated_at:
+        raise ApiError(409, "goal_changed")  # someone saved it since this person read it
     details: dict[str, Any] = {}
     if body.status != goal.status:
         details["status"] = {"from": goal.status, "to": body.status}
@@ -147,7 +149,8 @@ async def update(session: AsyncSession, editor: Principal, goal_id: uuid.UUID, b
         if owner and owner.id != goal.owner_id:
             goal.owner_id, goal.owner_name = owner.id, owner.name
             changed.append("owner")
-    elif body.owner_name and body.owner_name.strip() != goal.owner_name:
+    elif body.owner_name is not None and body.owner_name.strip() != goal.owner_name:
+        # A typed name, or "" to clear the owner (also unlinks an account owner).
         goal.owner_id, goal.owner_name = None, body.owner_name.strip()
         changed.append("owner")
     for field in ("starts_on", "ends_on"):

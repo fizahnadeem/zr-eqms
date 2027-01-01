@@ -1,5 +1,6 @@
 """JSON logs. Job ids, kinds and outcomes only: never prompts, responses or document text (rule 3.2.4)."""
 
+import asyncio
 import json
 import logging
 from typing import Any
@@ -19,9 +20,29 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(payload, default=str)
 
 
+class NoTraceback(logging.Filter):
+    """Drops tracebacks and exception text from every record (rule 3.2.4); the type name is kept as error_type."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.exc_info and record.exc_info[0] is not None and not hasattr(record, "error_type"):
+            setattr(record, "error_type", record.exc_info[0].__name__)  # noqa: B010
+        record.exc_info, record.exc_text, record.stack_info = None, None, None
+        return True
+
+
+def loop_exception_handler(_: asyncio.AbstractEventLoop, context: dict[str, Any]) -> None:
+    """Replaces asyncio's default handler, whose message ("Task exception was never retrieved") includes the
+    exception's repr, which can quote SQL values or document text. Only the type name is logged."""
+    error = context.get("exception")
+    logging.getLogger("eqms.worker.asyncio").error(
+        "asyncio_error", extra={"error_type": type(error).__name__ if error else "none"}
+    )
+
+
 def configure_logging(level: str) -> None:
     handler = logging.StreamHandler()
     handler.setFormatter(JsonFormatter())
+    handler.addFilter(NoTraceback())
     root = logging.getLogger()
     root.handlers = [handler]
     root.setLevel(level)

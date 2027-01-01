@@ -134,3 +134,14 @@ async def test_mock_review_asks_about_actual_weaknesses(world: World) -> None:
     ]
     other, _ = await signed_in(world, "b-admin")
     assert (await other.get(url)).status_code == 404
+
+
+# --- QA pass (phase 11): regression tests for the bugs it found (strict xfails until fixed; all fixed now) ---
+
+
+async def test_a_blank_risk_title_is_refused(world: World) -> None:
+    admin, h = await signed_in(world, "a-admin")
+    body = {"title": "   ", "category": "compliance", "likelihood": 2, "impact": 2, "ownerName": "QA Office"}
+    response = await admin.post("/v1/risks", json=body, headers=h)
+    assert response.status_code == 422, response.text
+    await admin.aclose()

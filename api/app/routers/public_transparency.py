@@ -8,7 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 
 from app.core.config import get_settings
-from app.core.errors import ApiError
+from app.core.errors import rate_limited
 from app.core.ratelimit import RateLimiter
 from app.routers.deps import client_ip, get_rate_limiter
 from app.schemas.governance import PublicTransparencyOut
@@ -24,5 +24,5 @@ async def public_transparency(slug: str, request: Request, limiter: Limiter) -> 
     if not limiter.allow(
         f"transparency:ip:{client_ip(request)}", READS_PER_IP, get_settings().rate_limit_window_seconds
     ):
-        raise ApiError(429, "rate_limited")
+        raise rate_limited(get_settings().rate_limit_window_seconds)
     return await governance.public_transparency(slug)

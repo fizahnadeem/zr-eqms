@@ -104,3 +104,14 @@ test.describe('readiness and reviews (ACC-2, AI-3)', () => {
     }
   })
 })
+
+// QA pass (phase 11): verifyQuote (and the worker's verify_quote, which it mirrors) was a raw substring test, so a
+// single letter or a fragment cut mid-word counted as a word-for-word quote and a "met" suggestion kept its status.
+// Fixed in d568e2a (whole words only); test.fail() removed.
+test.describe('quote verification: fragments (QA pass, phase 11)', () => {
+  test('a single letter or a fragment cut mid-word is not a word-for-word quote', () => {
+    const source = 'The Board approved the plan in 2025.'
+    expect(verifyQuote('e', source)).toBe(false)
+    expect(verifyQuote('oard approved the pl', source)).toBe(false)
+  })
+})

@@ -17,6 +17,7 @@ export interface ResponseCopy {
   required: string
   invalid: string
   failed: string
+  busy: string
   language: string
   optional: string
   chooseOne: string
@@ -36,6 +37,7 @@ export const RESPONSE_COPY: Record<SurveyLocale, ResponseCopy> = {
     required: 'This question is required.',
     invalid: 'Please check your answers and try again.',
     failed: 'We could not submit your response. Please try again.',
+    busy: 'Too many responses came from your network in a short time. Please try again in a few minutes.',
     language: 'Language',
     optional: 'Optional',
     chooseOne: 'Choose one option',
@@ -53,6 +55,7 @@ export const RESPONSE_COPY: Record<SurveyLocale, ResponseCopy> = {
     required: 'هذا السؤال مطلوب.',
     invalid: 'يرجى مراجعة إجاباتك والمحاولة مرة أخرى.',
     failed: 'تعذّر إرسال ردك. يرجى المحاولة مرة أخرى.',
+    busy: 'وصلت ردود كثيرة من شبكتك خلال وقت قصير. يرجى المحاولة مرة أخرى بعد بضع دقائق.',
     language: 'اللغة',
     optional: 'اختياري',
     chooseOne: 'اختر خيارًا واحدًا',
@@ -70,6 +73,7 @@ export const RESPONSE_COPY: Record<SurveyLocale, ResponseCopy> = {
     required: 'یہ سوال ضروری ہے۔',
     invalid: 'براہ کرم اپنے جوابات چیک کریں اور دوبارہ کوشش کریں۔',
     failed: 'آپ کا جواب جمع نہیں ہو سکا۔ براہ کرم دوبارہ کوشش کریں۔',
+    busy: 'آپ کے نیٹ ورک سے مختصر وقت میں بہت زیادہ جواب آئے ہیں۔ براہ کرم چند منٹ بعد دوبارہ کوشش کریں۔',
     language: 'زبان',
     optional: 'اختیاری',
     chooseOne: 'ایک آپشن منتخب کریں',

@@ -1,6 +1,11 @@
 export const enMoodle = {
   tab: 'Moodle',
   failed: 'That did not work. Try again.',
+  // A run's errorCode, where it reads differently from the API error of the same name.
+  runErrors: {
+    moodle_course_not_linked:
+      'The course was unlinked, or Moodle was disconnected, while this sync was running. Nothing was imported.',
+  },
   errors: {
     moodle_token_invalid: 'Moodle refused the token. Create a new one for the EQMS web service and paste it here.',
     moodle_access_denied: 'Moodle refused access. Check that web services are on and the token’s user may use the EQMS service.',
@@ -12,11 +17,14 @@ export const enMoodle = {
     moodle_course_not_found: 'No Moodle course has that short name.',
     moodle_course_not_linked: 'Link this course to its Moodle course first.',
     moodle_xml_invalid: 'This is not a Moodle XML grade export.',
-    course_file_locked: 'The course file is approved, so its marks are locked.',
+    course_file_locked: 'The course file is approved, so its marks are locked and nothing was imported. Reopen the course file to sync again.',
     invalid_attendance: 'Some rows are wrong. Nothing was imported.',
     no_rows: 'The file has no rows.',
     no_marks: 'No marks were found: check the grade item ID numbers.',
     encryption_key_missing: 'The server cannot store secrets yet. Ask your EQMS operator.',
+    moodle_token_unreadable: 'The saved Moodle token can no longer be read (the server’s key changed). Your University Admin needs to paste the token again.',
+    moodle_course_already_linked: 'Another course is already linked to that Moodle course. Check the short name, or unlink the other course first.',
+    sync_in_progress: 'A sync for this course is already running. Its result shows in the list below when it finishes.',
   },
   admin: {
     title: 'Moodle',
@@ -62,6 +70,8 @@ export const enMoodle = {
     unlink: 'Unlink',
     unlinked: 'Moodle link removed.',
     notLinked: 'This course is not linked to Moodle.',
+    linkByReviewer: 'A Program Coordinator, Dean or QA Director links a course to Moodle, because that decides where its marks come from.',
+    linkForbidden: 'Your role cannot link courses to Moodle. Ask your Program Coordinator, Dean or QA Director.',
     notConnected: 'Moodle is not connected. You can still import Moodle’s XML grade export and attendance below.',
     preview: 'Preview',
     sync: 'Sync now',

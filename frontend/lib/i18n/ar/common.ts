@@ -63,6 +63,23 @@ export const arCommon: typeof enCommon = {
     title: 'الصفحة غير موجودة',
     body: 'الصفحة المطلوبة غير موجودة أو تم نقلها.',
   },
+  /** Phase 11 QA: wording shared by every screen for the API's newer refusals (lib/api/server-errors.ts). */
+  serverErrors: {
+    tryAgainIn: {
+      one: 'حاول مرة أخرى بعد دقيقة واحدة.',
+      two: 'حاول مرة أخرى بعد دقيقتين.',
+      few: 'حاول مرة أخرى بعد {minutes} دقائق.',
+      many: 'حاول مرة أخرى بعد {minutes} دقيقة.',
+      other: 'حاول مرة أخرى بعد {minutes} دقيقة.',
+    },
+    outOfScope: 'هذا السجل ليس ضمن نطاقك، أو لم يعد موجودًا. تعرض القائمة الآن حالتها الأحدث.',
+    characters: '{count} من {max} حرف',
+  },
+  rateLimited: {
+    title: 'طلبات كثيرة جدًا',
+    body: 'وصلت طلبات كثيرة من شبكتك خلال وقت قصير. يرجى المحاولة مرة أخرى بعد بضع دقائق.',
+    retry: 'حاول مرة أخرى',
+  },
   statuses: {
     met: 'مستوفى',
     partial: 'مستوفى جزئياً',

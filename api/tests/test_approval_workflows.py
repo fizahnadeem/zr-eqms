@@ -4,8 +4,8 @@ bell shows steps waiting for the person's role; tenant isolation and the governa
 
 from typing import Any
 
-from tests.test_outcomes import owner_run, signed_in
-from tests.test_quality import ok, upload
+from tests.test_outcomes import PROGRAM, import_program, owner_run, signed_in
+from tests.test_quality import PDF, ok, upload
 from tests.world import World, needs_database, world
 
 pytestmark = needs_database
@@ -129,4 +129,50 @@ async def test_one_person_decides_one_step_and_codes_never_collide(world: World)
     bell = await ok(await admin.get("/v1/notifications"))
     assert run["code"] not in [n["code"] for n in bell if n["kind"] == "workflowWaiting"]
     for client in (admin, coordinator):
+        await client.aclose()
+
+
+# --- QA pass (phase 11): regression tests for the bugs it found (strict xfails until fixed; all fixed now) ---
+
+
+async def test_returning_a_step_needs_a_reason(world: World) -> None:
+    admin, h = await signed_in(world, "a-admin")
+    coordinator, ch = await signed_in(world, "a-coordinator")
+    general = {"name": "Visit sign-off", "targetType": "other", "steps": [{"name": "QA", "role": "qaDirector"}]}
+    template = (await ok(await admin.post(f"{BASE}/templates", json=general, headers=h), 201))[0]["id"]
+    run = await ok(
+        await coordinator.post(f"{BASE}/runs", json={"templateId": template, "title": "Plan"}, headers=ch), 201
+    )
+    url = f"{BASE}/runs/{run['id']}/decision"
+    blank: tuple[dict[str, str], ...] = ({"note": ""}, {"note": "   "}, {})  # the last: no note at all
+    for extra in blank:
+        response = await admin.post(url, json={"decision": "returned", **extra}, headers=h)
+        assert response.status_code == 422, response.text
+        assert response.json()["fields"] == ["note"]  # the screen shows the error on the note field
+    for client in (admin, coordinator):
+        await client.aclose()
+
+
+async def test_a_chain_cannot_be_started_on_evidence_outside_the_starters_scope(world: World) -> None:
+
+    admin, h = await signed_in(world, "a-admin")
+    program = await import_program(admin, h, PROGRAM)
+    form = {"title": "Programme review", "type": "minutes", "program": "BSCS", "owner": "QA Office"}
+
+    uploaded = await admin.post(
+        "/v1/evidence", data={**form, "programId": program["id"]}, files={"file": ("p.pdf", PDF)}, headers=h
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    code = uploaded.json()["id"]
+    template = (await ok(await admin.post(f"{BASE}/templates", json=TEMPLATE, headers=h), 201))[0]["id"]
+    # The faculty member teaches nothing in BSCS: the programme's evidence is outside their change scope.
+    await owner_run("UPDATE users SET status = 'active' WHERE id = :id", id=world.users["a-faculty"])
+    faculty, fh = await signed_in(world, "a-faculty")
+    detail = await ok(await faculty.get(f"/v1/evidence/{code}"))
+    assert detail["canChange"] is False
+    started = await faculty.post(
+        f"{BASE}/runs", json={"templateId": template, "targetCode": code, "title": "Sign off"}, headers=fh
+    )
+    assert started.status_code == 404 and started.json() == {"error": "target_not_found"}
+    for client in (admin, faculty):
         await client.aclose()

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { apiRequest } from '@/lib/api/browser-client'
-import type { TemplateInput, WorkflowRun, WorkflowTemplate } from './workflows'
+import type { RunStart, TemplateInput, WorkflowRun, WorkflowTemplate } from './workflows'
 
 const BASE = '/governance/workflows'
 
@@ -45,7 +45,7 @@ export function useWorkflows() {
     reload,
     saveTemplate: (body: TemplateInput, id?: string) =>
       write(apiRequest<WorkflowTemplate[]>(id ? `${BASE}/templates/${id}` : `${BASE}/templates`, { method: id ? 'PUT' : 'POST', body })),
-    start: (body: { templateId: string; targetCode: string; title: string }) =>
+    start: (body: RunStart) =>
       write(apiRequest<WorkflowRun>(`${BASE}/runs`, { method: 'POST', body })),
     decide: (id: string, body: { decision: 'approved' | 'returned'; note: string }) =>
       write(apiRequest<WorkflowRun>(`${BASE}/runs/${id}/decision`, { method: 'POST', body })),

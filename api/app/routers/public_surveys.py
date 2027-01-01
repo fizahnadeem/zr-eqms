@@ -7,7 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request, Response
 
 from app.core.config import get_settings
-from app.core.errors import ApiError
+from app.core.errors import rate_limited
 from app.core.ratelimit import RateLimiter
 from app.db.session import tenant_session
 from app.routers.deps import Now, client_ip, get_rate_limiter
@@ -30,7 +30,7 @@ async def public_survey(token: str, current: Now) -> PublicSurveyOut:
 async def respond(token: str, body: ResponseIn, request: Request, current: Now, limiter: Limiter) -> Response:
     window = get_settings().rate_limit_window_seconds
     if not limiter.allow(f"survey:ip:{client_ip(request)}", RESPONSES_PER_IP, window):
-        raise ApiError(429, "rate_limited")
+        raise rate_limited(window)
     university_id = await surveys_service.university_for_token(token)
     async with tenant_session(university_id) as session:
         await surveys_service.respond(session, token, body.language, body.answers, current)

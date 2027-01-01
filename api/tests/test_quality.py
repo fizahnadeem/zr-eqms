@@ -435,3 +435,24 @@ async def test_deleting_my_data_removes_my_name_from_the_loop(world: World) -> N
     detail = await ok(await admin.get(f"/v1/findings/{finding['id']}"))
     assert detail["raisedBy"] == "Deleted user" and detail["events"][0]["actor"] == "Deleted user"
     assert (await ok(await admin.get("/v1/kpis")))[0]["values"][0]["recordedBy"] == "Deleted user"
+
+
+# --- QA pass (phase 11): regression tests for the bugs it found (strict xfails until fixed; all fixed now) ---
+
+
+async def test_a_deleted_evidence_code_is_never_given_to_another_record(world: World) -> None:
+    admin, headers = await signed_in(world, "a-admin")
+    framework = await world.framework(admin, "a", FRAMEWORK)
+    url = f"/v1/criteria/{framework['criteria'][0]['id']}/self-study"
+    await upload(admin, headers)
+    cited = await upload(admin, headers)
+    await ok(await admin.put(url, json={"content": f"The schedule is in {cited}."}, headers=headers))
+    await ok(await admin.post(f"{url}/approve", headers=headers))
+    assert (await admin.delete(f"/v1/evidence/{cited}", headers=headers)).status_code == 204
+    assert (await ok(await admin.get(url)))["missingCitations"] == [cited]
+
+    replacement = await upload(admin, headers)
+    assert replacement != cited
+    # The approved section must keep reporting the deleted record, not quietly cite the new one.
+    assert (await ok(await admin.get(url)))["missingCitations"] == [cited]
+    await admin.aclose()

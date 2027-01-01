@@ -12,14 +12,15 @@ The base every feature builds on: the API and worker services, the database with
 
 ## User flows
 1. Caddy receives HTTPS for `EQMS_HOST` and passes the request to web. Other host names are refused.
-2. Web calls the API from the server side through `lib/api/server-client.ts`, which adds the proxy secret. Browser calls go to the same-origin proxy `/api/v1/*` (`app/api/v1/[...path]/route.ts`), which adds the secret and the client IP and drops headers the browser could spoof.
+2. Web calls the API from the server side through `lib/api/server-client.ts`, which adds the proxy secret and the caller's address. Browser calls go to the same-origin proxy `/api/v1/*` (`app/api/v1/[...path]/route.ts`), which adds the same two and drops headers the browser could spoof. Both read the address with `lib/api/forwarding.ts`: the last `X-Forwarded-For` entry, which Caddy writes itself (neither Caddyfile sets `trusted_proxies`, so Caddy replaces whatever the client sent), and only if it looks like an IP address. It goes to the API as `x-proxy-client-ip`, so per-address rate limits (sign-in, public survey and transparency pages) count each visitor, not the web container (security review M1, 2026-12-31: before this, server-rendered public pages shared one bucket and 60 reloads made every university's transparency page "not found" for 15 minutes).
 3. The API checks the secret before routing. A request without it gets `401 {"error":"proxy_secret_invalid"}`.
 4. Work that takes time becomes a row in `jobs`. The worker claims it, runs it in that university's scope, and records any model usage.
 5. AI output is a suggestion. Quotes are verified, and an unverified verdict becomes "unclear". A person decides (phase 5).
 
 ## Frontend
 - Route: `GET /api/health` (`app/api/health/route.ts`), backed by `lib/services/system.ts`
-- API client: `lib/api/server-client.ts`. It is server-only, reads `API_URL` and `PROXY_SECRET`, and times out after 5 s.
+- API client: `lib/api/server-client.ts`. It is server-only, reads `API_URL` and `PROXY_SECRET` and the request's headers (`next/headers`), forwards the caller's address, drops any `x-proxy-client-ip` a caller passes in, and times out after 5 s. Pure helpers in `lib/api/forwarding.ts`: `clientAddressFrom`, `apiRequestHeaders`, and `readPublic` (found, 429 rate limited, or missing) for public pages.
+- Busy state: `components/shared/rate-limited-state.tsx` ("Too many requests … try again in a few minutes", en and ar, `common.rateLimited`) for public pages when the API answers 429.
 - Container: `frontend/Dockerfile` (Next.js standalone, `output: 'standalone'`)
 
 ## Backend
@@ -100,7 +101,7 @@ The base every feature builds on: the API and worker services, the database with
     - a job records usage for its own university
     - invalid and unknown jobs fail
     - usage cannot be written for another university
-- Frontend: `tests/e2e/health.spec.ts`
+- Frontend: `tests/e2e/health.spec.ts`; `tests/unit/forwarding.spec.ts` (last `X-Forwarded-For` entry, non-addresses dropped, a caller cannot set the address header, 429 told apart, busy words in both languages); `tests/e2e/public-rate-limit.spec.ts` (a second production server against a stand-in API that records headers: server pages and the browser proxy forward the visitor's address and the secret, not a spoofed first entry)
 - Run everything: `sh deploy/vm/scripts/test-backend.sh` uses a throwaway `eqms_test` database. Database tests refuse to run against any database whose name doesn't end in `_test`.
 
 ## Known limits and next steps

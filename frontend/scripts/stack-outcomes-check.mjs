@@ -180,6 +180,15 @@ const locked = await page.request.post(`${BASE}/api/v1/courses/${page.url().spli
 })
 if (locked.status() !== 409) fail(`marks after approval: ${locked.status()}`)
 step('marks of an approved course are refused (409 course_file_locked)')
+// The mapping is part of the approved figures too (QA review): CLO2 to PLO1, at the level it has now (low).
+const programs = await (await page.request.get(`${BASE}/api/v1/programs`)).json()
+const programId = (Array.isArray(programs) ? programs : programs.items ?? []).find((p) => p.name === NAME).id
+const programDetail = await (await page.request.get(`${BASE}/api/v1/programs/${programId}`)).json()
+const clo2 = programDetail.courses.find((c) => c.code === 'CS101').clos.find((c) => c.code === 'CLO2').id
+const plo1 = programDetail.plos.find((p) => p.code === 'PLO1').id
+const mapping = await page.request.put(`${BASE}/api/v1/clos/${clo2}/plos/${plo1}`, { data: { level: 1 }, headers: { 'x-csrf-token': fresh } })
+if (mapping.status() !== 409 || (await mapping.json()).error !== 'course_file_locked') fail(`mapping after approval: ${mapping.status()}`)
+step('a mapping change on an approved course file is refused (409 course_file_locked)')
 
 // Phase 11, slice 5: a locked CLO, reopening with a note, checklist evidence, outcome edits and term dates.
 const courseFileUrl = `${BASE}/course-files?id=${page.url().split('/').at(-2)}`

@@ -277,3 +277,151 @@ async def test_scope_does_not_cross_universities(world: World) -> None:
     assert await ok(await other.get("/v1/colleges")) == []
     response = await other.put(f"/v1/courses/{s['p101']['id']}/instructor", json={"userId": None}, headers=h)
     assert response.status_code == 404
+
+
+async def test_workflow_steps_are_decided_and_started_only_in_scope(world: World) -> None:
+    """QA and security review (AUTH-2): a chain on programme P's evidence is invisible to the bell of a coordinator
+    of programme Q, cannot be decided by them (404) and cannot be started by them (404); in scope it works."""
+    s = await setting(world)
+    admin, ah = await signed_in(world, "a-admin")
+    template = {
+        "name": "Programme sign-off",
+        "targetType": "evidence",
+        "steps": [{"name": "PC", "role": "programCoordinator"}],
+    }
+    created = await ok(await admin.post("/v1/governance/workflows/templates", json=template, headers=ah), 201)
+    start = {"templateId": created[0]["id"], "targetCode": s["evidence"], "title": "P minutes"}
+    run = await ok(await admin.post("/v1/governance/workflows/runs", json=start, headers=ah), 201)
+    q_evidence = (await upload(admin, ah, s["q"]["id"])).json()["id"]
+    q_run = await ok(
+        await admin.post("/v1/governance/workflows/runs", json={**start, "targetCode": q_evidence}, headers=ah), 201
+    )
+
+    coordinator, h = await signed_in(world, "a-coordinator")
+    listed = {r["code"]: r["canDecide"] for r in await ok(await coordinator.get("/v1/governance/workflows/runs"))}
+    assert listed == {run["code"]: False, q_run["code"]: True}
+    bell = [n["code"] for n in await ok(await coordinator.get("/v1/notifications")) if n["kind"] == "workflowWaiting"]
+    assert bell == [q_run["code"]]
+    url = "/v1/governance/workflows/runs/{}/decision"
+    decided = await coordinator.post(url.format(run["id"]), json={"decision": "approved"}, headers=h)
+    assert (decided.status_code, decided.json()) == (404, NOT_FOUND)
+    started = await coordinator.post("/v1/governance/workflows/runs", json=start, headers=h)
+    # One 404: as for a code that does not exist (QA bug #9), so out-of-scope codes cannot be probed.
+    assert (started.status_code, started.json()) == (404, {"error": "target_not_found"})
+    done = await ok(await coordinator.post(url.format(q_run["id"]), json={"decision": "approved"}, headers=h))
+    assert done["status"] == "approved"
+    stored = await owner_rows("SELECT program_id FROM workflow_runs WHERE id = :r", r=run["id"])
+    assert str(stored[0][0]) == s["p"]["id"]
+
+
+async def test_finding_chains_follow_the_findings_programme(world: World) -> None:
+    """Oscar M4 (re-review): a chain on a finding from programme P's audit is fixed to P at start, like evidence.
+    A coordinator of programme Q cannot see it in the bell, decide it or start one (404); Q's finding works."""
+    s = await setting(world)
+    admin, ah = await signed_in(world, "a-admin")
+    template = {
+        "name": "Finding sign-off",
+        "targetType": "finding",
+        "steps": [{"name": "PC", "role": "programCoordinator"}],
+    }
+    created = await ok(await admin.post("/v1/governance/workflows/templates", json=template, headers=ah), 201)
+    p_code = (await ok(await admin.get(f"/v1/findings/{s['finding']}")))["code"]
+    audits = await ok(
+        await admin.post(
+            "/v1/audits",
+            json={"title": "Q audit", "plannedOn": "2026-12-20", "leadName": "QA", "programId": s["q"]["id"]},
+            headers=ah,
+        ),
+        201,
+    )
+    q_audit = next(a for a in audits if a["title"] == "Q audit")
+    q_finding = await ok(
+        await admin.post(
+            "/v1/findings",
+            json={"source": "audit", "sourceId": q_audit["id"], "severity": "minor", "statement": "Gap in Q."},
+            headers=ah,
+        ),
+        201,
+    )
+    start = {"templateId": created[0]["id"], "targetCode": p_code, "title": "P finding"}
+    run = await ok(await admin.post("/v1/governance/workflows/runs", json=start, headers=ah), 201)
+    q_run = await ok(
+        await admin.post("/v1/governance/workflows/runs", json={**start, "targetCode": q_finding["code"]}, headers=ah),
+        201,
+    )
+    stored = await owner_rows("SELECT program_id FROM workflow_runs WHERE id = :r", r=run["id"])
+    assert str(stored[0][0]) == s["p"]["id"]
+
+    coordinator, h = await signed_in(world, "a-coordinator")
+    listed = {r["code"]: r["canDecide"] for r in await ok(await coordinator.get("/v1/governance/workflows/runs"))}
+    assert listed[run["code"]] is False and listed[q_run["code"]] is True
+    bell = [n["code"] for n in await ok(await coordinator.get("/v1/notifications")) if n["kind"] == "workflowWaiting"]
+    assert run["code"] not in bell and q_run["code"] in bell
+    url = "/v1/governance/workflows/runs/{}/decision"
+    decided = await coordinator.post(url.format(run["id"]), json={"decision": "approved"}, headers=h)
+    assert (decided.status_code, decided.json()) == (404, NOT_FOUND)
+    started = await coordinator.post("/v1/governance/workflows/runs", json=start, headers=h)
+    assert (started.status_code, started.json()) == (404, {"error": "target_not_found"})  # as an unknown code
+    done = await ok(await coordinator.post(url.format(q_run["id"]), json={"decision": "approved"}, headers=h))
+    assert done["status"] == "approved"
+
+
+async def test_course_chains_are_pinned_to_one_offering_and_unpinned_ones_stay_decidable(world: World) -> None:
+    """Emma (re-review): a course chain with no course fixed could never be decided by a faculty step. Start now
+    needs one offering (422 course_offering_required when the code names several and no courseId is given), and an
+    older chain with nothing fixed is decided by a QA Director (whole university) on the step's behalf."""
+    s = await setting(world)  # CS101 exists in programmes P and Q; a-faculty teaches Q's
+    q101 = course(s["q"], "CS101")
+    admin, ah = await signed_in(world, "a-admin")
+    template = {"name": "Course sign-off", "targetType": "course", "steps": [{"name": "Teacher", "role": "faculty"}]}
+    created = await ok(await admin.post("/v1/governance/workflows/templates", json=template, headers=ah), 201)
+    start = {"templateId": created[0]["id"], "targetCode": "CS101", "title": "CS101 file"}
+    runs = "/v1/governance/workflows/runs"
+    ambiguous = await admin.post(runs, json=start, headers=ah)
+    assert (ambiguous.status_code, ambiguous.json()["error"]) == (422, "course_offering_required")
+    wrong = await admin.post(runs, json={**start, "courseId": s["p"]["id"]}, headers=ah)  # not an offering of CS101
+    assert (wrong.status_code, wrong.json()["error"]) == (404, "target_not_found")
+    pinned = await ok(await admin.post(runs, json={**start, "courseId": q101["id"]}, headers=ah), 201)
+    stored = await owner_rows("SELECT program_id, course_id FROM workflow_runs WHERE id = :r", r=pinned["id"])
+    assert (str(stored[0][0]), str(stored[0][1])) == (s["q"]["id"], q101["id"])
+
+    faculty, fh = await signed_in(world, "a-faculty")
+    url = "/v1/governance/workflows/runs/{}/decision"
+    mine = await ok(await faculty.post(url.format(pinned["id"]), json={"decision": "approved"}, headers=fh))
+    assert mine["status"] == "approved"
+
+    # A chain from before migration 0023, or whose course was deleted: nothing fixed.
+    legacy = await ok(await admin.post(runs, json={**start, "courseId": q101["id"]}, headers=ah), 201)
+    await owner_exec(
+        "UPDATE workflow_runs SET program_id = NULL, course_id = NULL, legacy_unfixed = true WHERE id = :r",
+        r=legacy["id"],
+    )
+    listed = {r["code"]: r["canDecide"] for r in await ok(await faculty.get(runs))}
+    assert listed[legacy["code"]] is False
+    refused = await faculty.post(url.format(legacy["id"]), json={"decision": "approved"}, headers=fh)
+    assert (refused.status_code, refused.json()) == (404, NOT_FOUND)
+    qa, qh = await signed_in(world, "b-qa")  # another university: never
+    assert (await qa.post(url.format(legacy["id"]), json={"decision": "approved"}, headers=qh)).status_code == 404
+    # The starter (a-admin) may not decide; another QA Director of University A may, on the faculty step's behalf.
+    own = await admin.post(url.format(legacy["id"]), json={"decision": "approved"}, headers=ah)
+    assert (own.status_code, own.json()["error"]) == (409, "own_workflow")
+    await owner_exec("UPDATE users SET role = 'qaDirector' WHERE id = :u", u=world.users["a-coordinator"])
+    director, dh = await signed_in(world, "a-coordinator")
+    listed = {r["code"]: r["canDecide"] for r in await ok(await director.get(runs))}
+    assert listed[legacy["code"]] is True
+    done = await ok(await director.post(url.format(legacy["id"]), json={"decision": "approved"}, headers=dh))
+    assert done["status"] == "approved"
+    audited = await owner_rows(
+        "SELECT details->>'onBehalfOf' FROM audit_log WHERE action = 'workflowStepDecided' AND target_id = :c",
+        c=legacy["code"],
+    )
+    assert audited == [("faculty",)]
+
+    # L-2 (Oscar, round 4): a chain whose course was deleted later (ON DELETE SET NULL clears course_id) was
+    # fixed once, so nobody decides it on the step's behalf; an administrator cancels it.
+    orphan = await ok(await admin.post(runs, json={**start, "courseId": q101["id"]}, headers=ah), 201)
+    await owner_exec("UPDATE workflow_runs SET course_id = NULL WHERE id = :r", r=orphan["id"])
+    listed = {r["code"]: r["canDecide"] for r in await ok(await director.get(runs))}
+    assert listed[orphan["code"]] is False
+    refused = await director.post(url.format(orphan["id"]), json={"decision": "approved"}, headers=dh)
+    assert (refused.status_code, refused.json()["error"]) == (403, "not_your_step")

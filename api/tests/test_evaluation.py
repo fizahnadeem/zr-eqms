@@ -81,6 +81,8 @@ async def test_status_comes_only_from_human_reviews(world: World, admin: tuple[h
     assert verdict["status"] == "partial" and verdict["verified"] is True and verdict["evidenceId"] == "EV-001"
     assert verdict["sourceText"].startswith("The Board approved") and verdict["page"] == 2
     assert detail["framework"]["name"] == "Test framework" and detail["reviews"] == []
+    # AI review M2/M5: guard flags and the evidence still waiting for vectors come with the verdict.
+    assert verdict["flags"] == [] and verdict["chunksEmbedded"] == 0 and verdict["chunksPending"] == 0
 
     headers = {"x-csrf-token": csrf}
     accepted = await client.post(
@@ -228,3 +230,20 @@ async def test_deleting_evidence_deletes_its_verdicts_but_keeps_decisions(
     detail = (await client.get(f"/v1/criteria/{criterion_id}")).json()
     assert detail["verdict"] is None and detail["criterion"]["status"] == "met"
     assert detail["reviews"][0]["verdictId"] is None
+
+
+async def test_verdict_shows_its_flags_and_pending_chunks(world: World, admin: tuple[httpx.AsyncClient, str]) -> None:
+    """AI review M2/M5: an instruction-like passage and chunks not yet embedded are visible to the reviewer."""
+    client, _ = admin
+    framework = await _framework(world, client)
+    first = framework["criteria"][0]
+    await owner_write(
+        "INSERT INTO verdicts (university_id, criterion_id, status, suggested_status, verified, confidence, passages, "
+        "provider, model, flags, chunks_embedded, chunks_pending) VALUES (:u, :c, 'unclear', 'met', false, 0.9, 1, "
+        "'demo', 'demo-deterministic', ARRAY['instruction_like'], 40, 12) RETURNING id",
+        u=world.universities["a"],
+        c=first["id"],
+    )
+    verdict = (await client.get(f"/v1/criteria/{first['id']}")).json()["verdict"]
+    assert verdict["flags"] == ["instruction_like"]
+    assert (verdict["chunksEmbedded"], verdict["chunksPending"]) == (40, 12)

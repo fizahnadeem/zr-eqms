@@ -29,11 +29,15 @@ class FakeMoodle:
         self.down = False
         self.calls: list[str] = []
         now = int(time.time())
+        student = [{"roleid": 5, "name": "", "shortname": "student", "sortorder": 0}]
+        teacher = [{"roleid": 3, "name": "", "shortname": "editingteacher", "sortorder": 0}]
         self.users = [
-            {"id": 11, "username": "s01", "idnumber": "S01", "lastcourseaccess": now - DAY},
-            {"id": 12, "username": "s02", "idnumber": "S02", "lastcourseaccess": now - 30 * DAY},
-            {"id": 13, "username": "s03", "idnumber": "S03", "lastcourseaccess": 0},
-            {"id": 14, "username": "guest1", "idnumber": "", "lastcourseaccess": now},
+            {"id": 11, "username": "s01", "idnumber": "S01", "lastcourseaccess": now - DAY, "roles": student},
+            {"id": 12, "username": "s02", "idnumber": "S02", "lastcourseaccess": now - 30 * DAY, "roles": student},
+            {"id": 13, "username": "s03", "idnumber": "S03", "lastcourseaccess": 0, "roles": student},
+            {"id": 14, "username": "guest1", "idnumber": "", "lastcourseaccess": now, "roles": student},
+            # A teacher with an ID number and a test attempt: never a student (QA review).
+            {"id": 15, "username": "t01", "idnumber": "T01", "lastcourseaccess": now - 40 * DAY, "roles": teacher},
         ]
 
     @staticmethod
@@ -64,6 +68,7 @@ class FakeMoodle:
             {"userid": 12, "gradeitems": items(8, 20)},
             {"userid": 13, "gradeitems": items(None, 45)},
             {"userid": 14, "gradeitems": items(10, 10)},
+            {"userid": 15, "gradeitems": items(20, 50)},
         ]
 
     def handle(self, request: httpx.Request) -> httpx.Response:
@@ -88,6 +93,7 @@ class FakeMoodle:
             return httpx.Response(200, json={"courses": found, "warnings": []})
         if function == "core_enrol_get_enrolled_users":
             assert form["courseid"] == "77" and "idnumber" in form["options[0][value]"]
+            assert "roles" in form["options[0][value]"]
             return httpx.Response(200, json=self.users)
         if function == "gradereport_user_get_grade_items":
             assert form["userid"] == "0"
@@ -190,9 +196,17 @@ async def test_moodle_connection_sync_attendance_and_early_warnings(world: World
     run = await ok(await admin.post(f"{path}/sync", headers=headers))
     assert run["status"] == "ok" and run["rows"] == 5 and run["source"] == "api"
     marks = await owner_rows(
-        "SELECT assessment, mark_percent FROM marks WHERE course_id = :c ORDER BY assessment, mark_percent",
+        "SELECT m.assessment, m.mark_percent FROM marks m JOIN mark_imports i ON i.id = m.import_id "
+        "WHERE m.course_id = :c AND i.source = 'moodle-api' ORDER BY m.assessment, m.mark_percent",
         c=cs101,
     )
+    # The CSV marks imported before the pull stay (QA review): a Moodle pull replaces only Moodle's own marks.
+    csv_marks = await owner_rows(
+        "SELECT count(*) FROM marks m JOIN mark_imports i ON i.id = m.import_id "
+        "WHERE m.course_id = :c AND i.source = 'csv'",
+        c=cs101,
+    )
+    assert csv_marks[0][0] == 14
     assert [(a, float(p)) for a, p in marks] == [
         ("MIDTERM", 40.0),
         ("MIDTERM", 80.0),
@@ -248,7 +262,7 @@ async def test_moodle_connection_sync_attendance_and_early_warnings(world: World
         ("failed", "moodle_unreachable"),
         ("ok", None),
     ]
-    assert len(await owner_rows("SELECT 1 FROM marks WHERE course_id = :c", c=cs101)) == 5
+    assert len(await owner_rows("SELECT 1 FROM marks WHERE course_id = :c", c=cs101)) == 5 + 14
 
     # The nightly run carries on past failures and records them.
     fake.down = False
@@ -282,5 +296,45 @@ async def test_moodle_connection_sync_attendance_and_early_warnings(world: World
     assert (await admin.delete("/v1/integrations/moodle", headers=headers)).status_code == 204
     assert await owner_rows("SELECT 1 FROM moodle_connections") == []
     assert await owner_rows("SELECT 1 FROM moodle_course_links") == []
+    # ... and the last access read from Moodle (QA review): no "inactive" flag outlives the connection.
+    assert await owner_rows("SELECT 1 FROM lms_activity WHERE course_id = :c", c=cs101) == []
     for client in (admin, faculty):
         await client.aclose()
+
+
+# --- QA pass (phase 11): regression tests for the bugs it found (strict xfails until fixed; all fixed now) ---
+
+
+async def _connected_and_synced(world: World) -> tuple[dict[str, Any], str, httpx.AsyncClient, dict[str, str]]:
+    program = await program_with_marks(world)
+    cs101 = course(program, "CS101")["id"]
+    admin, headers = await signed_in(world, "a-admin")
+    await ok(await admin.put("/v1/integrations/moodle", json={"baseUrl": BASE, "token": TOKEN}, headers=headers))
+    await ok(await admin.put(f"/v1/courses/{cs101}/moodle", json={"shortName": "CS101-F25"}, headers=headers))
+    assert (await ok(await admin.post(f"/v1/courses/{cs101}/moodle/sync", headers=headers)))["status"] == "ok"
+    return program, cs101, admin, headers
+
+
+@needs_database
+async def test_disconnecting_moodle_clears_its_activity_signals(world: World, fake: FakeMoodle) -> None:
+    program, cs101, admin, headers = await _connected_and_synced(world)
+    base = f"/v1/programs/{program['id']}/early-warnings/lookup"
+    before = await ok(await admin.post(base, json={"studentId": "S02"}, headers=headers))
+    assert "inactive" in before["flags"]
+    assert (await admin.delete("/v1/integrations/moodle", headers=headers)).status_code == 204
+    assert await owner_rows("SELECT 1 FROM lms_activity WHERE course_id = :c", c=cs101) == []
+    after = await ok(await admin.post(base, json={"studentId": "S02"}, headers=headers))
+    assert "inactive" not in after["flags"]
+    await admin.aclose()
+
+
+@needs_database
+async def test_nightly_sync_skips_universities_without_the_outcomes_plan(world: World, fake: FakeMoodle) -> None:
+    _, cs101, admin, _ = await _connected_and_synced(world)
+    await world.set_plan("a", "basic")
+    before = len(await owner_rows("SELECT 1 FROM moodle_sync_runs WHERE course_id = :c", c=cs101))
+    fake.calls.clear()
+    await moodle.nightly()
+    after = len(await owner_rows("SELECT 1 FROM moodle_sync_runs WHERE course_id = :c", c=cs101))
+    assert after == before and "gradereport_user_get_grade_items" not in fake.calls
+    await admin.aclose()

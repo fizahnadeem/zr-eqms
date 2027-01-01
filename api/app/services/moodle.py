@@ -24,12 +24,14 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from sqlalchemy import delete, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import encryption
 from app.core.config import Settings, get_settings
 from app.core.errors import ApiError
 from app.core.outbound import MOODLE_MAX_BYTES, OutboundRefused, fetch_any_json
+from app.core.plans import Feature, has_feature
 from app.core.principal import Principal
 from app.db.session import system_session, tenant_session
 from app.models import AttendanceRecord, Clo, Course, LmsActivity, MoodleConnection, MoodleCourseLink, MoodleSyncRun
@@ -43,7 +45,14 @@ from app.schemas.moodle import (
     SyncRunOut,
 )
 from app.services import audit
-from app.services.marks import ParsedMark, editable_course, replace_marks, student_ref
+from app.services.marks import (
+    ParsedMark,
+    course_file_approved,
+    editable_course,
+    lock_course,
+    replace_marks,
+    student_ref,
+)
 
 ENDPOINT = "/webservice/rest/server.php"
 REQUIRED_FUNCTIONS = (
@@ -136,6 +145,9 @@ def _token(row: MoodleConnection, settings: Settings) -> str:
         return encryption.keyring(settings).decrypt(row.token_enc, "moodle", str(row.university_id))
     except encryption.EncryptionKeyMissing:
         raise ApiError(503, "encryption_key_missing") from None
+    except encryption.SecretUnreadable:
+        # Encrypted with a key that is no longer configured (or damaged): the admin saves the token again.
+        raise ApiError(409, "moodle_token_unreadable") from None
 
 
 async def connection(session: AsyncSession, university_id: uuid.UUID) -> Connection:
@@ -232,7 +244,13 @@ async def delete_connection(session: AsyncSession, admin: Principal) -> None:
     if row is None:
         return
     host = urlsplit(row.base_url).hostname or ""
+    # Every linked course's lock, in one order (no deadlock with a pull, which takes one): a pull that fetched
+    # before this finishes first, or finds no link and no connection (Emma, re-review).
+    for course_id in await session.scalars(select(MoodleCourseLink.course_id).order_by(MoodleCourseLink.course_id)):
+        await lock_course(session, course_id, check=False)
     await session.execute(delete(MoodleCourseLink))
+    # Last access read from Moodle goes with the connection, or "inactive" flags would stay with no way to refresh.
+    await session.execute(delete(LmsActivity))
     await session.delete(row)
     await session.flush()
     await audit.record(
@@ -285,6 +303,14 @@ async def course_status(session: AsyncSession, university_id: uuid.UUID, course_
     )
 
 
+LINK_UNIQUE = "uq_moodle_course_links_moodle_course"
+
+
+def already_linked(error: IntegrityError) -> bool:
+    """Only the one-course-per-Moodle-course constraint means "already linked"; any other violation is a bug."""
+    return getattr(getattr(error.orig, "diag", None), "constraint_name", None) == LINK_UNIQUE
+
+
 async def link_course(session: AsyncSession, editor: Principal, course_id: uuid.UUID, short_name: str) -> None:
     course = await session.get(Course, course_id)
     if course is None:
@@ -309,7 +335,13 @@ async def link_course(session: AsyncSession, editor: Principal, course_id: uuid.
     link.linked_by = editor.user_id
     link.linked_by_label = editor.name
     link.linked_at = datetime.now(UTC)
-    await session.flush()
+    try:
+        await session.flush()
+    except IntegrityError as error:
+        # One EQMS course per Moodle course (migration 0023): marks and activity would otherwise be pulled twice.
+        if not already_linked(error):
+            raise
+        raise ApiError(409, "moodle_course_already_linked") from None
     await audit.record(
         session,
         "moodleCourseLinked",
@@ -326,6 +358,9 @@ async def unlink_course(session: AsyncSession, editor: Principal, course_id: uui
     course = await session.get(Course, course_id)
     if course is None:  # another university's course is invisible here (RLS): the same 404 as an unknown one
         raise ApiError(404, "course_not_found")
+    # The course's lock, as disconnecting takes it: a pull that fetched before this finishes first, or finds no
+    # link once it holds the lock (Oscar M-1).
+    await lock_course(session, course_id, check=False)
     link = await session.get(MoodleCourseLink, course_id)
     if link is None:
         return
@@ -389,19 +424,39 @@ def _percent(value: Decimal) -> Decimal:
     return min(max(value, Decimal(0)), Decimal(100)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
+DEFAULT_STUDENT_ROLES = frozenset({"student"})
+
+
+def is_student(user: Any, student_roles: frozenset[str]) -> bool:
+    """Only enrolled users holding a student role count: teachers, assistants and managers are enrolled too, and
+    may have grades (for example a test attempt). Users without role information are not counted."""
+    if not isinstance(user, dict):
+        return False
+    roles = user.get("roles")
+    if not isinstance(roles, list):
+        return False
+    return any(isinstance(r, dict) and str(r.get("shortname") or "").lower() in student_roles for r in roles)
+
+
 def map_grades(
-    university_id: uuid.UUID, users: list[Any], usergrades: list[Any], clos: list[Clo], student_field: str
+    university_id: uuid.UUID,
+    users: list[Any],
+    usergrades: list[Any],
+    clos: list[Clo],
+    student_field: str,
+    student_roles: frozenset[str] = DEFAULT_STUDENT_ROLES,
 ) -> Mapped:
-    """Turns enrolled users and their grade items into marks; pure, so tests check it without Moodle."""
+    """Turns enrolled students and their grade items into marks; pure, so tests check it without Moodle. Grades of
+    users who are not students are ignored, and not counted as without a number."""
     clo_codes = {clo.code.upper(): clo.id for clo in clos}
     numbers: dict[int, str] = {}
     for user in users:
-        if isinstance(user, dict) and isinstance(user.get("id"), int):
+        if is_student(user, student_roles) and isinstance(user.get("id"), int):
             numbers[user["id"]] = str(user.get(student_field) or "").strip()[:64]
     mapped = Mapped()
     for entry in usergrades:
-        if not isinstance(entry, dict):
-            continue
+        if not isinstance(entry, dict) or entry.get("userid") not in numbers:
+            continue  # not an enrolled student
         number = numbers.get(entry.get("userid"), "")  # type: ignore[arg-type]
         if not number:
             mapped.without_number += 1
@@ -431,7 +486,10 @@ def map_grades(
     return mapped
 
 
-async def _pull(session: AsyncSession, university_id: uuid.UUID, course_id: uuid.UUID) -> tuple[Mapped, list[Any]]:
+async def _pull(
+    session: AsyncSession, university_id: uuid.UUID, course_id: uuid.UUID, grades_too: bool = True
+) -> tuple[Mapped, list[Any]]:
+    """Enrolled users (last access) and, unless grades_too is False, the grade report mapped to marks."""
     link = await session.get(MoodleCourseLink, course_id)
     if link is None:
         raise ApiError(409, "moodle_course_not_linked")
@@ -446,20 +504,25 @@ async def _pull(session: AsyncSession, university_id: uuid.UUID, course_id: uuid
         {
             **course_param,
             "options[0][name]": "userfields",
-            "options[0][value]": "id,username,idnumber,lastcourseaccess",
+            "options[0][value]": "id,username,idnumber,lastcourseaccess,roles",
         },
         settings,
     )
-    grades = await call(
-        conn.base_url, conn.token, "gradereport_user_get_grade_items", {**course_param, "userid": "0"}, settings
-    )
-    if not isinstance(users, list) or not isinstance(grades, dict):
+    if not isinstance(users, list):
         raise ApiError(502, "moodle_error", ["unexpected_answer"])
-    mapped = map_grades(university_id, users, grades.get("usergrades") or [], clos, conn.student_field)
+    roles = settings.moodle_student_role_set
+    mapped = Mapped()
+    if grades_too:
+        grades = await call(
+            conn.base_url, conn.token, "gradereport_user_get_grade_items", {**course_param, "userid": "0"}, settings
+        )
+        if not isinstance(grades, dict):
+            raise ApiError(502, "moodle_error", ["unexpected_answer"])
+        mapped = map_grades(university_id, users, grades.get("usergrades") or [], clos, conn.student_field, roles)
     activity = [
         (student_ref(university_id, str(user.get(conn.student_field)).strip()), user.get("lastcourseaccess"))
         for user in users
-        if isinstance(user, dict) and str(user.get(conn.student_field) or "").strip()
+        if is_student(user, roles) and str(user.get(conn.student_field) or "").strip()
     ]
     return mapped, activity
 
@@ -486,15 +549,18 @@ async def _record_run(
     actor: tuple[uuid.UUID | None, str],
     mapped: Mapped | None,
     error_code: str | None,
+    stored: tuple[int, int] = (0, 0),
 ) -> MoodleSyncRun:
+    """rows and students are what was stored (stored: replace_marks' answer), never what Moodle sent: a CSV mark
+    for the same student, assessment and CLO wins over Moodle's (Emma, re-review). Failed runs store nothing."""
     run = MoodleSyncRun(
         university_id=course.university_id,
         course_id=course.id,
         source=source,
         status="failed" if error_code else "ok",
         error_code=error_code,
-        rows=len(mapped.marks) if mapped and not error_code else 0,
-        students=mapped.students if mapped and not error_code else 0,
+        rows=0 if error_code else stored[0],
+        students=0 if error_code else stored[1],
         without_number=mapped.without_number if mapped else 0,
         skipped=mapped.skipped_list() if mapped else [],
         requested_by=actor[0],
@@ -533,6 +599,17 @@ async def _store_activity(session: AsyncSession, course: Course, activity: list[
     await session.flush()
 
 
+async def _still_linked(session: AsyncSession, university_id: uuid.UUID, course_id: uuid.UUID) -> bool:
+    fresh = {"populate_existing": True}
+    link = await session.scalar(
+        select(MoodleCourseLink).where(MoodleCourseLink.course_id == course_id).execution_options(**fresh)
+    )
+    conn = await session.scalar(
+        select(MoodleConnection).where(MoodleConnection.university_id == university_id).execution_options(**fresh)
+    )
+    return link is not None and conn is not None
+
+
 async def sync(
     session: AsyncSession,
     university_id: uuid.UUID,
@@ -543,13 +620,32 @@ async def sync(
 ) -> SyncRunOut:
     """Pulls grades and last access; marks are replaced only when the pull found some. A Moodle failure is raised;
     the caller records it with record_failure (the failed transaction cannot keep it)."""
-    course, _ = await editable_course(session, course_id)
-    mapped, activity = await _pull(session, university_id, course_id)
-    await _store_activity(session, course, activity, datetime.now(UTC).date())
-    if not mapped.marks:
-        return _run_out(await _record_run(session, course, source, (actor_id, actor_label), mapped, "no_marks"))
-    await replace_marks(session, course, mapped.marks, actor_id, actor_label, source=f"moodle-{source}")
-    return _run_out(await _record_run(session, course, source, (actor_id, actor_label), mapped, None))
+    course = await session.get(Course, course_id)
+    if course is None:
+        raise ApiError(404, "course_not_found")
+    # An approved file takes no Moodle marks: do not fetch them (last access is still read). The check is made
+    # again after the fetch, under the course's lock, for an approval made meanwhile.
+    approved_before = await course_file_approved(session, course_id)
+    mapped, activity = await _pull(session, university_id, course_id, grades_too=not approved_before)
+    actor = (actor_id, actor_label)
+    try:
+        # After the fetch, which may take seconds: hold the course (two pulls, or an approval, wait their turn).
+        await lock_course(session, course_id, check=False)
+        # A disconnect or unlink that committed during the fetch (it waited for this lock or finished before it):
+        # read the link and the connection again, past the session's cache, and write nothing (Oscar M-1).
+        if not await _still_linked(session, university_id, course_id):
+            return _run_out(await _record_run(session, course, source, actor, None, "moodle_course_not_linked"))
+        # Last access is refreshed even when the file is approved: it is not part of the approved figures, and an
+        # old reading would keep "inactive" flags up for good.
+        await _store_activity(session, course, activity, datetime.now(UTC).date())
+        if await course_file_approved(session, course_id):
+            return _run_out(await _record_run(session, course, source, actor, mapped, "course_file_locked"))
+        if not mapped.marks:
+            return _run_out(await _record_run(session, course, source, actor, mapped, "no_marks"))
+        stored = await replace_marks(session, course, mapped.marks, actor_id, actor_label, source=f"moodle-{source}")
+        return _run_out(await _record_run(session, course, source, actor, mapped, None, stored))
+    except IntegrityError:
+        raise ApiError(409, "sync_in_progress") from None
 
 
 RECORDED_FAILURES = ("moodle_unreachable", "moodle_error", "moodle_token_invalid", "moodle_access_denied")
@@ -616,8 +712,8 @@ async def import_xml(session: AsyncSession, editor: Principal, course_id: uuid.U
     mapped = parse_xml(text_value, editor.university_id, clos)
     if not mapped.marks:
         return _run_out(await _record_run(session, course, "xml", (editor.user_id, editor.name), mapped, "no_marks"))
-    await replace_marks(session, course, mapped.marks, editor.user_id, editor.name, source="moodle-xml")
-    return _run_out(await _record_run(session, course, "xml", (editor.user_id, editor.name), mapped, None))
+    stored = await replace_marks(session, course, mapped.marks, editor.user_id, editor.name, source="moodle-xml")
+    return _run_out(await _record_run(session, course, "xml", (editor.user_id, editor.name), mapped, None, stored))
 
 
 # --- Attendance (CSV: student_id, sessions, attended) ---
@@ -702,15 +798,24 @@ class NightlyRun:
     universities: int = 0
     courses: int = 0
     synced: int = 0
+    locked: int = 0  # the course file is approved: last access read, marks left alone
     failed: int = 0
     errors: dict[str, int] = field(default_factory=dict)
 
 
 async def nightly() -> NightlyRun:
-    """Every linked course of every connected university; one course failing never stops the others."""
+    """Every linked course of every connected, active university whose plan has the outcomes module (QA bug #8: a
+    university moved to a plan without it keeps its link and marks, but nothing is pulled; I-4: nor is a suspended
+    university or one whose access has ended); one course failing never stops the others."""
     run = NightlyRun()
     async with system_session() as session:
-        universities = [row[0] for row in await session.execute(text("SELECT id FROM universities"))]
+        rows = await session.execute(
+            text(
+                "SELECT id, plan FROM universities "
+                "WHERE status = 'active' AND (access_expires_at IS NULL OR access_expires_at > now())"
+            )
+        )
+        universities = [uid for uid, plan in rows if has_feature(plan, Feature.OUTCOMES)]
     for university_id in universities:
         async with tenant_session(university_id) as session:
             if await session.get(MoodleConnection, university_id) is None:
@@ -721,8 +826,11 @@ async def nightly() -> NightlyRun:
             run.courses += 1
             try:
                 async with tenant_session(university_id) as session:
-                    await sync(session, university_id, course_id, None, NIGHTLY_LABEL, source="nightly")
-                run.synced += 1
+                    result = await sync(session, university_id, course_id, None, NIGHTLY_LABEL, source="nightly")
+                if result.error_code == "course_file_locked":
+                    run.locked += 1
+                else:
+                    run.synced += 1
             except ApiError as error:
                 run.failed += 1
                 run.errors[error.code] = run.errors.get(error.code, 0) + 1

@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { useActionOwners } from '@/features/audits/use-audits'
-import { GOAL_STATUSES, type GoalInput, type GoalStatus, type GoalUpdate, type StrategicGoal } from '@/features/governance/strategy'
+import { GOAL_STATUSES, goalChanged, type GoalInput, type GoalStatus, type GoalUpdate, type StrategicGoal } from '@/features/governance/strategy'
 import { useI18n } from '@/lib/i18n/i18n-context'
 
 const OTHER = '__other__'
@@ -19,11 +19,14 @@ export function GoalFormDialog({
   goal,
   onAdd,
   onUpdate,
+  onStale,
   onOpenChange,
 }: {
   goal: StrategicGoal | null
   onAdd: (body: GoalInput) => Promise<StrategicGoal>
   onUpdate: (id: string, body: GoalUpdate) => Promise<StrategicGoal>
+  /** Reloads the goals after a refused stale save, so the other person's change shows. */
+  onStale: () => Promise<void>
   onOpenChange: (open: boolean) => void
 }) {
   const { dict, format } = useI18n()
@@ -50,14 +53,21 @@ export function GoalFormDialog({
     setBusy(true)
     try {
       if (goal) {
-        await onUpdate(goal.id, { ...body, status })
+        await onUpdate(goal.id, { ...body, status, updatedAt: goal.updatedAt })
         toast.success(format(form.saved, { code: goal.code }))
       } else {
         const added = await onAdd(body)
         toast.success(format(form.added, { code: added.code }))
       }
       onOpenChange(false)
-    } catch {
+    } catch (failure) {
+      if (goal && goalChanged(failure)) {
+        // Reopening shows the other person's change; saving over it would undo that change unseen.
+        toast.error(format(form.changedElsewhere, { code: goal.code }))
+        onOpenChange(false)
+        await onStale()
+        return
+      }
       setError(form.failed)
       setBusy(false)
     }

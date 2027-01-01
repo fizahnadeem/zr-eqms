@@ -45,6 +45,7 @@ from app.schemas.outcomes import (
 )
 from app.services import attainment, audit
 from app.services.course_files import CHECKLIST
+from app.services.marks import lock_course
 from app.services.scope import Scope
 
 
@@ -335,6 +336,9 @@ async def set_mapping(
     course = await session.get(Course, clo.course_id) if clo else None
     if clo is None or plo is None or course is None or course.program_id != plo.program_id:
         raise ApiError(404, "outcome_not_found")
+    # As edit_clo: the mapping is part of the approved figures. Checked under the course lock that approval takes,
+    # so an approval at the same moment goes first or after (Emma, re-review).
+    await lock_course(session, course.id)
     link = (
         await session.execute(select(CloPloLink).where(CloPloLink.clo_id == clo_id, CloPloLink.plo_id == plo_id))
     ).scalar_one_or_none()
@@ -415,11 +419,7 @@ async def edit_clo(session: AsyncSession, editor: Principal, clo_id: uuid.UUID, 
     course = await session.get(Course, clo.course_id) if clo else None
     if clo is None or course is None:
         raise ApiError(404, "outcome_not_found")
-    status = (
-        await session.execute(select(CourseFile.report_status).where(CourseFile.course_id == course.id))
-    ).scalar_one_or_none()
-    if status == "approved":
-        raise ApiError(409, "course_file_locked")
+    await lock_course(session, course.id)  # 409 course_file_locked, checked under the lock approval takes
     await _edit(session, editor, clo, "clo", f"{course.code} {course.term} {clo.code}", body)
     return course.program_id
 

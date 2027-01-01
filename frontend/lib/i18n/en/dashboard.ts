@@ -68,6 +68,9 @@ export const enDashboard = {
     digestNote: 'An AI suggestion written only from the lines above. Check it against the records; nothing is saved.',
     digestRejected: 'The AI digest used a number that is not in your records, so it is not shown. Try again or read the lines above.',
     digestFailed: 'The AI digest could not be written right now. The lines above are still current.',
+    digestRateLimited: 'AI digests have been asked for many times this hour.',
+    digestLater: 'Try again later; the lines above are still current.',
+    digestTooLarge: 'There are too many signals to write one digest from (the assistant reads 4,000 characters at most). Read the lines above instead.',
     close: 'Close',
   },
   myKpis: {

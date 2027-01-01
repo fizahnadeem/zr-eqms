@@ -7,6 +7,7 @@
 set -euo pipefail
 VM_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HISTORY="$VM_DIR/.release-history"
+bash "$VM_DIR/scripts/require-bind.sh" "$VM_DIR"
 [[ -s "$HISTORY" ]] || { echo "no release history in $HISTORY" >&2; exit 1; }
 read -r _ previous released backup_file < <(tail -n1 "$HISTORY")
 echo "rolling back from $released to $previous"

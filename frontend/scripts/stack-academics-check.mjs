@@ -1,8 +1,9 @@
 // Phase 10 stack check (ACD-1, academics), through the screens of a running stack (outbox notifier). A check
 // programme (a copy of samples/outcomes/program.json under its own code) gets both sample marks files. Faculty,
 // linked to CS101 as its instructor, read the curriculum without change buttons (phase 11 role scoping), add a
-// question on their course and fill in their profile; the QA Director drafts, submits and approves a version step by
-// step, reviews and approves the question, writes a rubric, sees the early warnings computed from
+// question on their course and fill in their profile; the QA Director drafts and submits a version but may not
+// approve it (separation of duties), three other QA Directors (Stack Approver One to Three) approve one step each,
+// and the QA Director reviews and approves the question, writes a rubric, sees the early warnings computed from
 // the marks (hand-checked against the sample: 5 of 6 students flagged), checks one student by ID and sets a
 // workload limit. Faculty cannot see early warnings. Run from frontend/: node scripts/stack-academics-check.mjs.
 // The check programme (with everything under it) and the faculty profile are deleted at the end.
@@ -18,6 +19,13 @@ const CODE = `CHK${Date.now().toString(36).toUpperCase()}`
 const NAME = `Academics check ${CODE}`
 const FACULTY = 'stack.faculty@example.edu'
 const QA = 'stack.qa@example.edu'
+// Curriculum chains need three approvers who are not the author, one step each (QA review). Synthetic accounts,
+// added once with app.cli add-user as QA Directors (deploy/vm/README.md, "Stack check accounts").
+const APPROVERS = [
+  ['stack.approver1@example.edu', 'Stack Approver One'],
+  ['stack.approver2@example.edu', 'Stack Approver Two'],
+  ['stack.approver3@example.edu', 'Stack Approver Three'],
+]
 const QUESTION = `Check question ${CODE}: compare two sorting methods for nearly sorted data.`
 const step = (m) => console.log('ok -', m)
 const fail = (m) => {
@@ -86,6 +94,12 @@ async function openAcademics(page) {
   await picker.or(page.getByText(NAME, { exact: true })).first().waitFor()
   if (await picker.count()) await picker.selectOption({ label: NAME })
   await page.getByText('No curriculum versions for this programme yet.').or(page.getByRole('heading', { name: /^Version 2026/ })).waitFor()
+}
+
+for (const [email] of APPROVERS) {
+  if (psql(`SELECT count(*) FROM users WHERE email = '${email}' AND role = 'qaDirector' AND status <> 'suspended'`) !== '1') {
+    fail(`${email} is missing or not a QA Director: add the stack check accounts (deploy/vm/README.md)`)
+  }
 }
 
 const browser = await chromium.launch()
@@ -177,16 +191,41 @@ await stale.close()
 // otherwise refresh it after one refused attempt, which the browser logs as a console error).
 await openAcademics(page)
 step('a stale second tab submitting again is told someone else changed it and shows the submitted version')
-for (const name of ['Department board', 'Faculty board']) {
-  await page.getByRole('button', { name: `Approve: ${name}` }).click()
-  await page.getByText(`${name} approved.`).waitFor()
+// Separation of duties (QA review): the author never approves a step, and one person approves one step only.
+// Checked over the API: a refused click would log a 409 in the browser console, which this check counts as an error.
+async function approveStep(who) {
+  const token = (await (await who.page.request.post(`${BASE}/api/v1/auth/csrf`)).json()).csrfToken
+  const listed = await (await who.page.request.get(`${BASE}/api/v1/programs/${detail.id}/curriculum`)).json()
+  const id = listed.find((v) => v.version === '2026').id
+  return who.page.request.post(`${BASE}/api/v1/curriculum/${id}/approve-step`, { data: {}, headers: { 'x-csrf-token': token } })
 }
-await page.getByRole('button', { name: 'Approve: Academic council' }).click()
-await page.getByText('Version 2026 approved.').waitFor()
-const version = page.getByRole('article').filter({ has: page.getByRole('heading', { name: /^Version 2026/ }) })
+const own = await approveStep(qa)
+if (own.status() !== 409 || (await own.json()).error !== 'own_curriculum') fail(`author approved a step: ${own.status()}`)
+step('the author cannot approve a step of their own version (409 own_curriculum)')
+const approvers = []
+const steps = ['Department board', 'Faculty board', 'Academic council']
+for (const [index, [email]] of APPROVERS.entries()) {
+  const approver = await signIn(browser, email)
+  approvers.push(approver)
+  await openAcademics(approver.page)
+  await approver.page.getByRole('button', { name: `Approve: ${steps[index]}` }).click()
+  await approver.page.getByText(index < 2 ? `${steps[index]} approved.` : 'Version 2026 approved.').waitFor()
+  if (index === 0) {
+    const again = await approveStep(approver)
+    if (again.status() !== 409 || (await again.json()).error !== 'already_decided') fail(`one person approved two steps: ${again.status()}`)
+    step('the first approver cannot approve the next step as well (409 already_decided)')
+  }
+}
+const last = approvers.at(-1).page
+const version = last.getByRole('article').filter({ has: last.getByRole('heading', { name: /^Version 2026/ }) })
 await version.getByText('In force', { exact: true }).waitFor()
-if ((await version.getByText(/^Approved by Stack QA on/).count()) !== 3) fail('steps do not name their approver')
-step('QA Director approved the three steps in order; version 2026 is approved and in force')
+for (const [, name] of APPROVERS) {
+  if ((await version.getByText(new RegExp(`^Approved by ${name} on`)).count()) !== 1) fail(`no step names ${name}`)
+}
+if (await version.getByText(/^Approved by Stack QA on/).count()) fail('a step names the author as its approver')
+await Promise.all(approvers.map((a) => a.page.context().close()))
+await openAcademics(page)
+step('three different QA Directors approved one step each, in order; version 2026 is approved and in force')
 
 await page.getByRole('tab', { name: 'Question bank' }).click()
 const qrow = page.getByRole('row').filter({ hasText: QUESTION })
@@ -289,7 +328,7 @@ if (audit.split(',').length !== 10) fail(`audit: ${audit}`)
 if (psql(`SELECT count(*) FROM audit_log WHERE details::text LIKE '%${CODE}: compare%'`) !== '0') fail('question text in the audit log')
 step('audit log records all ten academics actions, without the question text')
 
-const errors = [...qa.errors, ...faculty.errors]
+const errors = [...qa.errors, ...faculty.errors, ...approvers.flatMap((a) => a.errors)]
 if (errors.length) fail(`page errors: ${errors.join(' | ')}`)
 await browser.close()
 cleanup()

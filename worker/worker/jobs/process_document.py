@@ -24,7 +24,7 @@ ANALYSE_JOB = "analyse_document"
 AI_PLANS = ("pro", "enterprise")
 
 
-def _process(path: Path) -> tuple[Prepared, int | None, bool]:
+def _process(path: Path) -> tuple[Prepared, int | None, bool, int]:
     try:
         size = path.stat().st_size
     except FileNotFoundError:
@@ -34,7 +34,8 @@ def _process(path: Path) -> tuple[Prepared, int | None, bool]:
     kind, pages = extract_pages(path.read_bytes())
     # Page counts mean something for PDFs and scans; Word files have no pages and sheets are not pages.
     page_count = len(pages) if kind in ("pdf", "jpeg", "png", "tiff") else None
-    return prepare(pages), page_count, any(page.ocr for page in pages)
+    skipped = sum(page.ocr_skipped for page in pages)
+    return prepare(pages), page_count, any(page.ocr for page in pages), skipped
 
 
 async def _set_status(ctx: JobContext, version_id: uuid.UUID, status: str, error_code: str | None = None) -> None:
@@ -61,7 +62,9 @@ async def run(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
     await _set_status(ctx, version_id, "processing")
     try:
         # Parsing and OCR are blocking and CPU-bound: run them off the event loop.
-        prepared, page_count, scanned = await asyncio.to_thread(_process, ctx.files_root / row["storage_key"])
+        prepared, page_count, scanned, ocr_skipped = await asyncio.to_thread(
+            _process, ctx.files_root / row["storage_key"]
+        )
         if not prepared.chunks:
             raise ParseError("no_text_found")
     except ParseError as error:
@@ -85,7 +88,7 @@ async def run(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
             )
         await ctx.conn.execute(
             "UPDATE document_versions SET status = 'ready', error_code = NULL, language = %s, scanned = %s, "
-            "page_count = %s, char_count = %s, redaction_count = %s, processed_at = now(), "
+            "page_count = %s, char_count = %s, redaction_count = %s, ocr_skipped_pages = %s, processed_at = now(), "
             "analysis_status = %s, analysis_error = NULL WHERE id = %s",
             (
                 prepared.language,
@@ -93,6 +96,7 @@ async def run(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
                 page_count,
                 prepared.char_count,
                 prepared.redactions,
+                ocr_skipped,
                 "queued" if ai else None,
                 version_id,
             ),
@@ -110,4 +114,5 @@ async def run(ctx: JobContext, payload: dict[str, Any]) -> dict[str, Any]:
         "scanned": scanned,
         "language": prepared.language,
         "redactions": prepared.redactions,
+        "ocr_skipped_pages": ocr_skipped,
     }

@@ -32,7 +32,7 @@ Collects feedback from students, alumni, employers and faculty in English, Arabi
    - **Raise a finding** (Edit right) opens a finding with this survey as its source.
 
 ## Privacy
-A response stores the survey, the language, the answers and the time. It stores no name, email, IP address or session. The public routes are rate limited to 30 responses per client address per 15 minutes; the address is held in memory only. The public path learns the university from the token through the `survey_university()` database function, which ignores drafts. After that it reads and writes under row-level security like any other request.
+A response stores the survey, the language, the answers and the time. It stores no name, email, IP address or session. The public routes are rate limited to 30 responses per client address per 15 minutes; the address is held in memory only. The address reaches the API from both the server-rendered link page and the browser proxy (`lib/api/forwarding.ts`, security review M1). A refused answer (429) tells the respondent to try again in a few minutes (`busy` in en, ar and ur), and a 429 on the link itself shows the shared "Too many requests" page instead of "not found". The public path learns the university from the token through the `survey_university()` database function, which ignores drafts. After that it reads and writes under row-level security like any other request.
 
 ## Frontend
 - Routes: `app/(app)/surveys/page.tsx` → `features/surveys/components/surveys-view.tsx`; `app/respond/[token]/page.tsx` (server-rendered, `noindex`)
@@ -58,7 +58,7 @@ A response stores the survey, the language, the answers and the time. It stores 
   - draft-only edits and status transitions
   - tenant isolation
 - Frontend unit: `frontend/tests/unit/quality.spec.ts` (options parsing, round trip, builder problems)
-- End to end: `frontend/tests/e2e/quality.spec.ts` (signed out; unknown links not found)
+- End to end: `frontend/tests/e2e/quality.spec.ts` (signed out; unknown links not found); `frontend/tests/e2e/public-rate-limit.spec.ts` (the respondent's address forwarded, a busy link, a 429 answer)
 - Live stack: `frontend/scripts/stack-loop-check.mjs` builds a survey in three languages, opens it, answers it in Urdu at 360 px, reads the results, closes it and checks the stored columns.
 
 ## Known limits and next steps
