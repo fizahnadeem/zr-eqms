@@ -29,6 +29,13 @@ class VerdictOut(CamelModel):
     passages: int
     provider: str
     model: str
+    # Why the quote check held the verdict back: quote_not_found, quote_too_short, quote_no_content,
+    # instruction_like (the passage gives orders to a model). Empty when it passed.
+    flags: list[str] = Field(default_factory=list)
+    # Evidence chunks with vectors, and still waiting for one, when the verdict was made. Pending chunks could not
+    # be retrieved, so a verdict with pending chunks may have missed evidence (AI review M5).
+    chunks_embedded: int = 0
+    chunks_pending: int = 0
     created_at: datetime
 
 

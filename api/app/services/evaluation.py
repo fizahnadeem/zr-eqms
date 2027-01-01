@@ -147,6 +147,9 @@ async def _verdict_out(session: AsyncSession, verdict: Verdict) -> VerdictOut:
         passages=verdict.passages,
         provider=verdict.provider,
         model=verdict.model,
+        flags=list(verdict.flags or []),
+        chunks_embedded=verdict.chunks_embedded or 0,
+        chunks_pending=verdict.chunks_pending or 0,
         created_at=verdict.created_at,
     )
 

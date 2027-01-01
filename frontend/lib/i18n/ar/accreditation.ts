@@ -49,6 +49,8 @@ export const arAccreditation: typeof enAccreditation = {
     historyEntry: '{decision} بواسطة {reviewer} ({role}) في {date}',
     aiWas: 'حكم الذكاء الاصطناعي حينها: {status}',
     modelInfo: 'قُرئت {passages} مقاطع · {model}',
+    pendingChunks: 'كانت {pending} من {total} مقاطع الأدلة قيد الفهرسة، لذا قد يكون هذا الحكم قد أغفل أدلة. أعد التقييم لاحقاً.',
+    instructionLike: 'يتضمن المقطع المقتبس تعليمات موجهة إلى الذكاء الاصطناعي، لذا لا يحمل علامة التحقق. اقرأ الدليل بنفسك.',
     outdated: 'وصل حكم أحدث من الذكاء الاصطناعي. اقرأه ثم قرر من جديد.',
     saveFailed: 'لم يُحفظ القرار. حاول مرة أخرى.',
     noVerdict: 'لا يوجد حكم من الذكاء الاصطناعي لقبوله أو رفضه بعد.',

@@ -29,6 +29,8 @@ from worker.llm.provider import EmbedKind, EmbedResult, LlmRequest, LlmResult, O
 BASE_URL = "https://api.groq.com/openai/v1/chat/completions"
 MAX_OUTPUT_TOKENS = 8192
 MAX_WAIT_SECONDS = 90.0  # longest rest for a rate-limited key before the call gives up as retryable
+MIN_REST_SECONDS = 1.0  # a 429 with "retry-after: 0" still rests the key (AI review L1)
+MAX_RATE_LIMITED = 8  # 429s one call may meet before it gives up as retryable (L1)
 USER_AGENT = "eqms-worker"
 
 
@@ -146,7 +148,7 @@ def _retry_after(headers: Any) -> float:
     return 10.0
 
 
-def _post(url: str, key: str, body: bytes, timeout: float) -> tuple[int, dict[str, Any], Any]:
+def _post(url: str, key: str, body: bytes, timeout: float) -> tuple[int, dict[str, Any] | None, Any]:
     request = urllib.request.Request(  # noqa: S310 (fixed https URL)
         url,
         data=body,
@@ -160,7 +162,12 @@ def _post(url: str, key: str, body: bytes, timeout: float) -> tuple[int, dict[st
     )
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 (fixed https URL)
-            return response.status, json.loads(response.read()), response.headers
+            raw = response.read()
+            try:
+                return response.status, json.loads(raw), response.headers
+            except ValueError:
+                # A proxy or portal answering 200 with HTML (AI review L2): the caller reports invalid_output.
+                return response.status, None, response.headers
     except urllib.error.HTTPError as error:
         try:
             payload = json.loads(error.read() or b"{}")
@@ -213,6 +220,7 @@ class GroqProvider:
     async def _call(self, body: bytes) -> dict[str, Any]:
         """One completion, across keys and rate limits. Raises ProviderError with a short code."""
         errors = 0
+        rate_limited = 0
         waited = 0.0
         while True:
             code = ""
@@ -233,17 +241,18 @@ class GroqProvider:
                 except OSError:
                     status, payload, headers = 0, {}, {}
                     code = "provider_network"
-            if status == 200:
-                if not isinstance(payload, dict):
-                    raise ProviderError("invalid_output", retryable=True)
+            if status == 200 and isinstance(payload, dict):
                 return payload
             if status == 429:
-                self._keys.rest(index, min(_retry_after(headers), MAX_WAIT_SECONDS))
+                rate_limited += 1
+                if rate_limited >= MAX_RATE_LIMITED:
+                    raise ProviderError("provider_429", retryable=True)
+                self._keys.rest(index, min(max(_retry_after(headers), MIN_REST_SECONDS), MAX_WAIT_SECONDS))
                 continue
             if status in (401, 403):
                 raise ProviderError("provider_credentials", retryable=False)
             error_code = str((payload.get("error") or {}).get("code") or "") if isinstance(payload, dict) else ""
-            if status == 400 and error_code == "json_validate_failed":
+            if status == 200 or (status == 400 and error_code == "json_validate_failed"):
                 code = "invalid_output"
             elif status == 413:
                 raise ProviderError("provider_413", retryable=False)
@@ -262,7 +271,13 @@ class GroqProvider:
         started = time.perf_counter()
         budget, input_tokens, output_tokens = max(request.max_output_tokens, 1024), 0, 0
         for attempt in (1, 2):
-            payload = await self._call(self._body(model, request, budget))
+            try:
+                payload = await self._call(self._body(model, request, budget))
+            except ProviderError as error:
+                # The truncated first attempt was billed: keep its tokens on the error (AI review L3).
+                error.input_tokens += input_tokens
+                error.output_tokens += output_tokens
+                raise
             usage = payload.get("usage") or {}
             input_tokens += int(usage.get("prompt_tokens") or 0)
             output_tokens += int(usage.get("completion_tokens") or 0)

@@ -108,7 +108,15 @@ class GeminiProvider:
         started = time.perf_counter()
         budget, input_tokens, output_tokens = request.max_output_tokens, 0, 0
         for attempt in (1, 2):
-            response = await with_retries(partial(self._generate_once, model, request, budget), attempts=self._attempts)
+            try:
+                response = await with_retries(
+                    partial(self._generate_once, model, request, budget), attempts=self._attempts
+                )
+            except ProviderError as error:
+                # The truncated first attempt was billed: keep its tokens on the error (AI review L3).
+                error.input_tokens += input_tokens
+                error.output_tokens += output_tokens
+                raise
             usage = response.usage_metadata
             input_tokens += int(getattr(usage, "prompt_token_count", 0) or 0)
             output_tokens += int(getattr(usage, "candidates_token_count", 0) or 0)
