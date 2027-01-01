@@ -18,7 +18,7 @@ import io
 import math
 import zipfile
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, NamedTuple
 from xml.etree import ElementTree
 
 import pypdfium2 as pdfium
@@ -43,6 +43,10 @@ SCAN_COVERAGE = 0.6
 # A slide deck with a picture behind every title looks the same, so it must never fail on the scan limit.
 MAX_TYPED_ON_SCAN_CHARS = 200
 MAX_TYPED_ON_SCAN_OCR = 20
+# One image over this share of the page under nothing but small type (a Bates number, a stamp, "page x of N") is
+# a scan: it is OCR'd and counts against MAX_OCR_PAGES. Slide titles are larger than STAMP_MAX_FONT_SIZE points.
+STAMP_SCAN_COVERAGE = 0.9
+STAMP_MAX_FONT_SIZE = 12.0
 # Text smaller than this (points) or this close to white is taken as hidden.
 MIN_VISIBLE_FONT_SIZE = 1.0
 NEAR_WHITE = 250
@@ -55,6 +59,22 @@ class Page:
     number: int | None  # 1-based page (PDF, image frame) or sheet; None when the format has no pages (DOCX)
     text: str
     ocr: bool
+    # A typed-on-picture page left with its text layer alone because the best-effort OCR budget was spent: the
+    # picture may hold text nobody read. Summed into document_versions.ocr_skipped_pages.
+    ocr_skipped: bool = False
+
+
+class _Images(NamedTuple):
+    coverage: float  # summed share of the page under images
+    covering: Any | None  # the single image covering most of the page, if any
+    covering_share: float  # its share of the page
+    boxes: list[tuple[float, float, float, float]]  # every image's bounds (left, bottom, right, top)
+
+
+class _Layer(NamedTuple):
+    text: str
+    ocr_layer: bool  # an invisible OCR layer over the images was kept
+    max_font: float  # largest visible font size on the page, in points
 
 
 def extract_pages(data: bytes) -> tuple[FileKind, list[Page]]:
@@ -88,29 +108,31 @@ def _pdf(data: bytes) -> list[Page]:
         for index in range(len(pdf)):
             page = pdf[index]
             try:
-                coverage, covering = _image_coverage(page)
-                scan = coverage >= SCAN_COVERAGE
-                text, ocr_layer = _visible_text(page, scan=scan)
-                visible = text.strip()
-                if len(visible) < MIN_TEXT_LAYER_CHARS:
-                    # A scan, or a page with (almost) no text: OCR it, within the scanned-page limit.
+                images = _image_coverage(page)
+                scan = images.coverage >= SCAN_COVERAGE
+                layer = _visible_text(page, scan=scan, image_boxes=images.boxes)
+                visible = layer.text.strip()
+                typed_on_picture = scan and not layer.ocr_layer and len(visible) < MAX_TYPED_ON_SCAN_CHARS
+                stamped_scan = (
+                    typed_on_picture
+                    and images.covering_share >= STAMP_SCAN_COVERAGE
+                    and layer.max_font <= STAMP_MAX_FONT_SIZE
+                )
+                if len(visible) < MIN_TEXT_LAYER_CHARS or stamped_scan:
+                    # A scan (bare, or with a stamp or Bates number typed on it), or a page with (almost) no
+                    # text: OCR it, within the scanned-page limit.
                     ocr_pages += 1
                     if ocr_pages > MAX_OCR_PAGES:
                         raise ParseError("too_many_scanned_pages")
-                    scanned = ocr.ocr_image(_scan_image(page, covering))
+                    scanned = ocr.ocr_image(_scan_image(page, images.covering))
                     pages.append(Page(index + 1, f"{visible}\n{scanned}" if visible else scanned, ocr=True))
-                elif (
-                    scan
-                    and not ocr_layer
-                    and len(visible) < MAX_TYPED_ON_SCAN_CHARS
-                    and typed_ocr < MAX_TYPED_ON_SCAN_OCR
-                ):
-                    # A short typed line over a picture: a stamp on a scan, or a slide title. Best effort.
+                elif typed_on_picture and typed_ocr < MAX_TYPED_ON_SCAN_OCR:
+                    # A short typed line over a picture, such as a slide title. Best effort.
                     typed_ocr += 1
-                    scanned = ocr.ocr_image(_scan_image(page, covering))
+                    scanned = ocr.ocr_image(_scan_image(page, images.covering))
                     pages.append(Page(index + 1, f"{visible}\n{scanned}", ocr=True))
                 else:
-                    pages.append(Page(index + 1, text, ocr=False))
+                    pages.append(Page(index + 1, layer.text, ocr=False, ocr_skipped=typed_on_picture))
             finally:
                 page.close()
         return pages
@@ -118,37 +140,51 @@ def _pdf(data: bytes) -> list[Page]:
         pdf.close()
 
 
-def _image_coverage(page: pdfium.PdfPage) -> tuple[float, Any | None]:
-    """The share of the page covered by images (summed, so a scan stored in tiles or MRC layers counts), and the
-    single image covering most of the page when there is one (OCR'd at its own resolution)."""
+def _image_coverage(page: pdfium.PdfPage) -> _Images:
+    """The share of the page covered by images (summed, so a scan stored in tiles or MRC layers counts), the
+    single image covering most of the page when there is one (OCR'd at its own resolution), and every image's
+    bounds."""
     width, height = page.get_size()
     area = max(width * height, 1.0)
-    covered, covering = 0.0, None
+    covered, covering, share = 0.0, None, 0.0
+    boxes: list[tuple[float, float, float, float]] = []
     for obj in page.get_objects(filter=(pdfium_c.FPDF_PAGEOBJ_IMAGE,), max_depth=2):
         left, bottom, right, top = obj.get_bounds()
+        boxes.append((left, bottom, right, top))
         part = max(0.0, min(right, width) - max(left, 0.0)) * max(0.0, min(top, height) - max(bottom, 0.0))
         covered += part
         if covering is None and part >= SCAN_COVERAGE * area:
-            covering = obj
-    return min(covered / area, 1.0), covering
+            covering, share = obj, part / area
+    return _Images(min(covered / area, 1.0), covering, share, boxes)
+
+
+def _over_images(obj: Any, boxes: list[tuple[float, float, float, float]]) -> bool:
+    """Whether a text object's centre lies on one of the page's images."""
+    left, bottom, right, top = obj.get_bounds()
+    x, y = (left + right) / 2, (bottom + top) / 2
+    return any(b_left <= x <= b_right and b_bottom <= y <= b_top for b_left, b_bottom, b_right, b_top in boxes)
 
 
 def _address(handle: Any) -> int:
     return int(ctypes.cast(handle, ctypes.c_void_p).value or 0)
 
 
-def _hidden_text_objects(page: pdfium.PdfPage, *, scan: bool) -> tuple[set[int], bool]:
-    """Addresses of text objects a reader cannot see, and whether the page carries an invisible OCR layer over
-    a scan (kept: it is the text of the image the reader does see)."""
+def _hidden_text_objects(
+    page: pdfium.PdfPage, *, scan: bool, image_boxes: list[tuple[float, float, float, float]]
+) -> tuple[set[int], bool, float]:
+    """Addresses of text objects a reader cannot see; whether the page carries an invisible OCR layer over a
+    scan (kept where it lies on the images: it is the text of the picture the reader does see; invisible text
+    anywhere else is hidden); and the largest font size, in points, among the visible objects."""
     hidden: set[int] = set()
     white: list[Any] = []
+    fonts: dict[int, float] = {}
     ocr_layer = False
     r, g, b, a = (ctypes.c_uint() for _ in range(4))
     size = ctypes.c_float()
     for obj in page.get_objects(filter=(pdfium_c.FPDF_PAGEOBJ_TEXT,)):
         raw = obj.raw
         if pdfium_c.FPDFTextObj_GetTextRenderMode(raw) == pdfium_c.FPDF_TEXTRENDERMODE_INVISIBLE:
-            if scan:
+            if scan and _over_images(obj, image_boxes):
                 ocr_layer = True
             else:
                 hidden.add(_address(raw))
@@ -165,19 +201,23 @@ def _hidden_text_objects(page: pdfium.PdfPage, *, scan: bool) -> tuple[set[int],
         matrix = obj.get_matrix()
         scale = math.sqrt(abs(matrix.a * matrix.d - matrix.b * matrix.c)) or 1.0
         _, bottom, _, top = obj.get_bounds()
-        tiny_font = pdfium_c.FPDFTextObj_GetFontSize(raw, size) and size.value * scale < MIN_VISIBLE_FONT_SIZE
-        if tiny_font or 0 < top - bottom < MIN_VISIBLE_FONT_SIZE:
+        font = size.value * scale if pdfium_c.FPDFTextObj_GetFontSize(raw, size) else top - bottom
+        if font < MIN_VISIBLE_FONT_SIZE or 0 < top - bottom < MIN_VISIBLE_FONT_SIZE:
             hidden.add(_address(raw))
+        else:
+            fonts[_address(raw)] = font
     if white:
         hidden.update(_address(obj.raw) for obj in _on_white(page, white))
-    return hidden, ocr_layer
+    return hidden, ocr_layer, max((font for key, font in fonts.items() if key not in hidden), default=0.0)
 
 
 def _on_white(page: pdfium.PdfPage, objects: list[Any]) -> list[Any]:
     """The white text objects drawn on a near-white part of the page (hidden); white text on a dark cell or a
-    photo is a header or a cover title and stays. The page is rendered once, at 1 pixel per point."""
-    _, height = page.get_size()
-    bitmap = page.render(scale=1, grayscale=True)
+    photo is a header or a cover title and stays. The page is rendered once, at 1 pixel per point at most and
+    within MAX_RENDER_PIXELS (a huge page box would otherwise allocate gigabytes)."""
+    width, height = page.get_size()
+    scale = min(1.0, math.sqrt(MAX_RENDER_PIXELS / max(width * height, 1.0)))
+    bitmap = page.render(scale=scale, grayscale=True)
     try:
         image = bitmap.to_pil().convert("L")
     finally:
@@ -186,10 +226,10 @@ def _on_white(page: pdfium.PdfPage, objects: list[Any]) -> list[Any]:
     for obj in objects:
         left, bottom, right, top = obj.get_bounds()
         box = (
-            max(int(left), 0),
-            max(int(height - top), 0),
-            min(math.ceil(right), image.width),
-            min(math.ceil(height - bottom), image.height),
+            max(int(left * scale), 0),
+            max(int((height - top) * scale), 0),
+            min(math.ceil(right * scale), image.width),
+            min(math.ceil((height - bottom) * scale), image.height),
         )
         if box[2] <= box[0] or box[3] <= box[1]:
             hidden.append(obj)
@@ -206,20 +246,21 @@ def _decode(codes: list[int]) -> str:
     return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", errors="replace")
 
 
-def _visible_text(page: pdfium.PdfPage, *, scan: bool) -> tuple[str, bool]:
-    """The page's text layer without hidden text, and whether it was an OCR layer over a scan."""
-    hidden, ocr_layer = _hidden_text_objects(page, scan=scan)
+def _visible_text(page: pdfium.PdfPage, *, scan: bool, image_boxes: list[tuple[float, float, float, float]]) -> _Layer:
+    """The page's text layer without hidden text, whether it holds an OCR layer over a scan, and its largest
+    visible font size."""
+    hidden, ocr_layer, max_font = _hidden_text_objects(page, scan=scan, image_boxes=image_boxes)
     textpage = page.get_textpage()
     try:
         if not hidden:
-            return textpage.get_text_bounded(), ocr_layer
+            return _Layer(textpage.get_text_bounded(), ocr_layer, max_font)
         codes: list[int] = []
         for index in range(pdfium_c.FPDFText_CountChars(textpage.raw)):
             owner = pdfium_c.FPDFText_GetTextObject(textpage.raw, index)
             if owner and _address(owner) in hidden:
                 continue
             codes.append(int(pdfium_c.FPDFText_GetUnicode(textpage.raw, index)))
-        return _decode(codes), ocr_layer
+        return _Layer(_decode(codes), ocr_layer, max_font)
     finally:
         textpage.close()
 

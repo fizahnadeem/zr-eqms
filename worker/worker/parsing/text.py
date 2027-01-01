@@ -10,6 +10,7 @@ recall and the limits are in docs/evaluation/redaction.md.
 
 import re
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
 
@@ -37,7 +38,22 @@ _ID_WORDS = (
     r"(?:\b(?:id|iqama|national\s+id|civil\s+id|identity|cnic|passport)\b"
     r"|هوية|الهوية|إقامة|الإقامة|اقامة|السجل\s+المدني|رقم)"
 )
-_IDENTIFIERS: tuple[tuple[re.Pattern[str], str], ...] = (
+
+
+def _luhn_id(match: re.Match[str]) -> str:
+    """A grouped number with no ID word nearby counts as a Saudi ID only when its check digit is valid (the ID
+    uses the Luhn scheme), so amounts and references with the same shape stay (review round 3)."""
+    digits = [unicodedata.digit(char) for char in match.group(0) if char.isdigit()]
+    total = 0
+    for position, digit in enumerate(reversed(digits)):
+        if position % 2:
+            digit *= 2
+            digit -= 9 if digit > 9 else 0
+        total += digit
+    return "[id-number]" if total % 10 == 0 else match.group(0)
+
+
+_IDENTIFIERS: tuple[tuple[re.Pattern[str], str | Callable[[re.Match[str]], str]], ...] = (
     (re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), "[email]"),
     (re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,4})?\b"), "[account]"),  # IBAN
     (re.compile(r"\b784-?\d{4}-?\d{7}-?\d\b"), "[id-number]"),  # Emirates ID
@@ -56,8 +72,8 @@ _IDENTIFIERS: tuple[tuple[re.Pattern[str], str], ...] = (
     # Space-separated groups only after an ID word: "ID 1023 456 789", "رقم الهوية" + digits.
     (
         re.compile(
-            rf"(?P<ctx>{_ID_WORDS}[^\d\n]{{0,12}}?)(?<![\w+])[12١٢]"
-            rf"(?:{_D}{{3}} {_D}{{3}} {_D}{{3}}|{_D}{{2}} {_D}{{3}} {_D}{{4}})(?![\w-])",
+            rf"(?P<ctx>{_ID_WORDS}[^\d]{{0,30}}?)(?<![\w+])[12١٢]"
+            rf"(?:{_D}{{3}} {_D}{{3}} {_D}{{3}}|{_D}{{2}} {_D}{{3}} {_D}{{4}}| {_D}{{3}} {_D}{{3}} {_D}{{3}})(?![\w-])",
             re.IGNORECASE,
         ),
         r"\g<ctx>[id-number]",
@@ -70,12 +86,21 @@ _IDENTIFIERS: tuple[tuple[re.Pattern[str], str], ...] = (
     # Space-separated or run-together local numbers only after a phone word: "Call 050 123 4567", "جوال" + digits.
     (
         re.compile(
-            rf"(?P<ctx>{_PHONE_WORDS}[^\d\n]{{0,12}}?)(?<![\w+]){_ZERO}{_D}{{1,3}}"
+            rf"(?P<ctx>{_PHONE_WORDS}[^\d]{{0,30}}?)(?<![\w+]){_ZERO}{_D}{{1,3}}"
             rf" (?:{_D}{{3,4}} {_D}{{4}}|{_D}{{7,8}})(?![\w.-])",
             re.IGNORECASE,
         ),
         r"\g<ctx>[phone]",
     ),
+    # Review round 3: Saudi shapes need no phone word. Mobiles 05X 3-4 or 05X 7 ("050 123 4567", "055 1234567");
+    # landlines 0X 3-4 ("011 467 1234", "04 123 4567"). Groups of 2 and 3 ("Weeks 01 02 03", "Room 012 345 678")
+    # never fit, and a number inside a longer run of groups is left alone.
+    (
+        re.compile(rf"(?<![\w+.-])(?<!\d )[0٠](?:[5٥]{_D} {_D}{{7}}|[1-9١-٩]{_D}? {_D}{{3}} {_D}{{4}})(?![\w.-]| \d)"),
+        "[phone]",
+    ),
+    # Ten digits from 1 or 2 in 4-3-3 groups with a valid check digit: a Saudi ID with no ID word nearby.
+    (re.compile(rf"(?<![\w+.-])(?<!\d )[12١٢]{_D}{{3}} {_D}{{3}} {_D}{{3}}(?![\w.-]| \d)"), _luhn_id),
 )
 
 # Names introduced by a title (phase 5, before any model call). The title stays so the sentence still reads;
@@ -91,50 +116,73 @@ _EN_TITLE = re.compile(
 )
 _EN_TOKEN = re.compile(r"\s+(\S+)")
 _EN_JOINERS = frozenset({"bin", "binti", "bint", "ibn", "al", "al-"})
-_EN_NOT_NAME = frozenset(
-    """the a an and or of for in on at to by with from as is was were be has had have will shall would this that
-    these those his her their its who which presented submitted chaired opened said says reviewed approved welcomed
-    noted stated explained attended led signed spoke reported thanked introduced asked agreed added announced
-    president chairman chairperson dean director head vice secretary member members coordinator rector
-    provost registrar unit programme program committee report council board department office centre center
-    college faculty university hall lab laboratory plan team school institute engineering science sciences studies
-    management development review policy quality assurance annual self study course curriculum teaching load
-    software computer electrical civil mechanical chemical excel word powerpoint outlook teams""".split()
+# Review round 3: what ends a name depends on the word and its place. Function words always do. Verbs and body
+# nouns do from the second word on ("Dr. [name] Presented …", "Dr. [name] Hall room"), never as the first word
+# ("Mr. Hall spoke" is a name). Role words end it only as a lone first word ("Mr. President opened"); later they
+# are surnames ("Dr. Grace Dean").
+_EN_FUNCTION = frozenset(
+    "the a an and or of for in on at to by with from as is was were be has had have this that these those his her "
+    "their its who which".split()
 )
-# Arabic (review round 2): two words by default ("أحمد علي", "محمد العتيبي"), more only through joiners
-# (بن, بنت, ابن, آل, أبو, عبد) or a final family name with ال. A word that cannot be part of a name ends it, the
-# first word included ("السيدة رئيسة اللجنة" stays), and so does a later word with an attached conjunction or
-# preposition (وأعضاء, بالكلية). A later name that starts with و (وليد) is therefore missed; that leaks one word
-# rather than removing a committee.
-_AR_TITLES = r"الدكتورة|الدكتور|الأستاذة|الأستاذ|المهندسة|المهندس|السيدة|السيد|أ\.د\.|د\.|أ\."
-_NOT_A_TITLE = rf"(?!(?:{_AR_TITLES})(?![ء-ي]))"  # a name never runs into the next title ("بحضور د. منى")
+_EN_VERBS = frozenset(
+    """presented submitted chaired opened said says reviewed approved welcomed noted stated explained attended led
+    signed spoke reported thanked introduced asked agreed added announced""".split()
+)
+_EN_ROLES = frozenset(
+    "president chairman chairperson dean director head vice secretary member members coordinator rector provost "
+    "registrar".split()
+)
+_EN_BODIES = frozenset(
+    """unit programme program committee report council board department office centre center college faculty
+    university hall lab laboratory plan team school institute engineering science sciences studies management
+    development review policy quality assurance annual self study course curriculum excel word powerpoint outlook
+    teams""".split()
+)
+# Arabic (review rounds 2 and 3): two words by default ("أحمد علي", "محمد العتيبي"), more only through joiners
+# (بن, بنت, ابن, آل) or a final family name with ال; "عبد" and "أبو" join the next word into one part ("عبد الله",
+# "أبو بكر"). A word that cannot be part of a name ends it, the first word included ("السيدة رئيسة اللجنة" stays),
+# and so does a later word with an attached conjunction or preposition (وأعضاء, بالكلية), except right after a
+# joiner and for names that start with و (وليد, وائل …).
+# Outline letters (review round 3): a bare "أ." is never a title (only "أ.د." is), and "د." is not one before a
+# word with ال ("د. المعايير المؤسسية") or in a list of lettered headings ("ج. …" on the line before or after).
+_AR_TITLES = r"الدكتورة|الدكتور|الأستاذة|الأستاذ|المهندسة|المهندس|السيدة|السيد|أ\.د\.|د\."
+_NOT_A_TITLE = rf"(?!(?:{_AR_TITLES}|أ\.)(?![ء-ي]))"  # a name never runs into the next title ("بحضور د. منى")
 _AR_TITLE = re.compile(
-    rf"(?<![ء-ي])(?P<title>(?:{_AR_TITLES})\s?)(?P<name>{_NOT_A_TITLE}[ء-ي]+(?:\s+{_NOT_A_TITLE}[ء-ي]+){{0,8}})"
+    rf"(?<![ء-ي.])(?P<title>(?:{_AR_TITLES})\s?)(?P<name>{_NOT_A_TITLE}[ء-ي]+(?:\s+{_NOT_A_TITLE}[ء-ي]+){{0,8}})"
 )
-_AR_JOINERS = frozenset({"بن", "بنت", "ابن", "آل", "أبو", "ابو", "عبد"})
+_AR_JOINERS = frozenset({"بن", "بنت", "ابن", "آل"})
+_AR_PREFIXES = frozenset({"عبد", "أبو", "ابو"})
+_AR_WAW_NAMES = frozenset({"وليد", "وائل", "وفاء", "وعد", "وسام", "وجدان", "وداد", "وديع"})
 _AR_NOT_NAME = frozenset(
     """بحضور و في من على إلى الى عن مع رئيس رئيسة عميد عميدة مدير مديرة وكيل وكيلة نائب منسق منسقة عضو أستاذ أستاذة
     بتاريخ خلال حيث الذي التي وقد كما ثم بعد قبل حول لدى عند قدم قدمت ترأس ترأست أكد أكدت أوضح أوضحت عرض عرضت ناقش
     ناقشت أشار أشارت افتتح افتتحت حضر حضرت شارك شاركت أعد أعدت راجع راجعت اعتمد اعتمدت وافق وافقت تحدث تحدثت ألقى
     ألقت أعلن أعلنت رأس تقرير التقرير كلمة عرضا ورقة نتائج بحث محاضرة الرئيس الرئيسة المساعد المساعدة المشارك
-    المشاركة العميد الوكيل المدير المنسق الدكتورة الدكتور الأستاذة الأستاذ المهندسة المهندس السيدة السيد د أ""".split()
+    المشاركة العميد الوكيل المدير المنسق الدكتورة الدكتور الأستاذة الأستاذ المهندسة المهندس السيدة السيد د أ
+    خطة رسالة أهداف مخرجات معايير مؤشرات تقويم تحليل مراجعة سياسة إجراءات متطلبات نتائج""".split()
 )
 _AR_ATTACHED = re.compile(r"^(?:و|وال|فال|بال|لل|كال)")
+_AR_ENUMERATOR = re.compile(r"^\s*(?:[أ-ي]|هـ)\s?[.)-]", re.MULTILINE)
 
 
 def _en_name(match: re.Match[str]) -> str:
     name = match.group("name")
+    tokens = [(token.group(1), token.end()) for token in _EN_TOKEN.finditer(name)]
     end, words = 0, 0
-    for token in _EN_TOKEN.finditer(name):
-        word = token.group(1)
+    for index, (word, token_end) in enumerate(tokens):
         folded = word.casefold()
         if folded in _EN_JOINERS:
             continue  # kept only if a name word follows
-        if folded in _EN_NOT_NAME:
+        followed = index + 1 < len(tokens) and tokens[index + 1][0][:1].isupper()
+        if folded in _EN_FUNCTION:
+            break
+        if words and folded in _EN_VERBS | _EN_BODIES:
+            break
+        if not words and not followed and folded in _EN_ROLES | _EN_VERBS:
             break
         if not (len(word) == 2 and word.endswith(".")):
             words += 1
-        end = token.end()
+        end = token_end
         if words == 3:
             break
     if not words:
@@ -142,27 +190,56 @@ def _en_name(match: re.Match[str]) -> str:
     return f"{match.group('title')} [name]{name[end:]}"
 
 
+def _outline_letter(match: re.Match[str]) -> bool:
+    """ "د." used as the fourth letter of a lettered list, not as "Dr."."""
+    if match.group("title").strip() != "د.":
+        return False
+    text, start = match.string, match.start()
+    line_start = text.rfind("\n", 0, start) + 1
+    line_end = text.find("\n", start)
+    before = text[line_start:start]
+    if before.strip() and not before.rstrip().endswith(":"):
+        return False  # in running text ("بحضور د. منى"): a title
+    previous = text[text.rfind("\n", 0, max(line_start - 1, 0)) + 1 : max(line_start - 1, 0)]
+    following = text[line_end + 1 : text.find("\n", line_end + 1) if text.find("\n", line_end + 1) >= 0 else None]
+    return (line_end >= 0 and bool(_AR_ENUMERATOR.match(following))) or bool(_AR_ENUMERATOR.match(previous))
+
+
 def _ar_name(match: re.Match[str]) -> str:
     name = match.group("name")
+    # Name parts: "عبد" and "أبو" join the next word ("عبد الله" is one part).
+    parts: list[tuple[str, int]] = []
     tokens = list(re.finditer(r"[ء-ي]+", name))
-    words = [token.group(0) for token in tokens]
+    index = 0
+    while index < len(tokens):
+        word, end = tokens[index].group(0), tokens[index].end()
+        if word in _AR_PREFIXES and index + 1 < len(tokens):
+            index += 1
+            word, end = f"{word} {tokens[index].group(0)}", tokens[index].end()
+        parts.append((word, end))
+        index += 1
+    words = [word for word, _ in parts]
 
-    def usable(index: int) -> bool:
-        return index < len(words) and words[index] not in _AR_NOT_NAME and not _AR_ATTACHED.match(words[index])
+    def usable(at: int, *, after_joiner: bool = False) -> bool:
+        if at >= len(words) or words[at] in _AR_NOT_NAME:
+            return False
+        return after_joiner or words[at] in _AR_WAW_NAMES or not _AR_ATTACHED.match(words[at])
 
-    if not words or words[0] in _AR_NOT_NAME:
+    title = match.group("title").rstrip()
+    if not words or words[0] in _AR_NOT_NAME or _outline_letter(match):
         return match.group(0)
+    if title == "د." and words[0].startswith("ال"):
+        return match.group(0)  # "د. المعايير المؤسسية": an outline letter before a heading
     last = 0
-    if words[0].startswith("ال"):
-        return f"{match.group('title').rstrip()} [name]{name[tokens[0].end() :]}"
-    if usable(1) and words[1] not in _AR_JOINERS and not words[1].startswith("ال"):
-        last = 1
-    index = last + 1
-    while index + 1 < len(words) and words[index] in _AR_JOINERS and usable(index + 1):
-        last, index = index + 1, index + 2
-    if usable(index) and words[index].startswith("ال"):
-        last = index
-    return f"{match.group('title').rstrip()} [name]{name[tokens[last].end() :]}"
+    if not words[0].startswith("ال"):
+        if usable(1) and words[1] not in _AR_JOINERS and not words[1].startswith("ال"):
+            last = 1
+        at = last + 1
+        while at + 1 < len(words) and words[at] in _AR_JOINERS and usable(at + 1, after_joiner=True):
+            last, at = at + 1, at + 2
+        if usable(at) and words[at].startswith("ال"):
+            last = at
+    return f"{title} [name]{name[parts[last][1] :]}"
 
 
 # Phase 11: labels that introduce a person's name on the rest of the line, in English and Arabic.
@@ -270,8 +347,13 @@ def _signature_blocks(text: str) -> tuple[str, int]:
 def redact(text: str) -> tuple[str, int]:
     total = 0
     for pattern, replacement in _IDENTIFIERS:
-        text, count = pattern.subn(replacement, text)
-        total += count
+        if isinstance(replacement, str):
+            text, count = pattern.subn(replacement, text)
+            total += count
+            continue
+        # A checked rule (the ID check digit) may keep a match as it is: count only the ones it replaced.
+        total += sum(replacement(match) != match.group(0) for match in pattern.finditer(text))
+        text = pattern.sub(replacement, text)
     for name_pattern, replace in ((_EN_TITLE, _en_name), (_AR_TITLE, _ar_name)):
         before = text
         text = name_pattern.sub(replace, text)

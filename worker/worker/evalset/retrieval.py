@@ -247,8 +247,11 @@ async def run_retrieval(
         # A failing cleanup must not hide the error that ended the run (review round 2).
         try:
             await owner.execute("DELETE FROM universities WHERE id = %s", (university,))
-        except Exception:
-            log.warning("evalset_cleanup_failed", extra={"university_id": str(university)}, exc_info=True)
+        except Exception as error:
+            # The class only, no traceback: it could carry a connection string (NoTraceback rule).
+            log.warning(
+                "evalset_cleanup_failed", extra={"university_id": str(university), "error": type(error).__name__}
+            )
         finally:
             await owner.close()
 

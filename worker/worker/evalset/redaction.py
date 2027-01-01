@@ -75,7 +75,14 @@ CASES: tuple[RedactionCase, ...] = (
         ("Muhammad Ali Hassan Qureshi",),
         ("Version 3",),
     ),
+    # Review round 3: names that are also common words.
+    RedactionCase("en-title-verb-name", "en", "Prof. Will Turner chaired the panel.", ("Will Turner",), ("panel",)),
+    RedactionCase("en-title-surname", "en", "Mr. Hall spoke first.", ("Hall",), ("spoke first",)),
+    RedactionCase("en-title-word-names", "en", "Dr. Grace Dean reviewed it.", ("Grace Dean",), ("reviewed",)),
     # Arabic
+    RedactionCase("ar-abd-prefix", "ar", "ترأس الاجتماع د. عبد الله الحربي", ("عبد الله الحربي",), ("الاجتماع",)),
+    RedactionCase("ar-waw-name", "ar", "بحضور د. خالد بن وليد الحربي", ("خالد بن وليد الحربي",), ("بحضور",)),
+    RedactionCase("ar-outline", "ar", "ج. التقويم\nد. المعايير المؤسسية", (), ("المعايير المؤسسية", "التقويم")),
     RedactionCase("ar-prepared", "ar", "إعداد: سارة العتيبي\nالتاريخ: ٢٠٢٥/١٠/٠٢", ("سارة العتيبي",), ("التاريخ",)),
     RedactionCase("ar-approved-body", "ar", "اعتماد: مجلس الكلية", (), ("مجلس الكلية",)),
     RedactionCase("ar-name", "ar", "الاسم: محمد القحطاني\nالوظيفة: أستاذ مشارك", ("محمد القحطاني",), ("أستاذ مشارك",)),
@@ -164,6 +171,23 @@ CASES: tuple[RedactionCase, ...] = (
         "العدد ٠٥ ٠٦ ٢٠٢٥ ١٢ طالبا، وعدد الطلاب ١٢٣٤ ٥٦٧ ٨٩٠",
         (),
         ("٠٥ ٠٦ ٢٠٢٥ ١٢", "١٢٣٤ ٥٦٧ ٨٩٠"),
+        "identifier",
+    ),
+    # Review round 3: no context word, or the context word further away.
+    RedactionCase(
+        "phone-shape-only",
+        "en",
+        "Staff list\nMobile\n055 1234567 and 011 467 1234",
+        ("055 1234567", "011 467 1234"),
+        ("Staff list",),
+        "identifier",
+    ),
+    RedactionCase(
+        "id-shape-checked",
+        "en",
+        "Student 1023 456 781 enrolled; Ref 2987 654 321",
+        ("1023 456 781",),
+        ("2987 654 321",),
         "identifier",
     ),
 )

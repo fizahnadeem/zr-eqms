@@ -155,9 +155,9 @@ def test_redaction_recall_evaluation() -> None:
     from worker.evalset.redaction import score
 
     scores = score()  # per person (AI review L4): a name with any word left counts as a miss
-    assert (scores["en"].names, scores["en"].removed) == (18, 14)
-    assert (scores["ar"].names, scores["ar"].removed) == (14, 13)
-    assert (scores["identifiers"].names, scores["identifiers"].removed) == (8, 8)
+    assert (scores["en"].names, scores["en"].removed) == (21, 17)
+    assert (scores["ar"].names, scores["ar"].removed) == (16, 15)
+    assert (scores["identifiers"].names, scores["identifiers"].removed) == (11, 11)
     assert all(s.kept_lost == 0 for s in scores.values())  # no committee, figure, date or code removed
     assert set(scores["en"].missed_cases) == {"en-unlabelled", "en-list"}
     assert set(scores["ar"].missed_cases) == {"ar-unlabelled"}
@@ -231,7 +231,22 @@ def test_phones_and_ids_need_a_real_grouping_or_a_context_word() -> None:
     ):
         cleaned, count = redact(raw)
         assert tag in cleaned and count == 1 and not any(c.isdigit() for c in cleaned), (raw, cleaned)
-    assert redact("Room 050 123 4567")[0] == "Room 050 123 4567"  # spaces without a phone word stay
+    # Review round 3: Saudi mobile and landline shapes count with no phone word.
+    assert redact("Room 050 123 4567")[0] == "Room [phone]"
+
+
+def test_round_three_phone_and_id_shapes_and_wider_context() -> None:
+    for raw, expected in (
+        ("055 1234567 is the coordinator line", "[phone] is the coordinator line"),
+        ("هاتف المكتب: ٠١١ ٤٦٧ ١٢٣٤", "هاتف المكتب: [phone]"),
+        ("Staff list\nMobile\n050 123 4567", "Staff list\nMobile\n[phone]"),
+        ("Mobile No.: 050 123 4567", "Mobile No.: [phone]"),
+        ("National ID\n1023 456 789", "National ID\n[id-number]"),
+        ("Iqama number for the student: 2 345 678 901", "Iqama number for the student: [id-number]"),
+        ("Student 1023 456 781 enrolled", "Student [id-number] enrolled"),  # a valid ID checksum, no ID word
+        ("1023456789", "[id-number]"),
+    ):
+        assert redact(raw)[0] == expected, raw
 
 
 def test_long_arabic_names_after_a_title_are_removed_whole() -> None:
@@ -270,7 +285,14 @@ def test_english_names_stop_at_function_words_verbs_and_bodies() -> None:
         ("the Dr. Fatima Hall room", "the Dr. [name] Hall room"),
         ("Dr. Ahmed bin Saeed Al Qahtani spoke", "Dr. [name] spoke"),
         ("Dr. Ahmed Al-Rashid; Dr. Jones Report", "Dr. [name]; Dr. [name] Report"),
-        ("prof. Teaching Load is 12", "prof. Teaching Load is 12"),
+        # Round 3: the first word is a name whenever another capitalised word follows it.
+        ("prof. Teaching Load is 12", "prof. [name] is 12"),
+        ("Prof. Will Turner chaired", "Prof. [name] chaired"),
+        ("Mr. Hall spoke", "Mr. [name] spoke"),
+        ("Dr. Grace Dean attended", "Dr. [name] attended"),
+        ("Dr. Hope Read presented", "Dr. [name] presented"),
+        ("Dr. Ahmed Al Faisal", "Dr. [name]"),
+        ("Dr. Ahmed Khan, Head of Quality", "Dr. [name], Head of Quality"),
         ("Dr. A. B. Smith signed", "Dr. [name] signed"),
         ("DR. AHMED SUBMITTED THE SELF STUDY REPORT TODAY", "DR. [name] SUBMITTED THE SELF STUDY REPORT TODAY"),
         ("Mr. Smith and Mrs. Jones", "Mr. [name] and Mrs. [name]"),
@@ -387,3 +409,80 @@ def test_a_run_that_turns_hiding_off_beats_a_hidden_paragraph_style() -> None:
     _, pages = extract_pages(hidden_style_docx())
     assert "Shown despite the style." in pages[0].text and "Visible syllabus line." in pages[0].text
     assert "STYLE-HIDDEN-PARA" not in pages[0].text
+
+
+def test_arabic_outline_letters_are_not_titles() -> None:
+    """Review round 3: "أ." and "د." are also outline letters (أ. ب. ج. د.)."""
+    for kept in (
+        "أ. خطة التطوير الأكاديمي",
+        "أ. رسالة البرنامج وأهدافه",
+        "ب. نتائج التقويم",
+        "أ. مخرجات التعلم المستهدفة",
+        "د. المعايير المؤسسية",
+        "المعيار الأول: أ. الرسالة والأهداف",
+        "د. خطة التطوير",
+        "ج. التقويم\nد. مؤشرات الأداء الرئيسة",
+    ):
+        assert redact(kept) == (kept, 0), kept
+    assert redact("أ.د. محمد العتيبي")[0] == "أ.د. [name]"
+    assert redact("بحضور د. منى الحربي")[0] == "بحضور د. [name]"
+
+
+def test_round_three_arabic_names_with_joiners_and_waw_names() -> None:
+    for raw, expected in (
+        ("الدكتور خالد بن وليد الحربي", "الدكتور [name]"),
+        ("الدكتور أحمد وليد الحربي", "الدكتور [name]"),
+        ("الدكتور عبد الله الحربي", "الدكتور [name]"),
+        ("السيد أبو بكر الصديق", "السيد [name]"),
+        ("الأستاذة نورة عبدالرحمن السبيعي", "الأستاذة [name]"),
+        ("د. فهد العنزي وأعضاء اللجنة", "د. [name] وأعضاء اللجنة"),
+        ("المهندس محمد صالح المالكي", "المهندس [name]"),
+    ):
+        assert redact(raw)[0] == expected, raw
+
+
+def test_a_full_page_scan_with_a_bates_stamp_counts_as_a_scan(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review round 3: a single image over 90% of the page with a short typed line is a scan, so it is OCR'd even
+    after the best-effort budget for typed-on-picture pages is spent."""
+    from tests.make_samples import scan_with_typed_header
+    from worker.parsing import extract
+
+    monkeypatch.setattr(extract, "MAX_TYPED_ON_SCAN_OCR", 0)
+    _, pages = extract_pages(scan_with_typed_header())
+    assert pages[0].ocr and not pages[0].ocr_skipped and "Annual Program Review" in pages[0].text
+
+
+def test_typed_pages_over_pictures_past_the_budget_are_recorded_as_skipped(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.make_samples import slide_deck_pdf
+    from worker.parsing import extract
+
+    monkeypatch.setattr(extract, "MAX_TYPED_ON_SCAN_OCR", 2)
+    _, pages = extract_pages(slide_deck_pdf(4))
+    assert [page.ocr for page in pages] == [True, True, False, False]
+    assert [page.ocr_skipped for page in pages] == [False, False, True, True]
+    assert all("quality review findings" in page.text for page in pages)
+
+
+def test_invisible_text_is_kept_only_over_the_images() -> None:
+    from tests.make_samples import partial_scan_with_layers
+
+    _, pages = extract_pages(partial_scan_with_layers())
+    assert "INSIDE-LAYER" in pages[0].text and "OUTSIDE-INVISIBLE" not in pages[0].text
+
+
+def test_the_white_text_check_renders_within_the_pixel_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.make_samples import white_on_dark_pdf
+    from worker.parsing import extract
+
+    rendered: list[float] = []
+    original = extract.pdfium.PdfPage.render
+
+    def spy(self: object, *args: object, **kwargs: object) -> object:
+        rendered.append(float(kwargs.get("scale", 1)))  # type: ignore[arg-type]
+        return original(self, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(extract, "MAX_RENDER_PIXELS", 50_000)
+    monkeypatch.setattr(extract.pdfium.PdfPage, "render", spy)
+    _, pages = extract_pages(white_on_dark_pdf())
+    assert rendered and max(rendered) < 1  # 595 x 842 pt is over 50,000 pixels at scale 1
+    assert "NAVY-HEADER" in pages[0].text and "WHITE-INSTRUCTION" not in pages[0].text

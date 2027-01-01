@@ -34,20 +34,21 @@ Hidden text is the usual way to slip instructions to a model past a human reader
 
 ### Recall on the evaluation set
 
-The set is `worker/evalset/redaction.py`: 47 snippets with 32 people and 8 phone or ID numbers, plus 49 words that must survive (bodies, roles, dates, figures, amounts, codes, words that look like titles). Review round 2 added cases for each over-redaction it found. Run it with `python -m worker.evalset.redaction`. `tests/test_parsing.py` fails if the result moves.
+The set is `worker/evalset/redaction.py`: 55 snippets with 37 people and 11 phone or ID numbers, plus 58 words that must survive (bodies, roles, dates, figures, amounts, codes, words that look like titles). Review round 2 added cases for each over-redaction it found; round 3 added names that are also common words (Will, Hall, Grace, Dean), Arabic names with عبد and و, Arabic outline headings, and phone and ID numbers with no context word. Run it with `python -m worker.evalset.redaction`. `tests/test_parsing.py` fails if the result moves.
 
 Since finding L4, recall is counted **per person**. A person counts as removed only when no word of their name is left (initials and "bin"/"بن" aside). Before, each listed word counted separately, so "Dr. [name] Ali" scored as half a hit. Phone and ID numbers have their own row. Measured on 2027-01-01:
 
 | Set | People / numbers | Removed | Recall | Words that must stay | Lost | Cases with a miss |
 |---|---|---|---|---|---|---|
-| en | 18 | 14 | 78% | 19 | 0 | en-unlabelled, en-list |
-| ar | 14 | 13 | 93% | 14 | 0 | ar-unlabelled |
-| identifiers | 8 | 8 | 100% | 16 | 0 | none |
+| en | 21 | 17 | 81% | 22 | 0 | en-unlabelled, en-list |
+| ar | 16 | 15 | 94% | 18 | 0 | ar-unlabelled |
+| identifiers | 11 | 11 | 100% | 18 | 0 | none |
 
 The same set scored by earlier rules:
 
 - **Before H3**: en 12/18, ar 10/14, identifiers 1/8. 4 words that must stay were lost.
 - **Round 1 of the fix**: en 14/18, ar 13/14, identifiers 8/8, the same recall as now. But 18 words that must stay were lost: amounts, dates followed by a time, zero-padded runs, verbs and committees after an Arabic title. Round 2 keeps the recall and loses none.
+- **Round 2 on the round-3 cases**: it missed Will Turner, Mr. Hall, Grace Dean, the shape-only phones and the checked ID, and read "د. المعايير المؤسسية" as a title and a name. Round 3 removes them all and keeps the outline headings.
 
 Redaction runs before storage, so a word it removes is gone for good. That is why the over-redaction cases weigh as much as the recall.
 
@@ -58,8 +59,11 @@ The English figure is close to the old 79% on a harder set: the attendee list no
 - **Names in running text are not removed** ("Ayesha Noor presented the results", "قدمت هند السبيعي النتائج"). Only names after a title, a label or next to a signature rule are found. A statistical name finder (NER) would be a new dependency and needs owner approval (rule 3.2.7).
 - **Lists of attendees** ("Members present: A, B, C") are not removed.
 - **Names in capitals or after an all-caps title**: since review round 2, "DR." and "PROF." with a dot still match in capitals ("DR. [name] SUBMITTED …"). Undotted all-caps titles ("MR", "MS") never match, because they are usually abbreviations.
-- **Space-separated phone and ID numbers with no phone or ID word nearby** are kept ("Room 050 123 4567"). This is the price of not eating dates, grades and amounts.
-- **An Arabic name whose second or later part starts with و** (وليد, وائل) loses that part's protection: it is read as an attached "and". A title followed by a single-word name and then an ordinary noun not on the stop list ("الدكتور أحمد خطة …") still takes the noun.
+- **Phone and ID numbers with no context word** are removed by shape since review round 3: mobiles `05X XXX XXXX` and `05X XXXXXXX`, landlines `0X XXX XXXX`, and IDs `1XXX XXX XXX` or `2XXX XXX XXX` that pass the Saudi ID check digit (Luhn). "Room 050 123 4567" is now redacted. Other space-separated runs with no phone or ID word within about 30 characters are kept, so dates, grades and amounts survive.
+- **Arabic names with و**: common names that start with و (وليد, وائل, وفاء …) and any part after بن, بنت or آل keep their و since review round 3; a part starting with و that is not on that list is still read as an attached "and". عبد and أبو are joined to the next word ("عبد الله" counts as one part). A title followed by a single-word name and then an ordinary noun not on the stop list ("الدكتور أحمد خطة …") still takes the noun.
+- **Three- and four-part names without a joiner**: a title takes two parts, then any بن/آل chain and a final ال word. "الدكتور أحمد حسن علي" leaves "علي"; "Dr. Mary Anne Smith Jones" leaves "Jones". Taking a third plain word would eat the role after shorter names ("د. أحمد علي رئيس القسم").
+- **A title with no space before the name** in English ("Dr.Ahmed Khan") is not matched. Arabic "د.أحمد" is.
+- **"د." at the start of a line** is read as an outline letter (not a title) only when the line before or after is also lettered, or when an ال word follows ("د. المعايير المؤسسية"). A lone "د. أحمد علي" line is still redacted as a name; a lone outline line "د. خطة التطوير" is kept because خطة is on the stop list of outline nouns.
 - **"Eng." before a discipline** ("Eng. Software Engineering Programme") takes the first word as a name.
 - **A role next to a signature rule** can be taken for a name when it is two or three capitalised words with no body word, for example "Director QEC". That over-redacts; it never leaks.
 - **Phones and IDs in other formats**: international numbers are caught by the "+" rule; a phone written without its leading 0 and with no "+" ("50 123 4567") is not. Passport numbers and other countries' ID formats are not covered.

@@ -158,3 +158,24 @@ async def test_the_worker_cannot_write_another_universitys_chunks(owner: AsyncCo
         await conn.close()
     finally:
         await owner.execute("DELETE FROM universities WHERE id = ANY(%s)", ([mine, theirs],))
+
+
+async def test_pages_left_without_ocr_are_recorded_on_the_version(
+    owner: AsyncConnection[Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review round 3: typed pages over pictures past the best-effort OCR budget are counted, not lost silently."""
+    from tests.make_samples import slide_deck_pdf
+    from worker.parsing import extract
+
+    monkeypatch.setattr(extract, "MAX_TYPED_ON_SCAN_OCR", 1)
+    university = await _university(owner)
+    try:
+        version_id = await _version(owner, university, tmp_path, "slides.pdf", slide_deck_pdf(3))
+        result = await _run(university, tmp_path, version_id)
+        assert result["ocr_skipped_pages"] == 2
+        row = await (
+            await owner.execute("SELECT ocr_skipped_pages FROM document_versions WHERE id = %s", (version_id,))
+        ).fetchone()
+        assert row == (2,)
+    finally:
+        await owner.execute("DELETE FROM universities WHERE id = %s", (university,))
