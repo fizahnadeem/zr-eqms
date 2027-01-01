@@ -7,8 +7,8 @@
 
 Additive, with defaults: existing rows read as "no flags, coverage unknown (0/0)".
 
-Revision ID: 0030
-Revises: 0022
+Revision ID: 0026
+Revises: 0025
 Create Date: 2026-12-31
 """
 
@@ -18,9 +18,9 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0030"
+revision: str = "0026"
 # Henrik's 0023+ are on another branch: re-point this at the newest of them when both are merged.
-down_revision: str | None = "0022"
+down_revision: str | None = "0025"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

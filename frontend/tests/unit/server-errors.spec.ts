@@ -109,6 +109,14 @@ test.describe('phase 11 QA: the API’s newer error codes', () => {
     expect(runErrorText('course_file_locked', ar)).toBe(ar.moodle.errors.course_file_locked)
     expect(runErrorText('something_new', en)).toBe(en.moodle.failed)
     expect(runErrorText(null, en)).toBe(en.moodle.failed)
+    // A pull that met an unlink or a disconnect during its fetch (round 4, M-1): its own words in both languages.
+    for (const dict of [en, ar]) {
+      const text = runErrorText('moodle_course_not_linked', dict)
+      expect(text).toBe(dict.moodle.runErrors.moodle_course_not_linked)
+      expect(text).not.toBe(dict.moodle.errors.moodle_course_not_linked)
+      expect(text).toBeTruthy()
+    }
+    expect(moodleErrorText(new ApiError(409, 'moodle_course_not_linked'), en)).toBe(en.moodle.errors.moodle_course_not_linked)
     expect(ROLE_IDS.filter(canLinkMoodle)).toEqual(['qaDirector', 'dean', 'programCoordinator'])
   })
 

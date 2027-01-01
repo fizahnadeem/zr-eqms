@@ -3,6 +3,9 @@ import type { enMoodle } from '../en/moodle'
 export const arMoodle: typeof enMoodle = {
   tab: 'Moodle',
   failed: 'لم تنجح العملية. حاول مرة أخرى.',
+  runErrors: {
+    moodle_course_not_linked: 'أُلغي ربط المقرر، أو فُصل Moodle، أثناء هذه المزامنة. لم يُستورد شيء.',
+  },
   errors: {
     moodle_token_invalid: 'رفض Moodle الرمز. أنشئ رمزًا جديدًا لخدمة EQMS والصقه هنا.',
     moodle_access_denied: 'رفض Moodle الوصول. تحقق من تفعيل خدمات الويب ومن أن مستخدم الرمز مسموح له بخدمة EQMS.',

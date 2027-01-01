@@ -6,8 +6,8 @@ nobody read, so the evidence view should warn when this is above zero.
 
 Additive, with a default: existing rows read as 0.
 
-Revision ID: 0031
-Revises: 0030
+Revision ID: 0027
+Revises: 0026
 Create Date: 2027-01-01
 """
 
@@ -16,8 +16,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0031"
-down_revision: str | None = "0030"
+revision: str = "0027"
+down_revision: str | None = "0026"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

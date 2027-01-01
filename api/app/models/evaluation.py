@@ -44,7 +44,7 @@ class Verdict(IdMixin, TenantMixin, Base):
     provider: Mapped[str] = mapped_column(String(40))
     model: Mapped[str] = mapped_column(String(120))
     job_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
-    # Migration 0030 (AI review M2, M5): quote-check flags, and chunks with and without vectors at evaluation time.
+    # Migration 0026 (AI review M2, M5): quote-check flags, and chunks with and without vectors at evaluation time.
     flags: Mapped[list[str]] = mapped_column(ARRAY(String(40)), default=list)
     chunks_embedded: Mapped[int] = mapped_column(Integer, default=0)
     chunks_pending: Mapped[int] = mapped_column(Integer, default=0)

@@ -1,6 +1,11 @@
 export const enMoodle = {
   tab: 'Moodle',
   failed: 'That did not work. Try again.',
+  // A run's errorCode, where it reads differently from the API error of the same name.
+  runErrors: {
+    moodle_course_not_linked:
+      'The course was unlinked, or Moodle was disconnected, while this sync was running. Nothing was imported.',
+  },
   errors: {
     moodle_token_invalid: 'Moodle refused the token. Create a new one for the EQMS web service and paste it here.',
     moodle_access_denied: 'Moodle refused access. Check that web services are on and the token’s user may use the EQMS service.',

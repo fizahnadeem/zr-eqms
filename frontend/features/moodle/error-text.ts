@@ -13,8 +13,13 @@ export function moodleErrorText(failure: unknown, dict: Dictionary, linking = fa
   return code ? dict.moodle.errors[code] : dict.moodle.failed
 }
 
-/** A run's errorCode in words; an unknown code is shown as the generic failure, never as the raw code. */
+/**
+ * A run's errorCode in words; an unknown code is shown as the generic failure, never as the raw code. A run failed
+ * with moodle_course_not_linked met an unlink or a disconnect during its fetch (it wrote nothing), so it gets its
+ * own words rather than the API error's "link this course first".
+ */
 export function runErrorText(errorCode: string | null, dict: Dictionary): string {
+  if (errorCode === 'moodle_course_not_linked') return dict.moodle.runErrors.moodle_course_not_linked
   const code = moodleError(errorCode)
   return code ? dict.moodle.errors[code] : dict.moodle.failed
 }
