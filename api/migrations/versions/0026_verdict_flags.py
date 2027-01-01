@@ -19,7 +19,6 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0026"
-# Henrik's 0023+ are on another branch: re-point this at the newest of them when both are merged.
 down_revision: str | None = "0025"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
